@@ -1,0 +1,1998 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Learning Journal</title>
+  <meta name="description" content="What I've learned, by topic: a star chart of notes, with a study mode for daily review." />
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Fira+Code:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Night mode of soteras.dev: the moonlit teal-slate sky, pale text, arcane blue, copper and gold. */
+    :root {
+      --background: #0a1216;
+      --foreground: #dce6ee;
+      --sky-top: #0d171c;
+      --sky-bottom: #142328;
+      --glow: #a8d0ff;
+      --muted: #9fb2bf;
+      --line: #1f3540;
+      --card: #0f1c22;
+      --gold: #e8c47e;
+      color-scheme: dark;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { background: var(--background); }
+    body {
+      min-height: 100vh;
+      color: var(--foreground);
+      font-family: 'Fira Code', ui-monospace, monospace;
+      font-variant-ligatures: none;
+      -webkit-font-smoothing: antialiased;
+    }
+    /* ── The night sky, ported from soteras.dev (components/NightSky.tsx, ShootingStars.tsx) ── */
+    #sky { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+    #sky > div, #sky .stars-fine { position: absolute; inset: 0; }
+    #sky .gradient { background: linear-gradient(180deg, var(--sky-top), var(--sky-bottom)); }
+    #sky .stars-fine { background-image: url(assets/sky/stars.webp); background-size: 1024px 1024px; }
+    #sky .star { position: absolute; border-radius: 50%; background: #dfeaff; }
+    @keyframes twinkle { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
+    @keyframes twinkle-dim { 0%, 100% { opacity: 0.05; } 50% { opacity: 0.32; } }
+    #sky .twinkle { animation: twinkle var(--dur, 4s) ease-in-out var(--delay, 0s) infinite; }
+    #sky .twinkle-dim { opacity: 0.18; animation: twinkle-dim var(--dur, 7s) ease-in-out var(--delay, 0s) infinite; }
+    #sky .cloud-layer {
+      position: absolute; top: 0; bottom: 0; left: 0; right: auto; width: calc(2 * max(100vw, 1200px));
+      background-size: 50% 100%; background-repeat: repeat-x;
+      animation: cloud-drift var(--dur, 180s) steps(var(--steps, 3600)) infinite; will-change: transform;
+    }
+    @keyframes cloud-drift { to { transform: translate3d(-50%, 0, 0); } }
+    @keyframes shoot {
+      0%   { transform: rotate(var(--a)) translateX(0); opacity: 0; }
+      18%  { opacity: var(--peak, 0.6); }
+      100% { transform: rotate(var(--a)) translateX(var(--dist)); opacity: 0; }
+    }
+    #sky .shooting-star {
+      position: absolute; height: 1.5px; border-radius: 2px; transform-origin: left center;
+      background: linear-gradient(90deg, transparent, rgb(190 215 255 / 0.7) 75%, rgb(235 244 255 / 0.95));
+      filter: blur(0.4px); animation: shoot var(--dur, 1.4s) cubic-bezier(0.25, 0.1, 0.5, 1) forwards;
+    }
+    #sky .vignette { background: radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.4) 100%); }
+    @media (prefers-reduced-motion: reduce) {
+      #sky .cloud-layer, #sky .twinkle, #sky .twinkle-dim { animation: none; }
+    }
+    #root { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 100vh; }
+    ::selection { background: rgba(95, 152, 238, 0.45); }
+    h1, h2 { font-family: 'Cinzel', serif; letter-spacing: 0.04em; font-weight: 700; }
+    button { font: inherit; color: inherit; }
+    button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
+    a { color: var(--glow); }
+
+    /* ── nav ── */
+    .lj-nav {
+      display: flex; align-items: center; gap: 4px; padding: 10px 20px; position: sticky; top: 0; z-index: 20;
+      background: rgba(10, 18, 22, 0.78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line); overflow-x: auto;
+    }
+    .lj-wordmark { font-family: 'Cinzel', serif; font-size: 14px; font-weight: 700; letter-spacing: 0.16em; color: var(--glow); text-shadow: 0 0 10px rgba(95,152,238,0.6); margin-right: 16px; white-space: nowrap; }
+    .lj-tab {
+      font-size: 12px; padding: 5px 14px; border-radius: 6px; border: 1px solid var(--line); background: transparent;
+      color: #6f8697; cursor: pointer; white-space: nowrap; display: flex; align-items: center; gap: 6px; transition: all .15s;
+    }
+    .lj-tab[aria-selected="true"] { border-color: #2c4f7a; background: #13243a; color: #5f98ee; }
+    .lj-tab-tag { font-size: 10px; padding: 1px 6px; border-radius: 99px; background: #0f1c22; color: #6f8697; }
+    .lj-tab[aria-selected="true"] .lj-tab-tag { background: #2c4f7a; color: var(--glow); }
+    .lj-tab-tag.due { color: var(--gold); }
+    .lj-home { margin-left: auto; padding-left: 16px; font-size: 12px; white-space: nowrap; color: var(--muted); text-decoration: none; }
+    .lj-home:hover { color: var(--glow); }
+    @media (max-width: 520px) { .lj-wordmark, .lj-tab-tag:not(.due) { display: none; } .lj-nav { padding: 10px 12px; } .lj-home { padding-left: 8px; } }
+
+    /* ── page ── */
+    .lj-page { padding: 2rem 1rem 4rem; }
+    .lj-wrap { max-width: 1180px; margin: 0 auto; }
+    .lj-head { border-bottom: 1px solid var(--line); padding-bottom: 1.2rem; margin-bottom: 1rem; }
+    .lj-badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #5f98ee; background: #13243a; border: 1px solid #2c4f7a; border-radius: 4px; padding: 3px 10px; margin-bottom: 12px; }
+    .lj-head h1 { font-size: clamp(1.4rem, 4vw, 2rem); color: #f2f6fa; margin-bottom: 8px; }
+    .lj-sub { font-size: 13px; color: var(--muted); line-height: 1.6; max-width: 760px; }
+
+    /* ── study bar ── */
+    .lj-studybar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 0 0 12px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 12.5px; color: #c0ced8; }
+    .lj-studybar b { color: #f2f6fa; font-weight: 600; }
+    .lj-studybar .due b { color: var(--gold); }
+    .lj-btn { font-size: 12px; padding: 6px 14px; border-radius: 6px; border: 1px solid #2c4f7a; background: transparent; color: #5f98ee; cursor: pointer; transition: all .15s; }
+    .lj-btn:hover:not(:disabled) { color: #fff; border-color: var(--glow); }
+    .lj-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .lj-btn.primary { background: #13243a; color: var(--glow); border-color: #3b6aa3; }
+    .lj-btn.again { border-color: #7a4b3a; color: #f0a988; }
+    .lj-btn.again:hover { border-color: #f0a988; color: #fff; }
+    .lj-btn.good { border-color: #3d7a5c; color: #8fe0b5; }
+    .lj-btn.good:hover { border-color: #8fe0b5; color: #fff; }
+    .lj-tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; }
+    .lj-tools .lj-btn { font-size: 11px; padding: 4px 10px; border-color: var(--line); color: var(--muted); }
+    .lj-fine { font-size: 11px; color: #7f95a4; }
+
+    /* ── Constellation (ported from the DSA notes' Constellation tab) ── */
+    .rm-shimmer { mix-blend-mode: plus-lighter; }
+    .rm-shimmer-a { opacity: 0.75; }
+    .rm-shimmer-b { opacity: 0.35; }
+    .rm-motion .rm-shimmer-a { animation: rm-shimmer 2.6s ease-in-out infinite alternate; }
+    .rm-motion .rm-shimmer-b { animation: rm-shimmer 2.6s ease-in-out -2.6s infinite alternate; }
+    @keyframes rm-shimmer { from { opacity: 0.12; } to { opacity: 1; } }
+    .rm-beams { transition: opacity 0.2s; }
+    .rm-node { cursor: pointer; outline: none; }
+    .rm-focus { opacity: 0; }
+    .rm-node:focus-visible .rm-focus { opacity: 1; }
+    .rm-reticle { pointer-events: none; }
+    .rm-motion .rm-reticle { transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.25, 1); }
+    .cn-dragging .rm-reticle { transition: none !important; } /* while dragging, the reticle stays on the star */
+    .rm-motion .rm-arrive { animation: rm-arrive 0.32s ease-out; }
+    @keyframes rm-arrive { from { transform: scale(1.18); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    .rm-flare { mix-blend-mode: plus-lighter; }
+    .rm-motion .rm-flare { animation: rm-flare 3.2s ease-in-out infinite; }
+    @keyframes rm-flare { 0%, 100% { opacity: 0.68; } 50% { opacity: 1; } }
+    .rm-motion .rm-march { animation: rm-march 0.9s linear infinite; }
+    @keyframes rm-march { to { stroke-dashoffset: -22; } }
+    .cn-graph { max-width: 1400px; margin: 0 auto; }
+    .cn-info { max-width: 1180px; margin: 0 auto 4px; height: 70px; overflow: hidden; font-size: 12.5px; line-height: 1.7; color: #c0ced8; }
+    @media (max-width: 640px) { .cn-info { height: 120px; } }
+    .cn-info-title { font-family: 'Cinzel', serif; font-size: 16px; font-weight: 700; letter-spacing: 0.08em; color: var(--glow); margin-right: 12px; }
+    .cn-info-kind { font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
+    .cn-box { width: 100%; }
+    .cn-box > svg { display: block; overflow: visible; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+    .cn-node { cursor: pointer; transition: opacity 0.2s; }
+    .cn-node:active { cursor: grabbing; }
+    .cn-key { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 22px; margin-top: 8px; font-size: 11px; color: var(--muted); list-style: none; }
+    .cn-key li { display: flex; align-items: center; gap: 6px; }
+    .cn-link { background: none; border: none; padding: 0 8px 0 0; cursor: pointer; color: var(--glow); text-decoration: underline; text-decoration-color: rgba(168, 208, 255, 0.35); text-underline-offset: 3px; }
+    .cn-link:hover { color: #fff; text-decoration-color: #fff; }
+    .cn-label {
+      font-family: 'Fira Code', monospace; font-size: 14px; fill: #dce6ee;
+      paint-order: stroke; stroke: #0a1418; stroke-width: 3.5px; stroke-linejoin: round; transition: opacity 0.2s;
+    }
+    .cn-small .cn-label { font-size: 12px; }
+    .cn-small .cn-label-topic, .cn-small .cn-label-lesson { font-size: 12.5px; }
+    .cn-label-topic { font-size: 14.5px; font-weight: 600; fill: #eef3fb; }
+    .cn-label-sealed { font-weight: 500; fill: #a9bac6; }
+    .cn-label-lesson { font-size: 14.5px; font-weight: 700; fill: #cfe0ff; }
+    .cn-label-open { fill: #b9c6d0; font-style: italic; }
+    /* study states */
+    .lj-ring-due { fill: none; stroke: var(--gold); stroke-width: 1.6; stroke-dasharray: 3 3; }
+    .rm-motion .lj-ring-due { animation: lj-pulse 2.4s ease-in-out infinite; }
+    @keyframes lj-pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+    .lj-ring-new { fill: none; stroke: #8fb4e6; stroke-width: 1.1; stroke-dasharray: 1 3; opacity: 0.8; }
+    .rm-pause { cursor: pointer; padding: 3px 10px; border: 1px solid rgba(220, 232, 245, 0.3); background: transparent; color: #dce6ee; }
+
+    /* ── the note drawer ── */
+    .lj-drawer {
+      position: fixed; top: 49px; right: 0; bottom: 0; width: min(480px, 100vw); z-index: 15; overflow-y: auto;
+      background: linear-gradient(180deg, #13212a, #0c161c); border-left: 1px solid rgba(220, 230, 238, 0.2);
+      box-shadow: -18px 0 40px -20px rgba(0, 0, 0, 0.7); padding: 18px 22px 40px; font-size: 13px; line-height: 1.7; color: #c9d6df;
+    }
+    @media (max-width: 720px) {
+      .lj-drawer { top: auto; height: 78vh; width: 100vw; border-left: none; border-top: 1px solid rgba(220, 230, 238, 0.25); border-radius: 14px 14px 0 0; }
+    }
+    .lj-drawer-top { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 6px; }
+    .lj-path { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); flex: 1; }
+    .lj-path button { background: none; border: none; color: var(--muted); cursor: pointer; text-transform: inherit; letter-spacing: inherit; padding: 0; }
+    .lj-path button:hover { color: var(--glow); }
+    .lj-close { background: none; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); cursor: pointer; padding: 2px 9px; font-size: 13px; }
+    .lj-close:hover { color: #fff; border-color: var(--glow); }
+    .lj-drawer h2 { font-size: 19px; color: #f2f6fa; margin: 2px 0 6px; line-height: 1.35; }
+    .lj-meta { font-size: 11px; color: #7f95a4; margin-bottom: 14px; }
+    .lj-meta code { color: #9fb2bf; }
+    .lj-lesson { border-left: 2px solid var(--glow); padding: 6px 12px; margin: 10px 0 14px; background: rgba(168, 208, 255, 0.06); color: #e3ecf4; }
+    .lj-h3 { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #5f98ee; margin: 18px 0 8px; display: flex; align-items: center; gap: 10px; }
+    .lj-h3::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+    .lj-md p { margin: 0 0 10px; }
+    .lj-md ul { margin: 0 0 10px 18px; }
+    .lj-md li { margin: 2px 0; }
+    .lj-md ul ul { margin: 2px 0 2px 16px; }
+    .lj-md code, .lj-qa code { font-size: 12px; color: #e8d9b0; background: rgba(232, 196, 126, 0.08); padding: 0 4px; border-radius: 3px; }
+    .lj-md pre { background: #081014; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; margin: 0 0 12px; }
+    .lj-md pre code { background: none; padding: 0; color: #cfe0ff; font-size: 11.5px; line-height: 1.6; white-space: pre; }
+    .lj-md b { color: #f2f6fa; font-weight: 600; }
+    .lj-qa { margin: 0 0 10px; }
+    .lj-qa dt { color: #e3ecf4; font-weight: 600; }
+    .lj-qa dt::before { content: "Q  "; color: #5f98ee; }
+    .lj-qa dd { margin: 2px 0 0 0; color: #b6c5cf; }
+    .lj-qa dd::before { content: "A  "; color: #5f98ee; }
+    .lj-misstep { border: 1px solid rgba(240, 169, 136, 0.35); background: rgba(240, 169, 136, 0.06); border-radius: 8px; padding: 10px 12px; margin: 6px 0 12px; }
+    .lj-misstep p { margin: 2px 0; }
+    .lj-misstep span { font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: #f0a988; margin-right: 6px; }
+    .lj-children { list-style: none; }
+    .lj-children li { padding: 5px 0; border-bottom: 1px dashed rgba(31, 53, 64, 0.9); display: flex; gap: 8px; align-items: baseline; }
+    .lj-children .sub { color: var(--muted); font-size: 11.5px; margin-left: auto; white-space: nowrap; }
+    .lj-linkbtn { background: none; border: none; padding: 0; cursor: pointer; color: var(--glow); text-align: left; }
+    .lj-linkbtn:hover { color: #fff; text-decoration: underline; }
+    .lj-guess { border: 1px dashed #56697a; border-radius: 8px; padding: 10px 12px; color: #b6c5cf; }
+
+    /* prompts: question first, answer behind a click */
+    .lj-prompt { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 8px; background: rgba(15, 28, 34, 0.7); }
+    .lj-prompt summary { list-style: none; cursor: pointer; padding: 9px 12px; color: #e3ecf4; display: flex; gap: 10px; align-items: baseline; }
+    .lj-prompt summary::-webkit-details-marker { display: none; }
+    .lj-prompt summary .hint { margin-left: auto; font-size: 10.5px; color: #6f8697; white-space: nowrap; }
+    .lj-prompt[open] summary .hint { visibility: hidden; }
+    .lj-prompt .ans { padding: 0 12px 10px 12px; color: #b9e6cf; border-top: 1px dashed var(--line); padding-top: 8px; }
+    .lj-draft { font-size: 9.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #a08bd0; border: 1px solid rgba(160, 139, 208, 0.4); border-radius: 99px; padding: 0 6px; white-space: nowrap; }
+    .lj-grade { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 4px; }
+    .lj-grade small { color: #7f95a4; font-size: 11px; }
+    .lj-state { font-size: 11.5px; color: var(--muted); }
+    .lj-state.due { color: var(--gold); }
+    .lj-fullnote > summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 14px; }
+
+    /* ── focused review ── */
+    .lj-session { position: fixed; inset: 0; z-index: 40; background: rgba(6, 11, 14, 0.86); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); overflow-y: auto; padding: 6vh 16px; }
+    .lj-card { max-width: 640px; margin: 0 auto; background: linear-gradient(180deg, #14232c, #0c161c); border: 1px solid rgba(220, 230, 238, 0.22); border-radius: 14px; padding: 22px 24px 20px; font-size: 13.5px; line-height: 1.7; color: #c9d6df; box-shadow: 0 30px 60px -30px rgba(0,0,0,0.8); }
+    .lj-card:focus { outline: none; }
+    .lj-card h2 { font-size: 18px; color: #f2f6fa; margin: 4px 0 14px; }
+    .lj-progress { height: 3px; background: var(--line); border-radius: 3px; margin: 8px 0 16px; overflow: hidden; }
+    .lj-progress > div { height: 100%; background: linear-gradient(90deg, #7fa8ee, #cfe0ff); transition: width .3s; }
+    .lj-session .lj-close { position: absolute; top: 16px; right: 16px; }
+
+
+    /* ── the Journey: a NeetCode-style tree, top to bottom; cards joined by S-curves ── */
+    .jt { max-width: 760px; margin: 0 auto; }
+    /* a fixed height, so hovering never pushes the tree around under the pointer */
+    .jt-band { height: 84px; overflow: hidden; padding: 4px 0 10px; font-size: 12.5px; line-height: 1.65; color: #c0ced8; }
+    .jt-band-title { font-family: 'Cinzel', serif; font-size: 16px; font-weight: 700; letter-spacing: 0.06em; color: var(--glow); margin-right: 10px; }
+    .jt-band-kind { font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
+    .jt-band p + p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    @media (max-width: 640px) { .jt-band { height: 112px; } .jt-band p + p { -webkit-line-clamp: 3; } }
+    .jt-stage { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .jt-stage > svg { display: block; width: 100%; height: auto; margin: 0 auto; overflow: visible; }
+    .jt-card { cursor: pointer; outline: none; }
+    .jt-card .rm-focus { opacity: 0; }
+    .jt-card:focus-visible .rm-focus { opacity: 1; }
+    .jt-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; font-size: 11px; color: var(--muted); margin-top: 10px; list-style: none; }
+    .jt-legend li { display: inline-flex; gap: 6px; align-items: center; }
+    .lj-stoptag { font-size: 9.5px; letter-spacing: 0.08em; border-radius: 99px; padding: 0 7px; border: 1px solid; margin-left: 8px; }
+    .lj-stoptag.misstep { color: #f0a988; border-color: rgba(240, 169, 136, 0.5); }
+    .lj-stoptag.revisit { color: #c9bfff; border-color: rgba(185, 173, 255, 0.5); }
+    .lj-stoptag.next { color: #8fb4e6; border-color: rgba(143, 180, 230, 0.5); }
+    .lj-branches { list-style: none; margin: 4px 0 0 6px; }
+    .lj-branches li { position: relative; padding: 3px 0 3px 20px; }
+    .lj-branches li::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid rgba(169, 200, 251, 0.35); }
+    .lj-branches li:last-child::before { bottom: 50%; }
+    .lj-branches li::after { content: ""; position: absolute; left: 0; top: 50%; width: 14px; border-top: 1px solid rgba(169, 200, 251, 0.35); }
+    .lj-branches .cl { font-size: 10px; color: #6f8697; margin-left: 8px; white-space: nowrap; }
+
+    /* ── index ── */
+    .lj-index { margin-top: 28px; }
+    .lj-search { width: 100%; max-width: 420px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: #0b151a; color: var(--foreground); font: inherit; font-size: 13px; }
+    .lj-index-cluster { margin-top: 18px; }
+    .lj-index-cluster > h3 { font-family: 'Cinzel', serif; font-size: 14px; letter-spacing: 0.08em; color: #dce6ee; margin-bottom: 4px; }
+    .lj-index-topic { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: #5f98ee; margin: 10px 0 2px; }
+    .lj-index ul { list-style: none; }
+    .lj-index li { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; font-size: 12.5px; }
+    .lj-index li .when { color: #6f8697; font-size: 11px; margin-left: auto; white-space: nowrap; }
+    .lj-index li .st { font-size: 10.5px; white-space: nowrap; color: var(--muted); }
+    .lj-index li .st.due { color: var(--gold); }
+    .lj-index li .st.new { color: #8fb4e6; }
+    .lj-empty { color: var(--muted); font-size: 12.5px; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div id="sky" aria-hidden="true"></div>
+  <div id="root"></div>
+
+  <script>
+    // The soteras.dev night sky: a moonlit gradient, a fine still star field with a few twinkling
+    // stars, three cloud banks drifting at different speeds, a rare faint shooting star, and a vignette.
+    (function () {
+      const sky = document.getElementById("sky");
+      const el = (cls, style) => { const d = document.createElement("div"); d.className = cls; if (style) d.style.cssText = style; sky.appendChild(d); return d; };
+      let a = 15;
+      const rand = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      el("gradient");
+      const stars = el("");
+      stars.appendChild(Object.assign(document.createElement("div"), { className: "stars-fine" }));
+      const dot = (cls, x, y, size, dur, delay) => {
+        const s = document.createElement("span");
+        s.className = "star " + cls;
+        s.style.cssText = `left:${x.toFixed(2)}%;top:${y.toFixed(2)}%;width:${size}px;height:${size}px;--dur:${dur.toFixed(2)}s;--delay:${delay.toFixed(2)}s`;
+        stars.appendChild(s);
+      };
+      for (let i = 0; i < 32; i++) { const r = rand(); dot("twinkle", rand() * 100, rand() * 100, r < 0.1 ? 2.5 : r < 0.4 ? 1.6 : 1, 3 + rand() * 5, rand() * 6); }
+      for (let i = 0; i < 12; i++) dot("twinkle-dim", rand() * 100, rand() * 100, rand() < 0.25 ? 1.5 : 1, 5 + rand() * 6, rand() * 9);
+      [["veil", 260], ["bank", 170], ["puffs", 120]].forEach(([name, dur]) =>
+        el("cloud-layer", `background-image:url(assets/sky/cloud-${name}.webp);--dur:${dur}s;--steps:${dur * 20}`));
+      el("vignette");
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const shoot = () => {
+        const dir = Math.random() < 0.5 ? 1 : -1, tilt = 16 + Math.random() * 28, depth = Math.random();
+        const s = document.createElement("span");
+        s.className = "shooting-star";
+        const x = dir === 1 ? 4 + Math.random() * 56 : 40 + Math.random() * 56;
+        s.style.cssText = `left:${x}%;top:${3 + Math.random() * 40}%;width:${100 - depth * 45}px;` +
+          `--a:${dir === 1 ? tilt : 180 - tilt}deg;--dist:${260 + Math.random() * 170}px;` +
+          `--dur:${1.2 + depth * 0.8}s;--peak:${0.78 - depth * 0.3}`;
+        s.addEventListener("animationend", () => s.remove());
+        sky.insertBefore(s, sky.lastChild);
+        setTimeout(shoot, 14000 + Math.random() * 16000);
+      };
+      setTimeout(shoot, 6000 + Math.random() * 6000);
+    })();
+  </script>
+
+  <!-- the journal's content: edit journal.js to add what you learn -->
+  <script src="journal.js"></script>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef, useCallback } = React;
+    const J = window.JOURNAL;
+    const RM_CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // THE GRAPH — clusters (medallions), topics (sigils) and entries (four-pointed stars)
+    // Internally the kinds keep the DSA chart's names: topic = cluster, lesson = topic, section = entry.
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    const CN_CORE = { topic: 19, sealed: 14, lesson: 15, section: 10 }; // drawn radius of each kind
+    const CN_CHAR = { topic: 8.7, lesson: 8.7, section: 8.4 };          // label width per character
+
+    /** Builds the graph. `withEntries: false` gives the compact chart for narrow pages: clusters and topics only. */
+    function makeGraph(withEntries) {
+      const nodes = [], links = [];
+      const addEntry = (e, c, parent, lesson) => {
+        if (!withEntries && lesson) return; // focused chart: an entry under a topic appears when the topic is hovered
+        nodes.push({ id: e.id, kind: "section", label: e.label, topic: c.id, lesson, parent, entry: e, open: !!c.sealed });
+        links.push({ a: parent, b: e.id, kind: lesson ? "section" : "lesson" });
+      };
+      J.clusters.forEach((c, ci) => {
+        nodes.push({ id: c.id, kind: "topic", label: c.label, lit: !c.sealed, topic: c.id, row: c.row ?? ci, nx: ci % 2 ? 130 : -130, cluster: c });
+        (c.topics || []).forEach(t => {
+          nodes.push({ id: t.id, kind: "lesson", label: t.label, topic: c.id, lesson: t.id, parent: c.id, sub: t });
+          links.push({ a: c.id, b: t.id, kind: "lesson" });
+          t.entries.forEach(e => addEntry(e, c, t.id, t.id));
+        });
+        (c.entries || []).forEach(e => addEntry(e, c, c.id, null));
+      });
+      J.links.forEach(([u, v]) => links.push({ a: u, b: v, kind: "prereq" }));
+      const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+      const seen = new Set();
+      nodes.forEach((n, i) => {
+        if (seen.has(n.id)) console.error(`journal.js: the id "${n.id}" is used twice`);
+        seen.add(n.id);
+        n.i = i;
+        n.core = n.kind === "topic" ? (n.lit ? CN_CORE.topic : CN_CORE.sealed) : CN_CORE[n.kind];
+        n.w = n.label.length * CN_CHAR[n.kind];
+      });
+      links.forEach((l, i) => {
+        l.i = i; l.A = byId[l.a]; l.B = byId[l.b];
+        l.lit = !(l.A.kind === "topic" && !l.A.lit) && !(l.B.kind === "topic" && !l.B.lit) && !l.B.open;
+      });
+      // the clusters in top-to-bottom order, and each one's parent cluster
+      const clusters = nodes.filter(n => n.kind === "topic").sort((p, q) => p.row - q.row);
+      const parents = {};
+      J.links.forEach(([u, v]) => { (parents[v] = parents[v] || []).push(u); });
+      return { nodes, links, byId, clusters, parents, compact: !withEntries, count: (k) => nodes.filter(n => n.kind === k).length };
+    }
+    const CN_GRAPH = makeGraph(true);           // every star: the data, and the "All stars" chart
+    const CN_COMPACT = makeGraph(false);        // parents and children only: the focused chart (the default)
+    const STARS_KEY = "learning-journal:stars";  // "all" when the reader chose to see every star
+    let CN_LAY = CN_GRAPH;                      // the graph the layout is working on
+
+    function lineage(id) {
+      const seen = new Set([id]), todo = [id];
+      while (todo.length) for (const p of CN_GRAPH.parents[todo.pop()] || []) if (!seen.has(p)) { seen.add(p); todo.push(p); }
+      return seen;
+    }
+    const entriesUnder = (n) => CN_GRAPH.nodes.filter(m => m.kind === "section" &&
+      (n.kind === "topic" ? m.topic === n.id : n.kind === "lesson" ? m.lesson === n.id : m.id === n.id));
+    const childrenOf = (n) => CN_GRAPH.nodes.filter(m => m.parent === n.id);
+    const pathOf = (n) => {
+      const out = [];
+      if (n.kind !== "topic") out.push(CN_GRAPH.byId[n.topic]);
+      if (n.kind === "section" && n.lesson) out.push(CN_GRAPH.byId[n.lesson]);
+      return out;
+    };
+    const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+    const promptsOf = (e) => (e.prompts && e.prompts.length ? e.prompts : (e.asked || []).map(q => ({ ...q, mine: true })));
+    const reviewable = (n) => n.kind === "section" && !n.open && promptsOf(n.entry).length > 0;
+    const fmtDate = (d, week) => {
+      if (!d) return null;
+      const t = new Date(d + "T12:00:00");
+      const s = t.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+      return week ? `week of ${s}` : s;
+    };
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // REVIEW PROGRESS — Leitner boxes, saved in this browser only (localStorage)
+    // Box 0..5 → next review in 1, 2, 4, 8, 16, 32 days. "Good" moves a card up a box,
+    // "Again" sends it back to box 0 and shows it again in the same session.
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    const STORE_KEY = "learning-journal:progress:v1";
+    const INTERVALS = [1, 2, 4, 8, 16, 32];
+    const NEW_PER_DAY = 8;
+    const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const addDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+    const daysBetween = (a, b) => Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 86400000);
+    const emptyProgress = () => ({ v: 1, cards: {}, days: {} });
+    function loadProgress() {
+      try {
+        const p = JSON.parse(localStorage.getItem(STORE_KEY));
+        if (p && p.v === 1 && p.cards && p.days) return p;
+      } catch (e) { /* fall through */ }
+      return emptyProgress();
+    }
+    function saveProgress(p) { try { localStorage.setItem(STORE_KEY, JSON.stringify(p)); } catch (e) { /* storage full or blocked */ } }
+    function cardState(p, id, now = today()) {
+      const c = p.cards[id];
+      if (!c) return "new";
+      return c.due <= now ? "due" : "ok";
+    }
+    function grade(p, id, good, now = today()) {
+      const c = p.cards[id], wasNew = !c;
+      // Again drops below box 0, so the next Good lands in box 0 (tomorrow), not box 1
+      const box = good ? (c ? Math.min(c.box + 1, INTERVALS.length - 1) : 0) : -1;
+      const next = {
+        box,
+        due: good ? addDays(now, INTERVALS[box]) : now,
+        last: now,
+        reviews: (c?.reviews || 0) + 1,
+        lapses: (c?.lapses || 0) + (good ? 0 : 1),
+      };
+      const day = p.days[now] || { reviews: 0, new: 0 };
+      return {
+        ...p,
+        cards: { ...p.cards, [id]: next },
+        days: { ...p.days, [now]: { reviews: day.reviews + 1, new: day.new + (wasNew ? 1 : 0) } },
+      };
+    }
+    const nextLabel = (days) => days <= 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
+    /** What a grade would do, for the button hints. */
+    function preview(p, id, good, now = today()) {
+      const c = p.cards[id];
+      if (!good) return "again today";
+      const box = c ? Math.min(c.box + 1, INTERVALS.length - 1) : 0;
+      return `next ${nextLabel(INTERVALS[Math.max(0, box)])}`;
+    }
+    /** Today's queue: everything due, oldest first, then new cards up to the daily cap. */
+    function buildQueue(p, now = today()) {
+      const all = CN_GRAPH.nodes.filter(reviewable);
+      const due = all.filter(n => cardState(p, n.id, now) === "due").sort((a, b) => p.cards[a.id].due.localeCompare(p.cards[b.id].due));
+      const left = Math.max(0, NEW_PER_DAY - (p.days[now]?.new || 0));
+      const fresh = all.filter(n => cardState(p, n.id, now) === "new").slice(0, left);
+      return { due, fresh, ids: [...due, ...fresh].map(n => n.id) };
+    }
+    function weekReviews(p, now = today()) {
+      let s = 0;
+      for (let i = 0; i < 7; i++) s += p.days[addDays(now, -i)]?.reviews || 0;
+      return s;
+    }
+
+    function download(name, text, type) {
+      const url = URL.createObjectURL(new Blob([text], { type }));
+      const a = Object.assign(document.createElement("a"), { href: url, download: name });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    /** Anki imports this directly: File → Import, tab-separated, tags in the third column. */
+    function ankiTsv() {
+      const clean = (s) => String(s).replace(/[\t\r\n]+/g, " ").trim();
+      const rows = ["#separator:tab", "#html:false", "#tags column:3"];
+      CN_GRAPH.nodes.filter(reviewable).forEach(n => {
+        const tags = ["learning-journal", n.topic, n.lesson || "", n.entry.project ? n.entry.project.toLowerCase() : ""].filter(Boolean).join(" ");
+        promptsOf(n.entry).forEach(q => rows.push([clean(q.q), clean(q.a), tags].join("\t")));
+      });
+      return rows.join("\n") + "\n";
+    }
+    /** Merges an exported progress file: for each card, the most recently reviewed copy wins. */
+    function mergeProgress(p, inc) {
+      if (!inc || inc.v !== 1 || typeof inc.cards !== "object" || typeof inc.days !== "object") throw new Error("Not a progress file from this journal.");
+      const cards = { ...p.cards };
+      Object.entries(inc.cards).forEach(([id, c]) => {
+        if (!c || typeof c.due !== "string" || typeof c.box !== "number") return;
+        if (!cards[id] || (c.last || "") > (cards[id].last || "")) cards[id] = c;
+      });
+      const days = { ...p.days };
+      Object.entries(inc.days).forEach(([d, v]) => {
+        if (!v) return;
+        const o = days[d] || { reviews: 0, new: 0 };
+        days[d] = { reviews: Math.max(o.reviews, v.reviews || 0), new: Math.max(o.new, v.new || 0) };
+      });
+      return { v: 1, cards, days };
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // NOTES — a small Markdown subset: paragraphs, "- " bullets (2-space nesting),
+    // ```code``` blocks, `inline code` and **bold**
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    function inline(s, key = 0) {
+      return String(s).split(/(`[^`]+`|\*\*[^*]+\*\*)/g).map((part, i) => {
+        if (part.startsWith("`") && part.endsWith("`") && part.length > 1) return <code key={`${key}-${i}`}>{part.slice(1, -1)}</code>;
+        if (part.startsWith("**") && part.endsWith("**") && part.length > 3) return <b key={`${key}-${i}`}>{part.slice(2, -2)}</b>;
+        return part;
+      });
+    }
+    function Md({ text }) {
+      const lines = String(text || "").split("\n"), out = [];
+      for (let i = 0; i < lines.length;) {
+        const line = lines[i];
+        if (line.trim().startsWith("```")) {
+          const body = [];
+          for (i++; i < lines.length && !lines[i].trim().startsWith("```"); i++) body.push(lines[i]);
+          i++;
+          out.push(<pre key={out.length}><code>{body.join("\n")}</code></pre>);
+        } else if (/^\s*- /.test(line)) {
+          const items = [];
+          for (; i < lines.length && /^\s*- /.test(lines[i]); i++) {
+            const m = lines[i].match(/^(\s*)- (.*)$/);
+            if (m[1].length >= 2 && items.length) items[items.length - 1].kids.push(m[2]);
+            else items.push({ text: m[2], kids: [] });
+          }
+          out.push(
+            <ul key={out.length}>
+              {items.map((it, k) => (
+                <li key={k}>{inline(it.text, k)}{it.kids.length > 0 && <ul>{it.kids.map((t, j) => <li key={j}>{inline(t, j)}</li>)}</ul>}</li>
+              ))}
+            </ul>
+          );
+        } else if (!line.trim()) {
+          i++;
+        } else {
+          const para = [];
+          for (; i < lines.length && lines[i].trim() && !/^\s*- /.test(lines[i]) && !lines[i].trim().startsWith("```"); i++) para.push(lines[i].trim());
+          out.push(<p key={out.length}>{inline(para.join(" "), out.length)}</p>);
+        }
+      }
+      return <div className="lj-md">{out}</div>;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // CONSTELLATION — the layout, labels and art from the DSA notes' Constellation tab
+    // (a small force simulation; names never touch a line or a star).
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    const CN_R = 32;
+    const CN_SCALE = { topic: 0.58, lesson: 0.44 };
+    const CN_HALF_H = 10;
+    const CN_CHAR_SMALL = { topic: 7.5, lesson: 7.5, section: 7.2 };
+    const CN_NARROW = 720;
+    const CN_VIOLET = { hi: "#efeaff", mid: "#b4abe8", lo: "#6a6598", band: "#4e4b76", glow: "#b9adff" };
+    const rmRng = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const cnPolar = (r, deg) => [r * Math.cos(deg * Math.PI / 180), r * Math.sin(deg * Math.PI / 180)];
+    const cnPt = (p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+    const cnArc = (r, a0, a1) => `M${cnPt(cnPolar(r, a0))}A${r} ${r} 0 ${Math.abs(a1 - a0) > 180 ? 1 : 0} ${a1 > a0 ? 1 : 0} ${cnPt(cnPolar(r, a1))}`;
+
+    function cnHot(aim, l, lin) {
+      if (!aim) return false;
+      if (l.kind === "prereq") return lin.has(l.a) && lin.has(l.b);
+      if (aim.kind === "topic") return l.B.topic === aim.id;
+      if (aim.kind === "lesson") return l.B.lesson === aim.id;
+      return l.B.id === aim.id || (l.B.kind === "lesson" && l.B.id === aim.lesson);
+    }
+
+    const CN_PAD = 16;
+    const cnCollide = (n) => n.core + 12 + n.w * (n.kind === "section" ? 0.3 : 0.38);
+    let CN_SMALL_NOW = false;
+    const cnRowGap = (small) => small ? 200 : 175;
+    const CN_LINK = { prereq: [160, 0.22], lesson: [105, 0.55], section: [80, 0.6] };
+    const CN_CHARGE = { topic: 900, lesson: 520, section: 300 };
+
+    function cnSeed(width, seed = 2026, forceSmall = false) {
+      const G = CN_LAY, rnd = rmRng(seed), pos = {}, small = forceSmall || width < CN_NARROW;
+      CN_SMALL_NOW = small;
+      G.nodes.forEach(n => { n.w = n.label.length * (small ? CN_CHAR_SMALL : CN_CHAR)[n.kind]; });
+      const spread = (width - 160) / 1140, gap = cnRowGap(small);
+      const sim = G.nodes.map(n => {
+        let x, y;
+        if (n.kind === "topic") { x = n.nx * spread + (rnd() - 0.5) * 30; y = n.row * gap; }
+        else {
+          const p = pos[n.parent], d = n.kind === "lesson" ? 70 : 50;
+          const out = (rnd() < 0.5 ? 0 : 180) + (rnd() - 0.5) * 140;
+          [x, y] = cnPolar(d, out); x += p[0]; y += p[1] + 20;
+        }
+        pos[n.id] = [x, y];
+        return { x: x + width / 2, y, vx: 0, vy: 0, r: cnCollide(n), fixed: false };
+      });
+      return { sim, width, alpha: 1, small };
+    }
+
+    // each cluster's band ends where the next cluster's row begins
+    function cnCeiling(n, gap) {
+      const C = CN_LAY.clusters, k = C.findIndex(c => c.id === n.topic);
+      return k < C.length - 1 ? C[k + 1].row * gap - 30 : Infinity;
+    }
+
+    function cnTick(S, top = -Infinity, bottom = Infinity) {
+      const G = CN_LAY, P = S.sim, a = S.alpha, cx = S.width / 2;
+      for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+        const p = P[i], q = P[j];
+        let dx = q.x - p.x, dy = q.y - p.y, d2 = dx * dx + dy * dy;
+        if (d2 < 1) { dx = 0.5; dy = 0.5; d2 = 0.5; }
+        if (d2 > 640000) continue;
+        const fi = CN_CHARGE[G.nodes[j].kind] * a / d2, fj = CN_CHARGE[G.nodes[i].kind] * a / d2;
+        p.vx -= dx * fi; p.vy -= dy * fi; q.vx += dx * fj; q.vy += dy * fj;
+      }
+      G.links.forEach(l => {
+        const p = P[l.A.i], q = P[l.B.i], [len, k] = CN_LINK[l.kind];
+        const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, f = (d - len) / d * a * k * 0.5;
+        p.vx += dx * f; p.vy += dy * f; q.vx -= dx * f; q.vy -= dy * f;
+      });
+      G.links.forEach(l => {
+        if (l.kind === "prereq") return;
+        const p = P[l.A.i], q = P[l.B.i];
+        const from = l.kind === "section" ? P[G.byId[l.A.topic].i] : { x: cx, y: p.y - 40 };
+        let ux = p.x - from.x, uy = p.y - from.y;
+        if (Math.abs(ux) + Math.abs(uy) < 1) ux = 1;
+        const d = Math.hypot(ux, uy) || 1, len = CN_LINK[l.kind][0];
+        ux /= d; uy /= d;
+        q.vx += (p.x + ux * len - q.x) * 0.06 * a; q.vy += (p.y + uy * len - q.y) * 0.06 * a;
+      });
+      const gap = cnRowGap(S.small);
+      P.forEach((p, i) => {
+        p.vx += (cx - p.x) * 0.035 * a;
+        const n = G.nodes[i];
+        if (n.kind === "topic") p.vy += (n.row * gap - p.y) * 0.35 * a;
+        else {
+          const floor = P[G.byId[n.topic].i].y - 10, ceil = cnCeiling(n, gap);
+          if (p.y < floor) p.vy += (floor - p.y) * 0.3 * a;
+          if (p.y > ceil) p.vy += (ceil - p.y) * 0.2 * a;
+        }
+      });
+      P.forEach((p, i) => {
+        if (p.fixed) { p.vx = p.vy = 0; return; }
+        p.vx *= 0.6; p.vy *= 0.6; p.x += p.vx; p.y += p.vy;
+        const m = CN_PAD + G.nodes[i].core;
+        p.x = Math.max(m, Math.min(S.width - m, p.x));
+        p.y = Math.max(top + m, Math.min(bottom - m, p.y));
+      });
+      for (let pass = 0; pass < 2; pass++) for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+        const p = P[i], q = P[j], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 0.01, min = p.r + q.r;
+        if (d >= min) continue;
+        const push = (min - d) / d * 0.5;
+        if (!p.fixed) { p.x -= dx * push; p.y -= dy * push; }
+        if (!q.fixed) { q.x += dx * push; q.y += dy * push; }
+      }
+      S.alpha += (0 - S.alpha) * 0.02;
+    }
+
+    function cnSegments(pts) {
+      return CN_LAY.links.map(l => {
+        const [ax, ay] = pts[l.A.i], [bx, by] = pts[l.B.i], d = Math.hypot(bx - ax, by - ay) || 1;
+        const ux = (bx - ax) / d, uy = (by - ay) / d, ta = l.A.core + 3, tb = l.B.core + 3;
+        return d > ta + tb ? [[ax + ux * ta, ay + uy * ta], [bx - ux * tb, by - uy * tb]] : null;
+      });
+    }
+    const cnFlat = (segs) => segs.map(s => s && [s[0][0], s[0][1], s[1][0], s[1][1]]);
+
+    function cnRelax(S, rounds, top = -Infinity, bottom = Infinity) {
+      const G = CN_LAY, P = S.sim, bounds = [2, top, S.width - 2, bottom];
+      const nudge = (k, x, y) => { if (!P[k].fixed) { P[k].x += x; P[k].y += y; } };
+      const rnd = rmRng(77);
+      let prev = null, best = Infinity, stuck = 0;
+      for (let r = 0; r < rounds; r++) {
+        const pts = P.map(p => [p.x, p.y]), flat = cnFlat(cnSegments(pts));
+        const spots = cnPlaceLabels(pts, flat.filter(Boolean), bounds, prev, CN_SLACK, true);
+        prev = spots.map(sp => sp.s);
+        let bad = 0;
+        spots.forEach((sp, i) => {
+          if (!sp.k) return;
+          bad++;
+          const b = sp.b, bx = (b[0] + b[2]) / 2, by = (b[1] + b[3]) / 2;
+          G.links.forEach((l, j) => {
+            const s = flat[j];
+            if (!s || !cnSegBox(s[0], s[1], s[2], s[3], b)) return;
+            const dx = s[2] - s[0], dy = s[3] - s[1], t = Math.max(0, Math.min(1, ((bx - s[0]) * dx + (by - s[1]) * dy) / (dx * dx + dy * dy || 1)));
+            let nx = bx - (s[0] + dx * t), ny = by - (s[1] + dy * t), d = Math.hypot(nx, ny);
+            if (d < 0.01) { nx = -dy; ny = dx; d = Math.hypot(nx, ny) || 1; }
+            nx /= d; ny /= d;
+            if (l.A.i !== i && l.B.i !== i) { nudge(i, nx * 1.6, ny * 1.6); nudge(l.A.i, -nx * 0.8, -ny * 0.8); nudge(l.B.i, -nx * 0.8, -ny * 0.8); }
+            else { nudge(l.A.i === i ? l.B.i : l.A.i, -nx * 1.6, -ny * 1.6); nudge(i, -ny * 1.2, nx * 1.2); }
+          });
+          G.nodes.forEach(m => {
+            if (m.i === i) return;
+            const [mx, my] = pts[m.i], qx = Math.max(b[0], Math.min(mx, b[2])), qy = Math.max(b[1], Math.min(my, b[3]));
+            if (Math.hypot(qx - mx, qy - my) >= m.core + 3) return;
+            const dx = mx - bx, dy = my - by, d = Math.hypot(dx, dy) || 1;
+            nudge(m.i, dx / d * 1.6, dy / d * 1.6); nudge(i, -dx / d * 0.6, -dy / d * 0.6);
+          });
+          spots.forEach((o, k) => {
+            if (k === i || b[2] < o.b[0] || o.b[2] < b[0] || b[3] < o.b[1] || o.b[3] < b[1]) return;
+            const dx = pts[i][0] - pts[k][0], dy = pts[i][1] - pts[k][1], d = Math.hypot(dx, dy) || 1;
+            nudge(i, dx / d, dy / d); nudge(k, -dx / d, -dy / d);
+          });
+          if (b[0] < bounds[0]) nudge(i, 2, 0);
+          if (b[2] > bounds[2]) nudge(i, -2, 0);
+          if (b[1] < bounds[1]) nudge(i, 0, 2);
+          if (b[3] > bounds[3]) nudge(i, 0, -2);
+        });
+        if (!S.small) G.links.forEach((l, j) => {
+          const sg = flat[j];
+          if (!sg) return;
+          const dx = sg[2] - sg[0], dy = sg[3] - sg[1], L2 = dx * dx + dy * dy || 1;
+          G.nodes.forEach(m => {
+            if (m.i === l.A.i || m.i === l.B.i) return;
+            const [mx, my] = pts[m.i], t = Math.max(0, Math.min(1, ((mx - sg[0]) * dx + (my - sg[1]) * dy) / L2));
+            let nx = mx - (sg[0] + dx * t), ny = my - (sg[1] + dy * t), d = Math.hypot(nx, ny);
+            if (d >= m.core + 14) return;
+            bad++;
+            if (d < 0.01) { nx = -dy; ny = dx; d = Math.hypot(nx, ny) || 1; }
+            nx /= d; ny /= d;
+            nudge(m.i, nx * 1.6, ny * 1.6); nudge(l.A.i, -nx * 0.6, -ny * 0.6); nudge(l.B.i, -nx * 0.6, -ny * 0.6);
+          });
+        });
+        if (bad < best) { best = bad; stuck = 0; }
+        else if (++stuck > 25) { stuck = 0; best = Infinity; prev = null; P.forEach((p, k) => nudge(k, (rnd() - 0.5) * 6, (rnd() - 0.5) * 6)); }
+        P.forEach((p, i) => {
+          const m = CN_PAD + G.nodes[i].core;
+          p.x = Math.max(m, Math.min(S.width - m, p.x));
+          p.y = Math.max(top + m, Math.min(bottom - m, p.y));
+        });
+        S.spots = prev;
+        S.bad = bad;
+        if (!bad) return true;
+      }
+      return false;
+    }
+
+    function cnSettle(width, seed, forceSmall) {
+      const S = cnSeed(width, seed, forceSmall);
+      for (let i = 0; i < 420; i++) {
+        cnTick(S);
+        if (i > 200 && i % 4 === 0) cnRelax(S, 1);
+      }
+      S.alpha = 0;
+      S.clear = cnRelax(S, S.small ? 700 : 300);
+      const pts = S.sim.map(p => [p.x, p.y]);
+      const spots = cnPlaceLabels(pts, cnFlat(cnSegments(pts)).filter(Boolean), [2, -Infinity, width - 2, Infinity], S.spots);
+      let lo = Infinity, hi = -Infinity;
+      S.sim.forEach((p, i) => {
+        const n = CN_LAY.nodes[i];
+        lo = Math.min(lo, p.y - n.core - 8, spots[i].b[1]); hi = Math.max(hi, p.y + n.core + 8, spots[i].b[3]);
+      });
+      S.sim.forEach(p => { p.y += CN_PAD - lo; });
+      S.height = Math.ceil(hi - lo + 2 * CN_PAD);
+      return S;
+    }
+
+    const CN_SPOTS = [];
+    [0, 16, 34, 56].forEach(extra => {
+      for (let k = 0; k < 16; k++) CN_SPOTS.push({ deg: 90 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 22.5, extra });
+    });
+    function cnSpot({ deg, extra }, r) {
+      const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180), d = r + 11 + extra, gap = r + 7 + extra;
+      const half = CN_HALF_H + 4;
+      if (Math.abs(c) > 0.38) {
+        const ly = s * d, gy = Math.max(0, Math.abs(ly) - half), gx = Math.sqrt(Math.max(0, gap * gap - gy * gy)) + 5;
+        return [Math.sign(c) * gx, ly, c > 0 ? "start" : "end"];
+      }
+      return [c * d, Math.sign(s) * (gap + half), "middle"];
+    }
+    function cnSegBox(x1, y1, x2, y2, b) {
+      let t0 = 0, t1 = 1;
+      const dx = x2 - x1, dy = y2 - y1;
+      for (const [p, q] of [[-dx, x1 - b[0]], [dx, b[2] - x1], [-dy, y1 - b[1]], [dy, b[3] - y1]]) {
+        if (p === 0) { if (q < 0) return false; continue; }
+        const t = q / p;
+        if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+      }
+      return true;
+    }
+    const CN_SLACK = 3;
+    function cnPlaceLabels(pts, segs, bounds, prev, slack = 0, upgrade = false, keepOut = []) {
+      const spotCount = CN_SMALL_NOW ? CN_SPOTS.length : 32;
+      const G = CN_LAY, placed = [...keepOut], out = new Array(G.nodes.length);
+      const rank = { topic: 0, lesson: 1, section: 2 };
+      const order = [...G.nodes].sort((p, q) => rank[p.kind] - rank[q.kind]);
+      order.forEach(n => {
+        const [x, y] = pts[n.i];
+        const box = (s) => {
+          const [dx, dy, anchor] = cnSpot(CN_SPOTS[s], n.core), lx = x + dx, ly = y + dy;
+          const x0 = anchor === "start" ? lx : anchor === "end" ? lx - n.w : lx - n.w / 2;
+          return { s, lx, ly, anchor, b: [x0 - 5 - slack, ly - CN_HALF_H - 4 - slack, x0 + n.w + 5 + slack, ly + CN_HALF_H + 4 + slack] };
+        };
+        const cost = ({ b }, limit = Infinity) => {
+          let c = 0;
+          if (b[0] < bounds[0] || b[2] > bounds[2] || b[1] < bounds[1] || b[3] > bounds[3]) c += 5;
+          for (const s of segs) if (cnSegBox(s[0], s[1], s[2], s[3], b) && (c += 3) >= limit) return c;
+          for (const m of G.nodes) {
+            const [mx, my] = pts[m.i], qx = Math.max(b[0], Math.min(mx, b[2])), qy = Math.max(b[1], Math.min(my, b[3]));
+            if (Math.hypot(qx - mx, qy - my) < m.core + 3 && (c += 3) >= limit) return c;
+          }
+          for (const o of placed) if (!(b[2] < o[0] || o[2] < b[0] || b[3] < o[1] || o[3] < b[1]) && (c += 4) >= limit) return c;
+          return c;
+        };
+        let best = prev && prev[n.i] != null ? box(prev[n.i]) : null, bestCost = best ? cost(best) : Infinity;
+        if (upgrade && !CN_SMALL_NOW && best) for (let s = 0; s < best.s; s++) { const c = box(s); if (!cost(c, 1)) { best = c; bestCost = 0; break; } }
+        if (bestCost > 0) for (let s = 0; s < spotCount; s++) {
+          const c = box(s), k = cost(c, bestCost);
+          if (k < bestCost) { best = c; bestCost = k; if (!k) break; }
+        }
+        placed.push(best.b);
+        best.k = bestCost;
+        out[n.i] = best;
+      });
+      return out;
+    }
+
+    // ── the drawn pieces, ported from soteras.dev's components/ascension/art.tsx ──
+    function rmD(pts, r = 12) {
+      let d = `M${pts[0][0]} ${pts[0][1]}`;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const [px, py] = pts[i - 1], [cx, cy] = pts[i], [nx, ny] = pts[i + 1];
+        const l1 = Math.hypot(cx - px, cy - py), l2 = Math.hypot(nx - cx, ny - cy), k = Math.min(r, l1 / 2, l2 / 2);
+        d += `L${cx - (cx - px) / l1 * k} ${cy - (cy - py) / l1 * k}Q${cx} ${cy} ${cx + (nx - cx) / l2 * k} ${cy + (ny - cy) / l2 * k}`;
+      }
+      const last = pts[pts.length - 1];
+      return d + `L${last[0]} ${last[1]}`;
+    }
+    function RmDefs() {
+      const stop = (o, c, a = 1) => <stop key={o} offset={o} stopColor={c} stopOpacity={a} />;
+      return (
+        <defs>
+          <radialGradient id="rm-glow-white">{[stop(0, "#ffffff", 0.95), stop(0.28, "#cfe2ff", 0.6), stop(0.62, "#7fa8ee", 0.2), stop(1, "#7fa8ee", 0)]}</radialGradient>
+          <linearGradient id="rm-card-lit" x1="0" y1="0" x2="0" y2="1">{[stop(0, "#3a4050"), stop(0.55, "#2a2f3b"), stop(1, "#1e222c")]}</linearGradient>
+          <linearGradient id="rm-card-sealed" x1="0" y1="0" x2="0" y2="1">{[stop(0, "#141c24"), stop(1, "#0e151b")]}</linearGradient>
+          <linearGradient id="rm-rim" x1="0" y1="1" x2="1" y2="0">{[stop(0, "#6a6598"), stop(0.45, "#b4abe8"), stop(0.85, "#efeaff"), stop(1, "#b4abe8")]}</linearGradient>
+          <radialGradient id="rm-glow-violet">{[stop(0.5, "#b9adff", 0.42), stop(0.72, "#b9adff", 0.16), stop(1, "#b9adff", 0)]}</radialGradient>
+        </defs>
+      );
+    }
+    function RmBeam({ pts, hot }) {
+      const line = { d: rmD(pts), fill: "none", strokeLinejoin: "round", strokeLinecap: "round" };
+      return (
+        <g>
+          <path {...line} stroke="#4d7fd6" strokeWidth={hot ? 20 : 13} strokeOpacity={hot ? 0.16 : 0.08} />
+          <path {...line} stroke="#6f9fec" strokeWidth={hot ? 10 : 7} strokeOpacity={hot ? 0.3 : 0.17} />
+          <path {...line} stroke="#a9c8fb" strokeWidth={hot ? 4.4 : 3.6} strokeOpacity={hot ? 0.7 : 0.4} />
+          <path {...line} stroke="#e6f0ff" strokeWidth={hot ? 2.3 : 1.6} strokeOpacity={hot ? 1 : 0.75}
+            strokeDasharray={hot ? "7 4" : undefined} className={hot ? "rm-march" : undefined} />
+        </g>
+      );
+    }
+    function RmBeads({ pts, seed }) {
+      const rnd = rmRng(seed), out = [];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [ax, ay] = pts[i], [bx, by] = pts[i + 1], len = Math.hypot(bx - ax, by - ay);
+        if (len < 34) continue;
+        const deg = Math.atan2(by - ay, bx - ax) * 180 / Math.PI;
+        for (let d = 14 + rnd() * 16; d < len - 14; d += 26 + rnd() * 32) {
+          const x = ax + (bx - ax) * d / len, y = ay + (by - ay) * d / len, rx = 4 + rnd() * 8;
+          const turn = `rotate(${deg.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})`;
+          out.push(
+            <g key={out.length}>
+              <ellipse cx={x} cy={y} rx={rx} ry={2.2 + rnd() * 2} fill="url(#rm-glow-white)" transform={turn} />
+              <ellipse cx={x} cy={y} rx={rx * 0.45} ry="1.1" fill="#fff" transform={turn} />
+            </g>
+          );
+        }
+      }
+      return <>{out}</>;
+    }
+    const RM_SPIKE = "M52 -2.3Q66 -.7 87 0Q66 .7 52 2.3Z";
+    const RM_LOZENGE = "M37 0Q46 -2.6 50 -7Q54 -2.6 65 0Q54 2.6 50 7Q46 2.6 37 0Z";
+
+    function CnDefs() {
+      const stop = (o, c, a = 1) => <stop key={o} offset={o} stopColor={c} stopOpacity={a} />;
+      const t = CN_VIOLET;
+      return (
+        <defs>
+          <radialGradient id="cn-disc">{[stop(0, "#3a4050"), stop(0.62, "#232833"), stop(0.68, t.band), stop(0.9, t.band, 0.95), stop(1, t.lo)]}</radialGradient>
+          <linearGradient id="cn-rim" x1="0" y1="1" x2="1" y2="0">{[stop(0, t.lo), stop(0.45, t.mid), stop(0.85, t.hi), stop(1, t.mid)]}</linearGradient>
+          <radialGradient id="cn-glow-violet">{[stop(0.55, t.glow, 0.5), stop(0.72, t.glow, 0.2), stop(1, t.glow, 0)]}</radialGradient>
+          <radialGradient id="cn-glow-white">{[stop(0, "#ffffff", 0.95), stop(0.28, "#cfe2ff", 0.6), stop(0.62, "#7fa8ee", 0.2), stop(1, "#7fa8ee", 0)]}</radialGradient>
+          <radialGradient id="cn-sealed">{[stop(0, "#10161d", 0.98), stop(0.5, "#19222b", 0.92), stop(0.78, "#1d2731", 0.55), stop(1, "#1d2731", 0)]}</radialGradient>
+          <radialGradient id="lj-veil">{[stop(0, "#0a1216", 0.9), stop(0.55, "#0a1216", 0.78), stop(1, "#0a1216", 0)]}</radialGradient>
+          <radialGradient id="cn-well">{[stop(0, "#2e3a63", 0), stop(0.6, "#2e3a63", 0.04), stop(0.72, "#2a3657", 0.42), stop(0.94, "#2a3657", 0.28), stop(1, "#2a3657", 0)]}</radialGradient>
+          <linearGradient id="cn-flare-soft">{[stop(0, "#8d94ff", 0), stop(0.32, "#97a6ff", 0.35), stop(0.5, "#e4ebff", 0.75), stop(0.68, "#97a6ff", 0.35), stop(1, "#8d94ff", 0)]}</linearGradient>
+          <linearGradient id="cn-flare-core">{[stop(0, "#ffffff", 0), stop(0.3, "#e6eeff", 0.55), stop(0.5, "#ffffff", 1), stop(0.7, "#e6eeff", 0.55), stop(1, "#ffffff", 0)]}</linearGradient>
+        </defs>
+      );
+    }
+    /** A cluster: the violet medallion with an open-book emblem. */
+    function CnMedallion({ spin = 0 }) {
+      const R = CN_R, t = CN_VIOLET, ink = "#eef3fb", hole = "#232833";
+      return (
+        <>
+          <circle r={R * 1.55} fill="url(#cn-glow-violet)" />
+          <circle r={R} fill="url(#cn-disc)" />
+          <circle r={R * 0.69} fill="none" stroke={t.mid} strokeWidth="0.8" opacity="0.5" />
+          <g transform={`rotate(${spin})`}>
+            <circle r={R * 0.95} fill="none" stroke="url(#cn-rim)" strokeWidth="3" />
+            <path d={cnArc(R * 0.96, -70, 10)} fill="none" stroke={t.hi} strokeWidth="2.6" strokeLinecap="round" />
+            <path d={cnArc(R * 1.05, -40, 5)} fill="none" stroke="#fff" strokeWidth="0.9" opacity="0.8" />
+            <path d={cnArc(R * 1.08, 130, 200)} fill="none" stroke={t.hi} strokeWidth="0.7" opacity="0.55" />
+          </g>
+          <circle r={R * 0.81} fill="none" stroke={t.hi} strokeWidth="2.6" strokeLinecap="round" strokeDasharray="0.1 6.5" opacity="0.95" />
+          <g transform="scale(0.9)">
+            <path d="M-18 -5C-11 -10 -4 -8 0 -4C4 -8 11 -10 18 -5V13C11 9 4 11 0 15C-4 11 -11 9 -18 13Z" fill={ink} />
+            <path d="M0 -3V14M-14 -1C-10 -3 -6 -2 -3 0M-14 4C-10 2 -6 3 -3 5M14 -1C10 -3 6 -2 3 0M14 4C10 2 6 3 3 5" fill="none" stroke={hole} strokeWidth="1.5" />
+            <path d="M0 -21L2.2 -15.2L8 -13L2.2 -10.8L0 -6L-2.2 -10.8L-8 -13L-2.2 -15.2Z" fill={ink} />
+          </g>
+        </>
+      );
+    }
+    /** A topic inside a cluster: the small wheel of dots with violet arcs. */
+    function CnSigil() {
+      const R = CN_R, ink = CN_VIOLET.mid;
+      return (
+        <>
+          <circle r={R * 1.3} fill="url(#cn-glow-white)" opacity="0.28" />
+          {[[-150, -110], [-70, -30], [30, 70], [110, 150]].map(([a, b]) => (
+            <path key={a} d={cnArc(R * 0.95, a, b)} fill="none" stroke={ink} strokeWidth="3" strokeLinecap="round" strokeDasharray="0.1 5.5" opacity="0.95" />
+          ))}
+          <circle r={R * 0.66} fill="#5f6f97" opacity="0.38" />
+          {Array.from({ length: 22 }, (_, i) => {
+            const a = i * 360 / 22, p = cnPolar(R * 0.66, a);
+            return <circle key={i} cx={p[0].toFixed(1)} cy={p[1].toFixed(1)} r="2" fill="#fff" opacity={a > 20 && a < 160 ? 1 : 0.8} />;
+          })}
+          <path d={cnArc(R * 0.67, 40, 140)} fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity="0.85" />
+          <path d={Array.from({ length: 12 }, (_, i) => `M${cnPt(cnPolar(R * 0.17, i * 30))}L${cnPt(cnPolar(R * 0.45, i * 30))}`).join("")} stroke="#eef4ff" strokeWidth="1.8" strokeLinecap="round" />
+          <circle r="2.2" fill="#fff" />
+        </>
+      );
+    }
+    /** The Open questions cluster: dim and sealed, because it holds what I don't know yet. */
+    function CnSealed({ seed }) {
+      const R = CN_R, rnd = rmRng(seed);
+      const blot = "M" + Array.from({ length: 22 }, (_, i) => cnPt(cnPolar(R * (0.4 + rnd() * 0.18), i * 360 / 22))).join("L") + "Z";
+      return (
+        <g opacity="0.9">
+          <circle r={R * 0.74} fill="url(#cn-sealed)" />
+          <path d={blot} fill="#161e27" opacity="0.5" />
+          <circle r={R * 0.74} fill="none" stroke="#8193a4" strokeWidth="1.6" strokeDasharray="3 4" />
+          <circle r={R * 0.3} fill="none" stroke="#6f8496" strokeWidth="1.2" strokeDasharray="2 3" />
+          <text y="5" textAnchor="middle" fontFamily="'Cinzel', serif" fontSize="15" fontWeight="700" fill="#a9bac6">?</text>
+        </g>
+      );
+    }
+    /** An entry: a four-pointed star. */
+    function CnStar() {
+      return (
+        <>
+          <circle r="16" fill="url(#cn-glow-white)" opacity="0.55" />
+          <path d="M0 -10Q1.1 -1.1 10 0Q1.1 1.1 0 10Q-1.1 1.1 -10 0Q-1.1 -1.1 0 -10Z" fill="#eef4ff" />
+          <circle r="1.8" fill="#fff" />
+        </>
+      );
+    }
+    /** An open question: the star's outline, not yet lit. */
+    function CnStarOpen() {
+      return (
+        <>
+          <circle r="12" fill="url(#cn-glow-white)" opacity="0.15" />
+          <path d="M0 -10Q1.1 -1.1 10 0Q1.1 1.1 0 10Q-1.1 1.1 -10 0Q-1.1 -1.1 0 -10Z" fill="#0d171c" stroke="#a9bac6" strokeWidth="1.2" strokeDasharray="2.5 2" />
+        </>
+      );
+    }
+    const CN_RET = CN_R * 1.6;
+    const CN_APERTURE = [0, 1, 2, 3].map(q => {
+      const c = -90 + q * 90, r = CN_RET * 0.82;
+      return `${q ? "L" : "M"}${cnPt(cnPolar(r, c - 32))}A${r} ${r} 0 0 1 ${cnPt(cnPolar(r, c + 32))}L${cnPt(cnPolar(CN_RET * 0.64, c + 38))}L${cnPt(cnPolar(CN_RET * 0.8, c + 54))}`;
+    }).join("") + "Z";
+    function CnReticle() {
+      const ring = (r, width, opacity) => <circle r={r} fill="none" stroke="#eaf2ff" strokeWidth={width} opacity={opacity} />;
+      return (
+        <>
+          <circle r={CN_RET * 0.95} fill="url(#cn-well)" />
+          {ring(CN_RET, 11, 0.09)}
+          {ring(CN_RET, 5, 0.15)}
+          {ring(CN_RET, 1.35, 0.95)}
+          {ring(CN_RET * 0.905, 0.9, 0.85)}
+          <path d={CN_APERTURE} fill="none" stroke="#a9c4f5" strokeWidth="5" opacity="0.2" strokeLinejoin="round" />
+          <path d={CN_APERTURE} fill="none" stroke="#f2f7ff" strokeWidth="1.15" />
+          {[45, 135, 225, 315].map(a => (
+            <g key={a} transform={`rotate(${a})`}>
+              <path d={RM_SPIKE + RM_LOZENGE} fill="none" stroke="#dce8ff" strokeWidth="4" strokeOpacity="0.2" strokeLinejoin="round" />
+              <path d={RM_SPIKE} fill="#eef4ff" />
+              <path d={RM_LOZENGE} fill="#f6f9ff" />
+              <path d="M45.5 0L50 -2.6L56 0L50 2.6Z" fill="#57689a" />
+              <circle cx="50.4" cy="0" r="1.2" fill="#fff" />
+            </g>
+          ))}
+          <g className="rm-flare">
+            <rect x="-115" y="-6" width="230" height="12" fill="url(#cn-flare-soft)" opacity="0.62" />
+            <rect x="-104" y="-0.8" width="208" height="1.6" fill="url(#cn-flare-core)" opacity="0.85" />
+            <circle r="14" fill="url(#cn-glow-white)" opacity="0.5" />
+          </g>
+        </>
+      );
+    }
+    const RM_SPINS = [-35, 60, 0, 140, -110, 20, 95, -70];
+    const CnArt = React.memo(function CnArt({ node }) {
+      if (node.kind === "section") return node.open ? <CnStarOpen /> : <CnStar />;
+      if (node.kind === "lesson") return <g transform={`scale(${CN_SCALE.lesson})`}><CnSigil /></g>;
+      return <g transform={`scale(${CN_SCALE.topic})`}>{node.lit ? <CnMedallion spin={RM_SPINS[node.i % RM_SPINS.length]} /> : <CnSealed seed={11 + node.i} />}</g>;
+    });
+
+    const CN_DRIFT_PX = 3, CN_WAVE = 2 * Math.PI / 2200;
+    const cnDrift = (x, y, t) => [
+      CN_DRIFT_PX * Math.sin(t * 0.35 + x * CN_WAVE + y * CN_WAVE * 0.6),
+      CN_DRIFT_PX * Math.cos(t * 0.29 + y * CN_WAVE - x * CN_WAVE * 0.4),
+    ];
+
+    // stars the reader dragged stay where they were dropped, in this browser: x as a share of the
+    // chart's width (so it survives a resize), y in pixels; kept apart for the wide and compact charts
+    const PINS_KEY = "learning-journal:pins:v1";
+    const loadPins = () => { try { return JSON.parse(localStorage.getItem(PINS_KEY)) || {}; } catch (e) { return {}; } };
+    const savePins = (p) => { try { localStorage.setItem(PINS_KEY, JSON.stringify(p)); } catch (e) { /* storage blocked */ } };
+
+    /**
+     * The star chart. `mode` is "journal" or "study"; in study mode `states` maps an entry id to
+     * "new", "due" or "ok", and the stars show it. `onOpen` opens a star's note.
+     */
+    function Constellation({ mode, states, selected, onOpen }) {
+      const G = CN_LAY;
+      const box = useRef(null), svg = useRef(null), els = useRef({});
+      const S = useRef(null), labels = useRef(null), drag = useRef(null), pointer = useRef("mouse");
+      const [, setFrame] = useState(0);
+      const [size, setSize] = useState(null);
+      const [hover, setHover] = useState(null);
+      const [paused, setPaused] = useState(false);
+      const [dragging, setDragging] = useState(false);
+      const [pinCount, setPinCount] = useState(0);
+      const refit = useRef(null);
+      // two modes: focused (parents and children; a topic's entries fan out on hover) or all stars
+      const [allStars, setAllStars] = useState(() => { try { return localStorage.getItem(STARS_KEY) === "all"; } catch (e) { return false; } });
+      const allRef = useRef(allStars);
+      const [reveal, setReveal] = useState(null);  // the topic whose entries are fanned out
+      const t = useRef(0);
+      const moving = !paused && !RM_CALM;
+      // on the compact chart an entry isn't drawn: aim at its topic (or cluster) instead
+      const pick = (id) => !id ? null : G.byId[id] ? id : CN_GRAPH.byId[id] ? CN_GRAPH.byId[id].parent : null;
+      const live = S.current && S.current.G === G;
+      // focused mode: the hovered topic fans out its entries; an open note's topic does too
+      const selEntry = selected && CN_GRAPH.byId[selected] && CN_GRAPH.byId[selected].kind === "section" ? CN_GRAPH.byId[selected] : null;
+      const revealTopic = live && G.compact ? (reveal || (!hover && selEntry && selEntry.lesson && G.byId[selEntry.lesson] ? selEntry.lesson : null)) : null;
+      const revealed = revealTopic ? CN_GRAPH.nodes.filter(m => m.kind === "section" && m.lesson === revealTopic) : [];
+      const rawAim = live ? (hover || selected) : null;
+      const aimRev = rawAim && revealed.some(m => m.id === rawAim) ? CN_GRAPH.byId[rawAim] : null;
+      const aim = aimRev ? revealTopic : pick(rawAim);
+      /** Aim at a star; in focused mode, a topic fans out its entries and anything else folds them away. */
+      const hoverAt = (id) => {
+        setHover(id);
+        if (!G.compact) return;
+        const n = G.byId[id];
+        if (n) setReveal(n.kind === "lesson" ? id : null);
+      };
+      const setMode = (all) => {
+        allRef.current = all; setAllStars(all);
+        try { localStorage.setItem(STARS_KEY, all ? "all" : "focused"); } catch (e) { /* storage blocked */ }
+        setHover(null); setReveal(null);
+        refit.current && refit.current();
+      };
+      const study = mode === "study";
+
+      useEffect(() => {
+        let last = 0;
+        const fit = (force) => {
+          const w = Math.round(box.current.clientWidth);
+          if (!w || (!force && Math.abs(w - last) < 8)) return;
+          last = w;
+          CN_LAY = allRef.current ? CN_GRAPH : CN_COMPACT;
+          let best = null;
+          const until = performance.now() + 1500;
+          search: for (const small of [false, true]) for (const seed of [31337, 2026, 7, 99, 1, 4242, 1234]) {
+            const s = cnSettle(w, seed, small);
+            if (!best || s.clear || s.bad < best.bad) best = s;
+            if (s.clear || performance.now() > until) break search;
+          }
+          best.G = CN_LAY;
+          // put back the stars this reader pinned, then let the rest make room for them
+          const pins = loadPins()[CN_LAY.compact ? "compact" : "full"] || {};
+          let pinned = 0;
+          CN_LAY.nodes.forEach(n => {
+            const pin = pins[n.id];
+            if (!pin) return;
+            const p = best.sim[n.i];
+            p.x = Math.max(CN_PAD, Math.min(w - CN_PAD, pin[0] * w));
+            p.y = Math.max(CN_PAD, Math.min(best.height - CN_PAD, pin[1]));
+            p.fixed = true;
+            pinned++;
+          });
+          if (pinned) { cnRelax(best, 200, 0, best.height); }
+          setPinCount(pinned);
+          S.current = best;
+          labels.current = best.spots;
+          window.__cnLayout = { clear: best.clear, bad: best.bad, small: best.small, w, h: best.height };
+          setSize({ w, h: S.current.height });
+        };
+        refit.current = () => fit(true);
+        fit();
+        const ro = new ResizeObserver(() => fit());
+        ro.observe(box.current);
+        return () => ro.disconnect();
+      }, []);
+
+      useEffect(() => {
+        if (!size) return;
+        let raf, prev = performance.now(), seen = true;
+        const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; });
+        io.observe(box.current);
+        const tick = (now) => {
+          const dt = Math.min(0.1, (now - prev) / 1000);
+          prev = now;
+          const s = S.current, settling = s.alpha > 0.004;
+          if (settling) {
+            cnTick(s, 0, s.height);
+            if (s.alpha <= 0.004 && !drag.current) { cnRelax(s, 120, 0, s.height); labels.current = s.spots; }
+          }
+          if (moving) t.current += dt;
+          if (seen && (settling || moving)) setFrame(f => f + 1);
+          raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+        return () => { cancelAnimationFrame(raf); io.disconnect(); };
+      }, [size, moving]);
+
+      const pts = S.current ? S.current.sim.map(p => {
+        if (!moving || p.fixed) return [p.x, p.y];
+        const [dx, dy] = cnDrift(p.x, p.y, t.current);
+        return [p.x + dx, p.y + dy];
+      }) : [];
+      // focused mode: the hovered topic's entries stand in a column beside it, one row each, names facing
+      // out, on the side with room; any star under the column steps aside (its parent too, if need be)
+      const revPos = {};
+      let revAt = null, revBox = null;
+      if (revealed.length && size && live) {
+        const t = G.byId[revealTopic], tp = pts[t.i], cp = pts[G.byId[t.topic].i];
+        const small = S.current.small, ch = (small ? CN_CHAR_SMALL : CN_CHAR).section, gap = small ? 40 : 42, off = small ? 72 : 96;
+        const wMax = Math.max(...revealed.map(m => m.label.length * ch));
+        const need = off + 17 + wMax + 12, room = (d) => d > 0 ? size.w - tp[0] : tp[0];
+        let dir = tp[0] >= cp[0] ? 1 : -1;
+        if (room(dir) < need && room(-dir) > room(dir)) dir = -dir;
+        const k = revealed.length, h = (k - 1) * gap;
+        revAt = tp;
+        if (room(dir) >= need) {
+          // beside the topic
+          const y0 = Math.max(30, Math.min(size.h - 30 - h, tp[1] - h / 2));
+          const x = tp[0] + dir * off;
+          revealed.forEach((m, i) => { const y = y0 + i * gap; revPos[m.id] = { x, y, lx: x + dir * 17, ly: y, anchor: dir > 0 ? "start" : "end" }; });
+          const near = dir > 0 ? tp[0] + CN_CORE.lesson : x + 14, far = dir > 0 ? x + 17 + wMax + 10 : x - 17 - wMax - 10;
+          revBox = [Math.min(near, far), y0 - 24, Math.max(near, far), y0 + h + 24];
+        } else {
+          // no room on either side (a phone): the column hangs below the topic, names to the right
+          const x = Math.max(24, Math.min(size.w - 17 - wMax - 10, tp[0] - 30));
+          const y0 = tp[1] + CN_CORE.lesson + 44;
+          revealed.forEach((m, i) => { const y = y0 + i * gap; revPos[m.id] = { x, y, lx: x + 17, ly: y, anchor: "start" }; });
+          revBox = [x - 16, tp[1] + CN_CORE.lesson + 6, x + 17 + wMax + 10, y0 + h + 22];
+        }
+        // stars under the column step out of it: the shortest way that stays on the chart and off the topic
+        const inBox = (q, r) => !(q[0] + r < revBox[0] || q[0] - r > revBox[2] || q[1] + r < revBox[1] || q[1] - r > revBox[3]);
+        const keepX = (x) => Math.max(CN_PAD, Math.min(size.w - CN_PAD, x)), keepY = (y) => Math.max(CN_PAD, Math.min(size.h - CN_PAD, y));
+        G.nodes.forEach(n => {
+          if (n.id === revealTopic) return;
+          const p = pts[n.i], r = n.core + 10;
+          if (!inBox(p, r)) return;
+          const ways = [[p[0], revBox[1] - r], [p[0], revBox[3] + r], [revBox[0] - r, p[1]], [revBox[2] + r, p[1]],
+            [revBox[0] - r, revBox[1] - r], [revBox[2] + r, revBox[1] - r], [revBox[0] - r, revBox[3] + r], [revBox[2] + r, revBox[3] + r]]
+            .map(q => [keepX(q[0]), keepY(q[1])])
+            .filter(q => !inBox(q, r - 2) && Math.hypot(q[0] - tp[0], q[1] - tp[1]) > n.core + CN_CORE.lesson + 30);
+          if (!ways.length) return;
+          pts[n.i] = ways.reduce((a, b) => Math.hypot(a[0] - p[0], a[1] - p[1]) <= Math.hypot(b[0] - p[0], b[1] - p[1]) ? a : b);
+        });
+      }
+      const segs = S.current ? cnSegments(pts) : [];
+      const spots = S.current ? cnPlaceLabels(pts, cnFlat(segs).filter(Boolean), [2, 2, size.w - 2, size.h - 2], labels.current, 0, false,
+        revBox ? [revBox, [revAt[0] - CN_CORE.lesson - 10, revAt[1] - CN_CORE.lesson - 10, revAt[0] + CN_CORE.lesson + 10, revAt[1] + CN_CORE.lesson + 10]] : []) : [];
+      labels.current = spots.map(s => s && s.s);
+
+      const toChart = (e) => { const r = svg.current.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+      const onDown = (n, e) => {
+        pointer.current = e.pointerType;
+        e.stopPropagation();
+        svg.current.setPointerCapture(e.pointerId);
+        drag.current = { n, from: toChart(e), moved: false };
+      };
+      const onMove = (e) => {
+        const d = drag.current;
+        if (!d) return;
+        const [x, y] = toChart(e);
+        if (!d.moved && Math.hypot(x - d.from[0], y - d.from[1]) < 5) return;
+        if (!d.moved) setDragging(true);
+        d.moved = true;
+        const p = S.current.sim[d.n.i];
+        p.fixed = true;
+        p.x = Math.max(CN_PAD, Math.min(size.w - CN_PAD, x));
+        p.y = Math.max(CN_PAD, Math.min(size.h - CN_PAD, y));
+        S.current.alpha = Math.max(S.current.alpha, 0.3);
+        if (hover !== d.n.id) setHover(d.n.id);
+      };
+      const onUp = () => {
+        const d = drag.current;
+        drag.current = null;
+        if (!d) return;
+        if (d.moved) {
+          // the star stays where it was dropped (it's already fixed); remember it in this browser
+          setDragging(false);
+          const p = S.current.sim[d.n.i], key = G.compact ? "compact" : "full", all = loadPins();
+          all[key] = { ...(all[key] || {}), [d.n.id]: [+(p.x / size.w).toFixed(4), Math.round(p.y)] };
+          savePins(all);
+          setPinCount(Object.keys(all[key]).length);
+          return;
+        }
+        // touch has no hover: a first tap aims, a second opens
+        if (pointer.current !== "mouse" && aim !== d.n.id) hoverAt(d.n.id);
+        else onOpen(d.n);
+      };
+      const onKey = (n, e) => {
+        if (e.key === "Escape") { e.preventDefault(); setHover(null); return; }
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(n); return; }
+        const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (!dir) return;
+        e.preventDefault();
+        const from = pts[n.i];
+        let best = Infinity, next = null;
+        G.nodes.forEach(m => {
+          const dx = pts[m.i][0] - from[0], dy = pts[m.i][1] - from[1];
+          const along = dx * dir[0] + dy * dir[1], score = along + Math.abs(dx * dir[1] - dy * dir[0]) * 1.6;
+          if (m !== n && along > 8 && score < best) { best = score; next = m; }
+        });
+        if (next) { hoverAt(next.id); els.current[next.id]?.focus({ preventScroll: true }); }
+      };
+
+      const aimed = aim ? G.byId[aim] : null;
+      const lin = aimed ? lineage(aimed.topic) : null;
+      const hot = G.links.map(l => cnHot(aimed, l, lin));
+      const near = new Set(aimed ? [aimed.id] : []);
+      G.links.forEach((l, i) => { if (hot[i]) { near.add(l.a); near.add(l.b); } });
+      const dim = (id) => aimed && !near.has(id);
+
+      // in study mode, a cluster or topic counts what's due under it
+      const tally = (n) => {
+        const es = entriesUnder(n).filter(reviewable);
+        return { all: es.length, due: es.filter(e => states[e.id] === "due").length, fresh: es.filter(e => states[e.id] === "new").length };
+      };
+      const stateText = (id) => ({ due: "due for review", new: "not studied yet", ok: "remembered" }[states[id]] || "");
+
+      const shown = aimRev || aimed;
+      let info;
+      if (!shown) {
+        info = study ? (
+          <>
+            <p><span className="cn-info-title">Study</span><span className="cn-info-kind">question first, answer behind a click</span></p>
+            <p>Gold rings are due today, dotted rings are new. Click a star to test yourself on it, or start today's review above.</p>
+          </>
+        ) : (
+          <>
+            <p><span className="cn-info-title">The constellation</span><span className="cn-info-kind">{plural(G.count("topic"), "cluster")} · {plural(G.count("lesson"), "topic")} · {plural(G.count("section"), "entry").replace("entrys", "entries")}</span></p>
+            <p>{G.compact ? "Hover a topic to fan out its entries, then click one to read it. " : "Hover a star to trace it back to where it started. Click any star to read its note. "}Drag a star to move it; it stays where you drop it.</p>
+          </>
+        );
+      } else {
+        const where = pathOf(shown).map(p => p.label).join(" · ");
+        let detail;
+        if (shown.kind === "section") {
+          const e = shown.entry;
+          detail = shown.open ? `Open question${e.guess ? "" : " · no guess yet"}` :
+            study ? `${stateText(shown.id)} · ${plural(promptsOf(e).length, "question")}` :
+            [fmtDate(e.date, e.week), e.project].filter(Boolean).join(" · ");
+        } else {
+          const kids = childrenOf(shown), tl = tally(shown);
+          detail = study && tl.all ? `${tl.due} due · ${tl.fresh} new · ${tl.all} to study` :
+            `${plural(kids.length, kids[0]?.kind === "lesson" ? "topic" : "entry").replace("entrys", "entries")}`;
+        }
+        info = (
+          <>
+            <p><span className="cn-info-title">{shown.kind === "section" ? shown.entry.title : shown.label}</span><span className="cn-info-kind">{where ? `${where} · ` : ""}{detail}</span></p>
+            <p style={{ color: "#9fb2bf" }}>{shown.kind === "topic" ? shown.cluster.blurb : shown.kind === "lesson" ? shown.sub.blurb : shown.entry.lesson || (shown.open ? "Click to see where it came from, and write a guess." : "Click to open the note.")}</p>
+          </>
+        );
+      }
+
+      const icon = (art, s = 0.42) => (
+        <svg viewBox="-24 -24 48 48" width="24" height="24" aria-hidden="true" focusable="false"><g transform={`scale(${s})`}>{art}</g></svg>
+      );
+      const rp = aimRev ? [revPos[aimRev.id].x, revPos[aimRev.id].y] : aimed ? pts[aimed.i] : null;
+      const rs = aimRev ? 0.36 : aimed ? { topic: 0.6, lesson: 0.48, section: 0.36 }[aimed.kind] : 1;
+      const nodeOpacity = (n) => {
+        if (dim(n.id)) return 0.4;
+        if (study && n.kind === "section" && !n.open && states[n.id] === "new") return 0.7;
+        return 1;
+      };
+
+      return (
+        <div className={`cn-graph${moving ? " rm-motion" : ""}${dragging ? " cn-dragging" : ""}`} onPointerLeave={(e) => { if (e.pointerType === "mouse" && !drag.current) { setHover(null); setReveal(null); } }}>
+          <div className="cn-info" aria-live="polite">{info}</div>
+          <div ref={box} className="cn-box">
+            {size && (
+              <svg ref={svg} className={S.current.small ? "cn-small" : undefined} width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} role="group"
+                aria-label={`Learning journal: ${G.count("topic")} clusters, ${G.count("lesson")} topics, ${G.count("section")} entries. Arrow keys move between stars; Enter opens one.`}
+                onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+                onPointerDown={(e) => { pointer.current = e.pointerType; }}
+                onClick={(e) => { if (e.target === svg.current) { setHover(null); setReveal(null); } }}>
+                <RmDefs />
+                <CnDefs />
+                <g aria-hidden="true">
+                  {G.links.map((l, i) => {
+                    const s = segs[i];
+                    if (!s || hot[i]) return null;
+                    if (!l.lit) return <path key={l.i} d={`M${cnPt(s[0])}L${cnPt(s[1])}`} fill="none" stroke="#bfd4ee" strokeWidth="1.25"
+                      strokeOpacity={aimed ? 0.15 : 0.42} strokeDasharray="26 2 9 1.5 40 2.5" />;
+                    return <g key={l.i} opacity={aimed ? 0.3 : 1}><RmBeam pts={s} /></g>;
+                  })}
+                  <g className="rm-beams" opacity={aimed ? 0.4 : 1}>
+                    {[["a", 101, 13], ["b", 977, 29]].map(([k, s0, ds]) => (
+                      <g key={k} className={`rm-shimmer rm-shimmer-${k}`}>
+                        {G.links.map((l, i) => segs[i] && l.lit && <RmBeads key={l.i} pts={segs[i]} seed={s0 + i * ds} />)}
+                      </g>
+                    ))}
+                  </g>
+                  {G.links.map((l, i) => segs[i] && hot[i] && (l.lit ? <RmBeam key={l.i} pts={segs[i]} hot /> :
+                    <path key={l.i} d={`M${cnPt(segs[i][0])}L${cnPt(segs[i][1])}`} fill="none" stroke="#e6f0ff" strokeWidth="2" strokeDasharray="7 4" className="rm-march" />))}
+                </g>
+                {G.nodes.map(n => {
+                  const on = aim === n.id;
+                  let st = study && n.kind === "section" && !n.open ? states[n.id] : null;
+                  if (study && G.compact && n.kind === "lesson") { const tl = tally(n); st = tl.due ? "due" : tl.fresh ? "new" : tl.all ? "ok" : null; }
+                  const what = n.kind === "topic" ? `${n.label} cluster` : n.kind === "lesson" ? `${n.label} topic` :
+                    `${n.entry.title}${n.open ? " (open question)" : ""}${st ? `, ${stateText(n.id)}` : ""}`;
+                  return (
+                    <g key={n.id} ref={(el) => { els.current[n.id] = el; }} className="rm-node cn-node" role="button" aria-label={`${what}: open`}
+                      tabIndex={(aim ?? G.nodes[0].id) === n.id ? 0 : -1} data-cn-r={n.core}
+                      transform={`translate(${cnPt(pts[n.i])})`} opacity={nodeOpacity(n)}
+                      onPointerEnter={(e) => e.pointerType === "mouse" && !drag.current && hoverAt(n.id)}
+                      onPointerDown={(e) => onDown(n, e)}
+                      onFocus={() => hoverAt(n.id)}
+                      onKeyDown={(e) => onKey(n, e)}>
+                      <circle r={n.core + 7} fill="transparent" />
+                      <circle r={n.core + 7} className="rm-focus" fill="none" stroke="#fff" strokeWidth="2" strokeDasharray="5 4" />
+                      {on && <circle r={n.core * 2.1} fill="url(#cn-glow-white)" fillOpacity="0.6" />}
+                      {st === "ok" && <circle r="20" fill="url(#cn-glow-white)" opacity="0.5" />}
+                      <CnArt node={n} />
+                      {st === "due" && <circle r={n.core + 5} className="lj-ring-due" />}
+                      {st === "new" && <circle r={n.core + 5} className="lj-ring-new" />}
+                    </g>
+                  );
+                })}
+                <g aria-hidden="true">
+                  {G.nodes.map(n => {
+                    const s = spots[n.i];
+                    return (
+                      <text key={n.id} x={s.lx.toFixed(1)} y={s.ly.toFixed(1)} textAnchor={s.anchor} dominantBaseline="central"
+                        className={`cn-label cn-label-${n.kind}${n.kind === "topic" && !n.lit ? " cn-label-sealed" : ""}${n.open ? " cn-label-open" : ""}`}
+                        fontWeight={aim === n.id ? 700 : undefined} opacity={n.id === revealTopic || (revBox && s.b[2] > revBox[0] && s.b[0] < revBox[2] && s.b[3] > revBox[1] && s.b[1] < revBox[3]) ? 0 : dim(n.id) ? 0.45 : 1}>{n.label}</text>
+                    );
+                  })}
+                </g>
+                {/* focused mode: the hovered topic's entries, fanned out around it on a soft veil */}
+                {revealed.length > 0 && revAt && (
+                  <g className="lj-reveal">
+                    <ellipse cx={(Math.min(revBox[0], revAt[0]) + Math.max(revBox[2], revAt[0])) / 2} cy={(revBox[1] + revBox[3]) / 2}
+                      rx={(Math.max(revBox[2], revAt[0]) - Math.min(revBox[0], revAt[0])) / 2 + 80} ry={(revBox[3] - revBox[1]) / 2 + 70}
+                      fill="url(#lj-veil)" aria-hidden="true" style={{ pointerEvents: "none" }} />
+                    {/* the topic itself, back on top of the veil (the real star underneath still takes the pointer) */}
+                    <g aria-hidden="true" style={{ pointerEvents: "none" }} transform={`translate(${cnPt(revAt)})`}><CnArt node={G.byId[revealTopic]} /></g>
+                    {spots[G.byId[revealTopic].i] && (() => { const sp = spots[G.byId[revealTopic].i]; return (
+                      <text x={sp.lx.toFixed(1)} y={sp.ly.toFixed(1)} textAnchor={sp.anchor} dominantBaseline="central" aria-hidden="true"
+                        style={{ pointerEvents: "none" }} className="cn-label cn-label-lesson" fontWeight="700">{G.byId[revealTopic].label}</text>); })()}
+                    <g aria-hidden="true" style={{ pointerEvents: "none" }}>
+                      {revealed.map(m => {
+                        const p = revPos[m.id], d = Math.hypot(p.x - revAt[0], p.y - revAt[1]) || 1, ux = (p.x - revAt[0]) / d, uy = (p.y - revAt[1]) / d;
+                        const seg = [[revAt[0] + ux * (CN_CORE.lesson + 3), revAt[1] + uy * (CN_CORE.lesson + 3)], [p.x - ux * 13, p.y - uy * 13]];
+                        return <RmBeam key={m.id} pts={seg} hot={aimRev && aimRev.id === m.id} />;
+                      })}
+                    </g>
+                    {revealed.map(m => {
+                      const p = revPos[m.id], st = study && !m.open ? states[m.id] : null;
+                      return (
+                        <g key={m.id} className="rm-node cn-node lj-rev" role="button" tabIndex={0} data-cn-r={m.core}
+                          aria-label={`${m.entry.title}${st ? `, ${stateText(m.id)}` : ""}: open`}
+                          transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`}
+                          onPointerEnter={(e) => e.pointerType === "mouse" && !drag.current && setHover(m.id)}
+                          onFocus={() => setHover(m.id)}
+                          onClick={() => { if (pointer.current !== "mouse" && hover !== m.id) setHover(m.id); else onOpen(m); }}
+                          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(m); } if (e.key === "Escape") { setHover(null); setReveal(null); } }}>
+                          <circle r="20" fill="transparent" />
+                          <circle r="17" className="rm-focus" fill="none" stroke="#fff" strokeWidth="2" strokeDasharray="5 4" />
+                          {st === "ok" && <circle r="20" fill="url(#cn-glow-white)" opacity="0.5" />}
+                          <CnArt node={m} />
+                          {st === "due" && <circle r={m.core + 5} className="lj-ring-due" />}
+                          {st === "new" && <circle r={m.core + 5} className="lj-ring-new" />}
+                        </g>
+                      );
+                    })}
+                    <g aria-hidden="true" style={{ pointerEvents: "none" }}>
+                      {revealed.map(m => {
+                        const p = revPos[m.id];
+                        return <text key={m.id} x={p.lx.toFixed(1)} y={p.ly.toFixed(1)} textAnchor={p.anchor} dominantBaseline="central"
+                          className="cn-label cn-label-section" fontWeight={aimRev && aimRev.id === m.id ? 700 : undefined}>{m.label}</text>;
+                      })}
+                    </g>
+                  </g>
+                )}
+                {rp && (
+                  <g className="rm-reticle cn-reticle" aria-hidden="true" style={{ transform: `translate(${rp[0].toFixed(1)}px, ${rp[1].toFixed(1)}px) scale(${rs})` }}>
+                    <g key={aimRev ? aimRev.id : aim} className="rm-arrive"><CnReticle /></g>
+                  </g>
+                )}
+              </svg>
+            )}
+          </div>
+          <ul className="cn-key">
+            <li>{icon(<CnMedallion />)}cluster</li>
+            <li>{icon(<CnSigil />, 0.5)}topic</li>
+            <li>{icon(<CnStar />, 1)}entry</li>
+            <li>{icon(<CnStarOpen />, 1)}open question</li>
+            <li role="group" aria-label="Which stars to show">Stars:&nbsp;
+              <button className="cn-link" aria-pressed={!allStars} style={{ fontWeight: allStars ? 400 : 700, textDecoration: allStars ? undefined : "none" }} onClick={() => allStars && setMode(false)}>focused</button>
+              <button className="cn-link" aria-pressed={allStars} style={{ fontWeight: allStars ? 700 : 400, textDecoration: allStars ? "none" : undefined }} onClick={() => !allStars && setMode(true)}>all</button>
+            </li>
+            {study && <li><svg width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9" className="lj-ring-due" /></svg>due today</li>}
+            {study && <li><svg width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9" className="lj-ring-new" /></svg>new</li>}
+            {!RM_CALM && <li><button className="cn-link" aria-pressed={!paused} onClick={() => setPaused(p => !p)}>Motion: {paused ? "off" : "on"}</button></li>}
+            {pinCount > 0 && <li><button className="cn-link" onClick={() => {
+              const all = loadPins(); delete all[G.compact ? "compact" : "full"]; savePins(all);
+              setHover(null); refit.current && refit.current();
+            }}>Reset positions ({pinCount} moved)</button></li>}
+          </ul>
+        </div>
+      );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // THE NOTE DRAWER — the full note (Journal) or questions first (Study)
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    function Prompts({ entry, openAll }) {
+      return promptsOf(entry).map((p, i) => (
+        <details key={`${entry.id}-${i}`} className="lj-prompt" open={openAll || undefined}>
+          <summary><span>{inline(p.q)}</span>{!p.mine && <span className="lj-draft" title="Drafted by Claude from your notes. Rewrite it in your own words, then set mine: true in journal.js.">draft</span>}<span className="hint">show answer</span></summary>
+          <div className="ans">{inline(p.a)}</div>
+        </details>
+      ));
+    }
+
+    function NoteBody({ node }) {
+      const e = node.entry;
+      return (
+        <>
+          {e.lesson && <div className="lj-lesson">{inline(e.lesson)}</div>}
+          {e.notes && <Md text={e.notes} />}
+          {e.misstep && (
+            <>
+              <div className="lj-h3">Misstep</div>
+              <div className="lj-misstep">
+                <p><span>I believed</span>{inline(e.misstep.believed)}</p>
+                <p><span>Actually</span>{inline(e.misstep.actually)}</p>
+              </div>
+            </>
+          )}
+          {e.asked && e.asked.length > 0 && (
+            <>
+              <div className="lj-h3">Questions I asked</div>
+              {e.asked.map((q, i) => <dl key={i} className="lj-qa"><dt>{inline(q.q)}</dt><dd>{inline(q.a)}</dd></dl>)}
+            </>
+          )}
+        </>
+      );
+    }
+
+    function Drawer({ node, mode, progress, onGrade, onOpen, onClose, onQuiz, onMode }) {
+      const ref = useRef(null);
+      useEffect(() => { ref.current?.scrollTo(0, 0); ref.current?.focus({ preventScroll: true }); }, [node.id, mode]);
+      const study = mode === "study";
+      const e = node.entry;
+      const path = pathOf(node);
+      const meta = e ? [fmtDate(e.date, e.week), e.project].filter(Boolean) : [];
+
+      let body;
+      if (node.kind !== "section") {
+        const kids = childrenOf(node), es = entriesUnder(node).filter(reviewable);
+        const due = es.filter(x => cardState(progress, x.id) === "due").length;
+        body = (
+          <>
+            <p style={{ marginBottom: 12 }}>{node.kind === "topic" ? node.cluster.blurb : node.sub.blurb}</p>
+            {study && es.length > 0 && (
+              <p style={{ marginBottom: 12 }}>
+                <button className="lj-btn primary" onClick={() => onQuiz(es.map(x => x.id), node.label)}>Quiz me on {node.kind === "topic" ? "this cluster" : "this topic"} ({es.length})</button>
+                {" "}<span className="lj-state">{due} due</span>
+              </p>
+            )}
+            <ul className="lj-children">
+              {kids.map(k => {
+                const st = study && reviewable(k) ? cardState(progress, k.id) : null;
+                return (
+                  <li key={k.id}>
+                    <button className="lj-linkbtn" onClick={() => onOpen(k)}>{k.kind === "section" ? k.entry.title : k.label}</button>
+                    <span className="sub">{k.kind === "lesson" ? plural(childrenOf(k).length, "entry").replace("entrys", "entries") :
+                      k.open ? "open" : st ? { due: "due", new: "new", ok: "remembered" }[st] : fmtDate(k.entry.date, k.entry.week) || ""}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        );
+      } else if (node.open) {
+        body = (
+          <>
+            <div className="lj-h3">My guess</div>
+            <div className="lj-guess">{e.guess ? inline(e.guess) : <>No guess yet. Write one in <code>journal.js</code> (<code>guess: "…"</code>) <b>before</b> you look it up: guessing first makes the answer stick.</>}</div>
+            {e.from && <p className="lj-meta" style={{ marginTop: 12 }}>From: {e.from}</p>}
+            <p className="lj-fine">When you have the answer, move this entry into the cluster it belongs to.</p>
+          </>
+        );
+      } else if (study) {
+        const st = cardState(progress, node.id), c = progress.cards[node.id];
+        body = (
+          <>
+            <p className={`lj-state${st === "due" ? " due" : ""}`} style={{ marginBottom: 10 }}>
+              {st === "new" ? "Not studied yet." : st === "due" ? `Due today · box ${Math.max(0, c.box) + 1} of ${INTERVALS.length}` :
+                `Remembered · next review ${nextLabel(daysBetween(today(), c.due))} · box ${Math.max(0, c.box) + 1} of ${INTERVALS.length}`}
+              {c ? ` · reviewed ${c.reviews}×` : ""}
+            </p>
+            <p className="lj-fine" style={{ marginBottom: 10 }}>Answer each one in your head (or out loud) before you open it.</p>
+            <Prompts entry={e} />
+            <div className="lj-grade">
+              <button className="lj-btn again" onClick={() => onGrade(node.id, false)}>Again</button>
+              <button className="lj-btn good" onClick={() => onGrade(node.id, true)}>Good</button>
+              <small>Good: {preview(progress, node.id, true)} · Again: {preview(progress, node.id, false)}</small>
+            </div>
+            <details className="lj-fullnote">
+              <summary>Read the full note</summary>
+              <div style={{ marginTop: 10 }}><NoteBody node={node} /></div>
+            </details>
+          </>
+        );
+      } else {
+        body = (
+          <>
+            <NoteBody node={node} />
+            {promptsOf(e).length > 0 && (
+              <p style={{ marginTop: 16 }}><button className="cn-link" onClick={() => onMode("study")}>Study this note →</button></p>
+            )}
+          </>
+        );
+      }
+
+      return (
+        <aside ref={ref} className="lj-drawer" tabIndex={-1} aria-label="Note">
+          <div className="lj-drawer-top">
+            <div className="lj-path">
+              {path.length ? path.map((p, i) => <React.Fragment key={p.id}>{i > 0 && " › "}<button onClick={() => onOpen(p)}>{p.label}</button></React.Fragment>) :
+                node.kind === "topic" ? "cluster" : ""}
+              {node.kind === "lesson" && " › topic"}
+            </div>
+            <button className="lj-close" onClick={onClose} aria-label="Close the note">✕</button>
+          </div>
+          <h2>{e ? e.title : node.label}</h2>
+          {e && (meta.length > 0 || (e.commits && e.commits.length > 0)) && (
+            <p className="lj-meta">
+              {meta.join(" · ")}
+              {e.commits && e.commits.length > 0 && <>{meta.length ? " · " : ""}commits {e.commits.map((h, i) => <React.Fragment key={h}>{i > 0 && ", "}<code>{h}</code></React.Fragment>)}</>}
+            </p>
+          )}
+          {body}
+        </aside>
+      );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // FOCUSED REVIEW — one card at a time; Again puts it back at the end of the queue
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    function Session({ ids, title, progress, onGrade, onClose }) {
+      const [queue, setQueue] = useState(ids);
+      const [done, setDone] = useState(0);
+      const [shown, setShown] = useState(0);
+      const [retry, setRetry] = useState(() => new Set());
+      const total = ids.length;
+      const id = queue[0];
+      const node = id ? CN_GRAPH.byId[id] : null;
+      const prompts = node ? promptsOf(node.entry) : [];
+      const ref = useRef(null);
+      useEffect(() => { setShown(0); ref.current?.focus(); }, [id, queue.length]);
+      const answer = (good) => {
+        onGrade(id, good);
+        setRetry(r => { const n = new Set(r); good ? n.delete(id) : n.add(id); return n; });
+        if (good) { setDone(d => d + 1); setQueue(q => q.slice(1)); }
+        else setQueue(q => [...q.slice(1), q[0]]);
+      };
+      useEffect(() => {
+        const key = (e) => {
+          if (e.key === "Escape") { onClose(); return; }
+          if (!node || e.target.closest?.("button, summary")) return;
+          if (e.key === " " || e.key === "Enter") { e.preventDefault(); setShown(s => Math.min(prompts.length, s + 1)); }
+          if (e.key === "1") answer(false);
+          if (e.key === "2") answer(true);
+        };
+        window.addEventListener("keydown", key);
+        return () => window.removeEventListener("keydown", key);
+      });
+
+      return (
+        <div className="lj-session" role="dialog" aria-modal="true" aria-label="Review">
+          <button className="lj-close" onClick={onClose} aria-label="End the review">✕</button>
+          <div className="lj-card" ref={ref} tabIndex={-1}>
+            <div className="lj-path">{title} · {Math.min(done, total)} of {total} done{retry.size ? ` · ${retry.size} to retry` : ""}</div>
+            <div className="lj-progress"><div style={{ width: `${total ? done / total * 100 : 100}%` }} /></div>
+            {node ? (
+              <>
+                <div className="lj-path">{pathOf(node).map(p => p.label).join(" › ")}</div>
+                <h2>{node.entry.label}</h2>
+                {prompts.map((p, i) => (
+                  <div key={i} className="lj-prompt" style={{ padding: "9px 12px" }}>
+                    <div style={{ color: "#e3ecf4", display: "flex", gap: 10, alignItems: "baseline" }}>
+                      <span>{inline(p.q)}</span>{!p.mine && <span className="lj-draft">draft</span>}
+                    </div>
+                    {i < shown ? <div className="ans" style={{ padding: "8px 0 0", marginTop: 8 }}>{inline(p.a)}</div> :
+                      i === shown && <button className="cn-link" style={{ marginTop: 6 }} onClick={() => setShown(i + 1)}>Show answer</button>}
+                  </div>
+                ))}
+                <div className="lj-grade">
+                  <button className="lj-btn again" onClick={() => answer(false)}>Again <small>(1)</small></button>
+                  <button className="lj-btn good" onClick={() => answer(true)}>Good <small>(2)</small></button>
+                  <small>Good: {preview(progress, id, true)} · Space shows the next answer</small>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2>Done for now</h2>
+                <p>{total ? `You reviewed ${plural(total, "note")}.` : "Nothing is due right now."} {weekReviews(progress)} reviews in the last 7 days.</p>
+                <p className="lj-fine" style={{ marginTop: 8 }}>Come back tomorrow: spacing reviews out is what makes them stick.</p>
+                <p style={{ marginTop: 14 }}><button className="lj-btn primary" onClick={onClose}>Back to the constellation</button></p>
+              </>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // THE INDEX — every entry as a searchable list, for coming back months later
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    const haystack = (n) => {
+      const e = n.entry;
+      return [e.title, e.label, e.notes, e.lesson, e.guess, n.topic, n.lesson, ...(e.asked || []).flatMap(q => [q.q, q.a]),
+        ...(e.prompts || []).flatMap(q => [q.q, q.a]), e.misstep?.believed, e.misstep?.actually].filter(Boolean).join(" ").toLowerCase();
+    };
+
+    function Index({ mode, progress, onOpen }) {
+      const [q, setQ] = useState("");
+      const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const match = (n) => !terms.length || terms.every(t => haystack(n).includes(t) || CN_GRAPH.byId[n.topic].label.toLowerCase().includes(t));
+      const study = mode === "study";
+      let count = 0;
+      const row = (n) => {
+        if (!match(n)) return null;
+        count++;
+        const st = study && reviewable(n) ? cardState(progress, n.id) : null;
+        return (
+          <li key={n.id}>
+            <button className="lj-linkbtn" onClick={() => onOpen(n)}>{n.entry.title}</button>
+            {n.open && <span className="st">open</span>}
+            {st && <span className={`st ${st}`}>{st === "ok" ? `next ${nextLabel(daysBetween(today(), progress.cards[n.id].due))}` : st}</span>}
+            <span className="when">{fmtDate(n.entry.date, n.entry.week) || ""}</span>
+          </li>
+        );
+      };
+      const clusters = CN_GRAPH.clusters.map(c => {
+        const subs = (c.cluster.topics || []).map(t => {
+          const rows = CN_GRAPH.nodes.filter(n => n.lesson === t.id && n.kind === "section").map(row).filter(Boolean);
+          return rows.length ? <div key={t.id}><div className="lj-index-topic">{t.label}</div><ul>{rows}</ul></div> : null;
+        }).filter(Boolean);
+        const direct = CN_GRAPH.nodes.filter(n => n.parent === c.id && n.kind === "section").map(row).filter(Boolean);
+        if (!subs.length && !direct.length) return null;
+        return <section key={c.id} className="lj-index-cluster"><h3>{c.label}</h3>{subs}{direct.length > 0 && <ul style={{ marginTop: 6 }}>{direct}</ul>}</section>;
+      });
+      return (
+        <section className="lj-index lj-wrap" aria-labelledby="lj-index-h">
+          <div className="lj-h3" id="lj-index-h">Index</div>
+          <input className="lj-search" type="search" placeholder="Search notes: healthcheck, RESTRICT, volume…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the notes" />
+          {terms.length > 0 && <p className="lj-fine" style={{ marginTop: 6 }}>{plural(count, "match").replace("matchs", "matches")}</p>}
+          {clusters}
+          {terms.length > 0 && count === 0 && <p className="lj-empty">Nothing matches “{q}”.</p>}
+        </section>
+      );
+    }
+
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // THE JOURNEY — what happened, as a top-down tree in the style of neetcode.io's roadmap:
+    // cards in rows, joined bottom-to-top by S-curves that branch and merge. `after` in
+    // journal.js gives the lines; dashed arrows on the left go back to stops I returned to.
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    const JT_W = 184, JT_H = 52, JT_GAP = 222, JT_ROW = 104, JT_LEFT = 74, JT_TOP = 18;
+    const JT = (() => {
+      const stops = (J.journey || []).map((s, i, all) => ({ ...s, after: s.after || (i ? [all[i - 1].id] : []) }));
+      const by = Object.fromEntries(stops.map(s => [s.id, s]));
+      // a stop's row is one below its lowest parent
+      const row = (s) => s.row ?? (s.row = s.after.length ? Math.max(...s.after.map(a => row(by[a]))) + 1 : 0);
+      stops.forEach(row);
+      const rows = [];
+      stops.forEach(s => (rows[s.row] = rows[s.row] || []).push(s));
+      const widest = Math.max(...rows.map(r => r.length));
+      const mid = JT_LEFT + JT_W / 2 + (widest - 1) * JT_GAP / 2;
+      rows.forEach(r => {
+        // keep children under their parents (barycentre), then space the row out evenly around that
+        r.forEach(s => { s.bx = s.after.length ? s.after.reduce((t, a) => t + by[a].x, 0) / s.after.length : mid; });
+        r.sort((a, b) => a.bx - b.bx || (a.loop ? -1 : 0) - (b.loop ? -1 : 0)); // a stop that loops back sits on the left, so its arrow has a clear path
+        const centre = r.reduce((t, s) => t + s.bx, 0) / r.length;
+        r.forEach((s, k) => {
+          s.x = centre + (k - (r.length - 1) / 2) * JT_GAP;
+          s.x = Math.max(JT_LEFT + JT_W / 2, Math.min(JT_LEFT + JT_W / 2 + (widest - 1) * JT_GAP, s.x));
+          s.y = JT_TOP + JT_H / 2 + s.row * JT_ROW;
+        });
+      });
+      const edges = [];
+      stops.forEach(s => s.after.forEach(a => edges.push({ a: by[a], b: s })));
+      const parents = (id) => { const seen = new Set([id]), todo = [id]; while (todo.length) by[todo.pop()].after.forEach(p => { if (!seen.has(p)) { seen.add(p); todo.push(p); } }); return seen; };
+      const width = JT_LEFT + (widest - 1) * JT_GAP + JT_W + 16;
+      const height = JT_TOP + (rows.length - 1) * JT_ROW + JT_H + 20;
+      return { stops, by, edges, parents, width, height };
+    })();
+    const jtCurve = (a, b) => {
+      const y0 = a.y + JT_H / 2, y1 = b.y - JT_H / 2, m = (y0 + y1) / 2;
+      return `M${a.x} ${y0}C${a.x} ${m} ${b.x} ${m} ${b.x} ${y1}`;
+    };
+    const stopWhen = (s) => {
+      if (!s.date) return "up next";
+      const a = fmtDate(s.date, s.week);
+      return s.endDate ? `${a.replace(/, \d{4}$/, "")} – ${fmtDate(s.endDate)}` : a;
+    };
+    const STOP_TAG = { misstep: "misstep", revisit: "revisited", next: "you are here" };
+    const shortWhen = (s) => {
+      if (!s.date) return "up next";
+      const f = (d) => new Date(d + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      return (s.week ? "wk of " : "") + f(s.date) + (s.endDate ? ` – ${f(s.endDate).replace(/^\w+ /, (m) => (f(s.date).startsWith(m) ? "" : m))}` : "");
+    };
+
+    function JtCard({ s, hot, on }) {
+      const w = JT_W, h = JT_H;
+      const rim = { misstep: "#f0a988", revisit: "#c9bfff" }[s.kind];
+      const sealed = s.kind === "next";
+      const tag = (STOP_TAG[s.kind] && s.kind !== "next" ? `${STOP_TAG[s.kind]} · ` : "") + shortWhen(s);
+      return (
+        <g>
+          {!sealed && <rect x={-w / 2 - 16} y={-h / 2 - 16} width={w + 32} height={h + 32} rx="26" fill="url(#rm-glow-violet)" opacity={hot ? 1 : 0.5} />}
+          {on && <rect x={-w / 2 - 20} y={-h / 2 - 20} width={w + 40} height={h + 40} rx="28" fill="url(#rm-glow-white)" opacity="0.35" />}
+          <rect x={-w / 2} y={-h / 2} width={w} height={h} rx="11" fill={sealed ? "url(#rm-card-sealed)" : "url(#rm-card-lit)"}
+            stroke={rim || (sealed ? "#56697a" : "url(#rm-rim)")} strokeWidth={sealed ? 1.2 : 2} strokeDasharray={sealed || s.kind === "revisit" ? "4 3" : undefined} />
+          {!sealed && <rect x={-w / 2 + 4} y={-h / 2 + 4} width={w - 8} height={h - 8} rx="8" fill="none" stroke={rim || "#b4abe8"} strokeWidth="0.7" opacity="0.35" />}
+          {!sealed && <path d={`M${-w / 2 + 14} ${-h / 2 + 0.6}H${-w / 2 + 56}`} stroke="#fff" strokeWidth="1.3" strokeLinecap="round" opacity="0.7" />}
+          <text y="-5" textAnchor="middle" fontFamily="'Fira Code', monospace" fontSize={s.label.length > 19 ? 12.5 : 13.5} fontWeight="600"
+            fill={sealed ? "#a9bac6" : "#eef3fb"}>{s.label}</text>
+          <text y="14" textAnchor="middle" fontFamily="'Fira Code', monospace" fontSize="10.5" fill={rim || (sealed ? "#8fb4e6" : "#a8d0ff")}>{tag}</text>
+          <rect x={-w / 2 - 5} y={-h / 2 - 5} width={w + 10} height={h + 10} rx="14" className="rm-focus" fill="none" stroke="#fff" strokeWidth="2" strokeDasharray="5 4" />
+        </g>
+      );
+    }
+
+    function Journey({ selected, onOpenStop }) {
+      const [hover, setHover] = useState(null);
+      const aim = hover || (selected && JT.by[selected] ? selected : null);
+      const line = aim ? JT.parents(aim) : null;
+      const s = aim ? JT.by[aim] : null;
+      return (
+        <div className="jt">
+          <div className="jt-band" aria-live="polite">
+            {s ? (
+              <>
+                <p><span className="jt-band-title">{s.title}</span><span className="jt-band-kind">{stopWhen(s)}{STOP_TAG[s.kind] ? ` · ${STOP_TAG[s.kind]}` : ""}</span></p>
+                <p style={{ color: "#e3ecf4" }}>{inline(s.lesson || s.built)}</p>
+              </>
+            ) : (
+              <>
+                <p><span className="jt-band-title">How I got here</span><span className="jt-band-kind">{plural(JT.stops.length, "stop")} · top to bottom</span></p>
+                <p>Hover a card to light its path back to the start; click it for what I built, the lesson, and the notes it taught me.</p>
+              </>
+            )}
+          </div>
+          <div className="jt-stage">
+            <svg viewBox={`0 0 ${JT.width} ${JT.height}`} style={{ maxWidth: JT.width * 1.35 }} role="group" aria-label={`Journey: ${JT.stops.length} stops, top to bottom`}
+              onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}>
+              <defs>
+                <marker id="jt-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M0 0L10 5L0 10Z" fill="#c9bfff" />
+                </marker>
+              </defs>
+              <RmDefs />
+              <g aria-hidden="true">
+                {JT.edges.map((e, i) => {
+                  const hot = line && line.has(e.a.id) && line.has(e.b.id);
+                  const d = jtCurve(e.a, e.b), dashed = e.b.kind === "next";
+                  return dashed ? <path key={i} d={d} fill="none" stroke="#bfd4ee" strokeWidth="1.4" strokeOpacity="0.5" strokeDasharray="6 5" /> : (
+                    <g key={i} opacity={line && !hot ? 0.35 : 1}>
+                      <path d={d} fill="none" stroke="#4d7fd6" strokeWidth={hot ? 14 : 10} strokeOpacity={hot ? 0.18 : 0.08} />
+                      <path d={d} fill="none" stroke="#a9c8fb" strokeWidth={hot ? 3.6 : 2.8} strokeOpacity={hot ? 0.7 : 0.45} />
+                      <path d={d} fill="none" stroke="#e6f0ff" strokeWidth={hot ? 1.8 : 1.3} strokeDasharray={hot ? "7 4" : undefined} className={hot ? "rm-march" : undefined} />
+                    </g>
+                  );
+                })}
+                {/* went back: from the later stop's left side, out to the margin, into the earlier stop */}
+                {JT.stops.filter(t => t.loop && JT.by[t.loop.to]).map(t => {
+                  const b = JT.by[t.loop.to], xa = t.x - JT_W / 2, xb = b.x - JT_W / 2;
+                  const xl = Math.max(6, Math.min(xa, xb) - 26 - Math.min(30, (t.y - b.y) / 14));
+                  const d = `M${xa} ${t.y}C${xl} ${t.y} ${xl} ${b.y} ${xb - 3} ${b.y}`;
+                  const my = (t.y + b.y) / 2;
+                  return (
+                    <g key={t.id}>
+                      <path d={d} fill="none" stroke="#c9bfff" strokeOpacity="0.22" strokeWidth="6" />
+                      <path d={d} fill="none" stroke="#c9bfff" strokeWidth="1.4" strokeDasharray="5 4" markerEnd="url(#jt-arrow)" className="rm-march" />
+                      <text x={xl + 4} y={my} textAnchor="middle" className="cn-label" style={{ fontSize: 10.5, fill: "#c9bfff" }} transform={`rotate(-90 ${xl + 4} ${my})`} dy="-8">{t.loop.label}</text>
+                    </g>
+                  );
+                })}
+              </g>
+              {JT.stops.map(t => (
+                <g key={t.id} className="jt-card" role="button" tabIndex={0} transform={`translate(${t.x} ${t.y})`}
+                  aria-label={`${t.title}, ${stopWhen(t)}${STOP_TAG[t.kind] ? `, ${STOP_TAG[t.kind]}` : ""}: open`}
+                  opacity={line && !line.has(t.id) ? 0.55 : 1}
+                  onPointerEnter={(e) => e.pointerType === "mouse" && setHover(t.id)}
+                  onFocus={() => setHover(t.id)}
+                  onClick={() => onOpenStop(t.id)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpenStop(t.id); } }}>
+                  <JtCard s={t} hot={line && line.has(t.id)} on={aim === t.id} />
+                </g>
+              ))}
+            </svg>
+          </div>
+          <ul className="jt-legend">
+            <li><svg width="22" height="14" viewBox="0 0 22 14"><rect x="1" y="1" width="20" height="12" rx="3" fill="#2a2f3b" stroke="#f0a988" strokeWidth="1.5" /></svg>misstep</li>
+            <li><svg width="22" height="14" viewBox="0 0 22 14"><rect x="1" y="1" width="20" height="12" rx="3" fill="#2a2f3b" stroke="#c9bfff" strokeWidth="1.5" strokeDasharray="3 2" /></svg>revisited</li>
+            <li><svg width="28" height="10" viewBox="0 0 28 10"><path d="M1 5H22" stroke="#c9bfff" strokeWidth="1.5" strokeDasharray="4 3" /><path d="M20 1L27 5L20 9Z" fill="#c9bfff" /></svg>went back to an earlier stop</li>
+          </ul>
+        </div>
+      );
+    }
+
+    /** A journey stop in the side panel: what happened, the lesson, and the notes it taught. */
+    function StopDrawer({ stop, onOpen, onOpenStop, onClose }) {
+      const ref = useRef(null);
+      useEffect(() => { ref.current?.scrollTo(0, 0); ref.current?.focus({ preventScroll: true }); }, [stop.id]);
+      const back = stop.loop && JT.by[stop.loop.to];
+      const before = stop.after.map(a => JT.by[a]), next = JT.stops.filter(t => t.after.includes(stop.id));
+      const link = (t) => <button key={t.id} className="cn-link" onClick={() => onOpenStop(t.id)}>{t.label}</button>;
+      return (
+        <aside ref={ref} className="lj-drawer" tabIndex={-1} aria-label="Journey stop">
+          <div className="lj-drawer-top">
+            <div className="lj-path">journey · {stopWhen(stop)}{STOP_TAG[stop.kind] && <span className={`lj-stoptag ${stop.kind}`}>{STOP_TAG[stop.kind]}</span>}</div>
+            <button className="lj-close" onClick={onClose} aria-label="Close">✕</button>
+          </div>
+          <h2>{stop.title}</h2>
+          <div className="lj-md"><p>{inline(stop.built)}</p></div>
+          {stop.lesson && <div className="lj-lesson">{inline(stop.lesson)}</div>}
+          {back && <p className="lj-fine" style={{ marginBottom: 8 }}>↩ {stop.loop.label}: {link(back)}</p>}
+          {stop.entries && stop.entries.length > 0 && (
+            <>
+              <div className="lj-h3">What I learned here</div>
+              <ul className="lj-branches">
+                {stop.entries.map(id => {
+                  const n = CN_GRAPH.byId[id];
+                  return n && <li key={id}><button className="lj-linkbtn" onClick={() => onOpen(n)}>{n.entry.title}</button><span className="cl">{CN_GRAPH.byId[n.topic].label}</span></li>;
+                })}
+              </ul>
+            </>
+          )}
+          {stop.commits && stop.commits.length > 0 && <p className="lj-meta" style={{ marginTop: 14 }}>commits {stop.commits.map((h, i) => <React.Fragment key={h}>{i > 0 && ", "}<code>{h}</code></React.Fragment>)}</p>}
+          <p className="lj-fine" style={{ marginTop: 14 }}>
+            {before.length > 0 && <>Came from: {before.map(link)} </>}
+            {next.length > 0 && <><br />Led to: {next.map(link)}</>}
+          </p>
+        </aside>
+      );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // THE APP — two tabs (Journal, Study) over one constellation; the address bar
+    // remembers the tab and the open note (#journal/<id>, #study/<id>)
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    function readHash() {
+      const [m, id] = location.hash.replace(/^#\/?/, "").split("/");
+      const d = id && decodeURIComponent(id);
+      return { mode: ["study", "journey"].includes(m) ? m : "journal", id: d && (CN_GRAPH.byId[d] || JT.by[d]) ? d : null };
+    }
+
+    function App() {
+      const first = readHash();
+      const [mode, setMode] = useState(first.mode);
+      const [openId, setOpenId] = useState(first.id);
+      const [progress, setProgress] = useState(loadProgress);
+      const [session, setSession] = useState(null);
+      const [msg, setMsg] = useState("");
+      const fileRef = useRef(null);
+
+      useEffect(() => {
+        const h = `#${mode}${openId ? "/" + encodeURIComponent(openId) : ""}`;
+        if (location.hash !== h) history.replaceState(null, "", h);
+      }, [mode, openId]);
+      useEffect(() => {
+        const on = () => { const r = readHash(); setMode(r.mode); setOpenId(r.id); };
+        window.addEventListener("hashchange", on);
+        return () => window.removeEventListener("hashchange", on);
+      }, []);
+      useEffect(() => {
+        const on = (e) => { if (e.key === "Escape" && !session && openId) setOpenId(null); };
+        window.addEventListener("keydown", on);
+        return () => window.removeEventListener("keydown", on);
+      }, [session, openId]);
+      // another tab of this page saved progress: pick it up
+      useEffect(() => {
+        const on = (e) => { if (e.key === STORE_KEY) setProgress(loadProgress()); };
+        window.addEventListener("storage", on);
+        return () => window.removeEventListener("storage", on);
+      }, []);
+
+      const now = today();
+      const states = useMemo(() => {
+        const o = {};
+        CN_GRAPH.nodes.filter(reviewable).forEach(n => { o[n.id] = cardState(progress, n.id, now); });
+        return o;
+      }, [progress, now]);
+      const queue = useMemo(() => buildQueue(progress, now), [progress, now]);
+
+      const doGrade = useCallback((id, good) => {
+        setProgress(p => { const next = grade(p, id, good); saveProgress(next); return next; });
+      }, []);
+      const flash = (s) => { setMsg(s); setTimeout(() => setMsg(""), 4000); };
+      const exportJson = () => download(`learning-journal-progress-${now}.json`, JSON.stringify(progress, null, 2), "application/json");
+      const exportAnki = () => download(`learning-journal-anki-${now}.txt`, ankiTsv(), "text/plain");
+      const importJson = async (file) => {
+        try {
+          const next = mergeProgress(progress, JSON.parse(await file.text()));
+          saveProgress(next); setProgress(next); flash("Progress imported.");
+        } catch (err) { flash(`Couldn't import: ${err.message}`); }
+      };
+
+      const node = openId ? CN_GRAPH.byId[openId] : null;
+      const study = mode === "study", journey = mode === "journey";
+
+      return (
+        <>
+          <nav className="lj-nav" role="tablist" aria-label="Mode">
+            <span className="lj-wordmark">LEARNING JOURNAL</span>
+            <button role="tab" className="lj-tab" aria-selected={mode === "journal"} onClick={() => setMode("journal")}>Journal <span className="lj-tab-tag">notes</span></button>
+            <button role="tab" className="lj-tab" aria-selected={study} onClick={() => setMode("study")}>Study <span className={`lj-tab-tag${queue.due.length ? " due" : ""}`}>{queue.due.length ? `${queue.due.length} due` : "review"}</span></button>
+            <button role="tab" className="lj-tab" aria-selected={mode === "journey"} onClick={() => setMode("journey")}>Journey <span className="lj-tab-tag">timeline</span></button>
+            <a className="lj-home" href="https://soteras.dev/">soteras.dev ↗</a>
+          </nav>
+          <main className="lj-page">
+            <div className="lj-wrap">
+              <header className="lj-head">
+                <div className="lj-badge">{journey ? "JOURNEY · HOW I GOT HERE" : study ? "STUDY · SPACED REVIEW" : "JOURNAL · WHAT I'VE LEARNED, BY TOPIC"}</div>
+                <h1>{journey ? "Journey" : study ? "Study" : "Learning Journal"}</h1>
+                <p className="lj-sub">{journey
+                  ? "What I did, from the first idea to today, as a tree that runs top to bottom. Lines show what grew out of what; the dashed arrows mark where I went back: I wrote code before designing the tables, stepped back, and later returned to Docker to understand it properly."
+                  : study
+                  ? "The same stars, question first. Answer from memory, then reveal. Good pushes a note further out (1, 2, 4, 8, 16, 32 days); Again brings it back. Progress is saved in this browser only."
+                  : "Everything I've learned while building, grouped by topic. Each star is a note: what I learned, the questions I asked, and the mistakes I made along the way. Started with Hexmoire, a rules-aware companion app for the Riftbound card game."}</p>
+              </header>
+              {study && (
+                <div className="lj-studybar">
+                  <span className="due"><b>{queue.due.length}</b> due</span>
+                  <span><b>{queue.fresh.length}</b> new today <span className="lj-fine">(up to {NEW_PER_DAY} a day)</span></span>
+                  <button className="lj-btn primary" disabled={!queue.ids.length} onClick={() => setSession({ ids: queue.ids, title: "Today's review" })}>
+                    {queue.ids.length ? `Start today's review (${queue.ids.length})` : "All done for today"}
+                  </button>
+                  <span className="lj-fine">{weekReviews(progress)} reviews in the last 7 days</span>
+                  <span className="lj-tools">
+                    <button className="lj-btn" onClick={exportJson} title="Save your progress to a file (back it up: Safari can clear site data after 7 days away)">Export progress</button>
+                    <button className="lj-btn" onClick={() => fileRef.current?.click()}>Import</button>
+                    <button className="lj-btn" onClick={exportAnki} title="Tab-separated file for Anki: File → Import">Anki export</button>
+                    <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files[0]; e.target.value = ""; if (f) importJson(f); }} />
+                  </span>
+                  {msg && <span className="lj-fine" role="status" style={{ width: "100%" }}>{msg}</span>}
+                </div>
+              )}
+            </div>
+            {/* kept mounted while hidden, so coming back doesn't lay the chart out again */}
+            <div style={{ display: journey ? "none" : undefined }}>
+              <Constellation mode={mode} states={states} selected={openId} onOpen={(n) => setOpenId(n.id)} />
+              <Index mode={mode} progress={progress} onOpen={(n) => setOpenId(n.id)} />
+            </div>
+            {journey && <div className="lj-wrap"><Journey selected={openId} onOpenStop={setOpenId} /></div>}
+          </main>
+          {openId && JT.by[openId] && <StopDrawer stop={JT.by[openId]} onOpen={(n) => setOpenId(n.id)} onOpenStop={setOpenId} onClose={() => setOpenId(null)} />}
+          {node && (
+            <Drawer node={node} mode={mode} progress={progress} onGrade={doGrade} onOpen={(n) => setOpenId(n.id)} onClose={() => setOpenId(null)}
+              onQuiz={(ids, title) => setSession({ ids, title })} onMode={setMode} />
+          )}
+          {session && <Session ids={session.ids} title={session.title} progress={progress} onGrade={doGrade} onClose={() => setSession(null)} />}
+        </>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
