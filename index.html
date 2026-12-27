@@ -157,6 +157,13 @@
     .cn-label-topic { font-size: 14.5px; font-weight: 600; fill: #eef3fb; }
     .cn-label-sealed { font-weight: 500; fill: #a9bac6; }
     .cn-label-lesson { font-size: 14.5px; font-weight: 700; fill: #cfe0ff; }
+    .cn-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 12px; margin: 0 auto 10px; max-width: 1180px; }
+    @media (max-width: 640px) { .cn-controls { justify-content: center; } }
+    .cn-seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid rgba(169, 200, 251, 0.2); border-radius: 9px; background: rgba(10, 20, 24, 0.7); font-size: 11.5px; }
+    .cn-seg-label { padding: 0 8px 0 7px; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
+    .cn-seg button { display: inline-flex; align-items: center; gap: 6px; background: none; border: none; border-radius: 6px; padding: 5px 11px; cursor: pointer; color: #8fa5b5; font: inherit; transition: color 0.15s, background 0.15s; }
+    .cn-seg button:hover { color: #fff; background: rgba(169, 200, 251, 0.06); }
+    .cn-seg button[aria-pressed="true"] { background: rgba(95, 152, 238, 0.24); color: #eef4ff; box-shadow: inset 0 0 0 1px rgba(168, 208, 255, 0.5), 0 0 12px rgba(95, 152, 238, 0.25); cursor: default; }
     .cn-label-open { fill: #b9c6d0; font-style: italic; }
     /* study states */
     .lj-ring-due { fill: none; stroke: var(--gold); stroke-width: 1.6; stroke-dasharray: 3 3; }
@@ -272,6 +279,156 @@
     .lj-index li .st.due { color: var(--gold); }
     .lj-index li .st.new { color: #8fb4e6; }
     .lj-empty { color: var(--muted); font-size: 12.5px; margin-top: 12px; }
+
+    /* ── the Stats tab: a status screen in the journal's night sky (borrowed from soteras.dev's About me) ── */
+    .st { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+    .st-card { background: rgba(15, 28, 34, 0.8); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0; }
+    .st-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+    .st-two > * { min-width: 0; }
+    @media (max-width: 880px) { .st-two { grid-template-columns: minmax(0, 1fr); } }
+    .st-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 4px 0 12px; }
+    .st-head h2 { font-size: 16px; letter-spacing: 0.12em; color: #f2f6fa; line-height: 1; }
+    .st-rule { flex: 1; min-width: 24px; height: 1px; background: linear-gradient(90deg, rgba(220, 230, 238, 0.35), rgba(168, 208, 255, 0.2), transparent); }
+    .st-note { font-size: 9.5px; letter-spacing: 0.2em; color: #7f95a4; white-space: nowrap; }
+    .st-card .st-head + .st-scroll, .st-card svg + .st-head { margin-top: 18px; }
+    .st-cap { font-size: 11px; color: #8ea3b2; line-height: 1.6; margin-top: 8px; }
+    .st-meta { display: block; font-size: 10.5px; color: #7f95a4; margin-top: 4px; line-height: 1.5; }
+    .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+    /* the bar: a dark track, a tick every tenth, and a fill that draws in */
+    .st-bar { position: relative; height: 6px; margin-top: 4px; background: rgba(220, 230, 238, 0.08); border: 1px solid rgba(220, 230, 238, 0.15); overflow: hidden; }
+    .st-bar.thick { height: 9px; }
+    .st-bar::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(10, 18, 22, 0.75) calc(10% - 1px) 10%); }
+    .st-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #3b6aa3, var(--glow)); transform-origin: left; animation: st-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .st-bar.gold { height: 4px; border-color: rgba(232, 196, 126, 0.2); }
+    .st-bar.gold .st-fill { background: linear-gradient(90deg, #8a6a33, var(--gold)); }
+    @keyframes st-draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    @media (prefers-reduced-motion: reduce) { .st-fill { animation: none; } }
+
+    /* nameplate */
+    .st-plate-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; border-bottom: 1px solid rgba(220, 230, 238, 0.3); padding-bottom: 6px; }
+    .st-plate h2 { font-size: clamp(1.2rem, 3.6vw, 1.75rem); letter-spacing: 0.08em; color: #f2f6fa; line-height: 1; }
+    .st-lvbig { font-size: 11px; letter-spacing: 0.2em; color: #9fb2bf; white-space: nowrap; }
+    .st-lvbig b { font-size: 26px; color: var(--glow); text-shadow: 0 0 12px rgba(95, 152, 238, 0.6); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+    .st-job { font-size: 10.5px; letter-spacing: 0.15em; text-transform: uppercase; color: #8ea3b2; margin-top: 6px; }
+    .st-vitals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 28px; margin-top: 14px; }
+    @media (max-width: 760px) { .st-vitals { grid-template-columns: minmax(0, 1fr); } }
+    .st-vital { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: 0.15em; color: #8ea3b2; }
+    .st-vital span + span { color: #f2f6fa; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+
+    /* counts */
+    .st-tiles { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .st-tiles li { background: rgba(15, 28, 34, 0.8); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; }
+    .st-tiles b { font-family: 'Cinzel', serif; font-size: 26px; color: #f2f6fa; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .st-tiles span { font-size: 11px; letter-spacing: 0.08em; color: #c0ced8; }
+    .st-tiles small { font-size: 10px; color: #7f95a4; }
+
+    /* radar */
+    .st-radar svg { display: block; width: 100%; max-width: 440px; height: auto; margin: 0 auto; overflow: visible; }
+    .st-ring { fill: none; stroke: rgba(169, 200, 251, 0.14); }
+    .st-spoke { stroke: rgba(169, 200, 251, 0.12); }
+    .st-tick { font-size: 9.5px; fill: #7f95a4; font-family: 'Fira Code', monospace; }
+    .st-area-lv { fill: rgba(168, 208, 255, 0.28); stroke: var(--glow); stroke-width: 2; stroke-linejoin: round; }
+    .st-area-xp { fill: rgba(232, 196, 126, 0.08); stroke: var(--gold); stroke-width: 1.5; stroke-dasharray: 4 3; stroke-linejoin: round; }
+    .st-dot-lv { fill: var(--glow); stroke: #0f1c22; stroke-width: 2; }
+    .st-axis { font-size: 11px; fill: #c0ced8; font-family: 'Fira Code', monospace; letter-spacing: 0.06em; }
+    .st-axis-n { fill: #7f95a4; }
+    .st-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: 10.5px; color: #8ea3b2; margin-top: 6px; }
+    .st-legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .st-sw { display: inline-block; width: 14px; height: 8px; border: 1.5px solid; }
+    .st-sw.lv { border-color: var(--glow); background: rgba(168, 208, 255, 0.28); }
+    .st-sw.xp { border-color: var(--gold); border-style: dashed; }
+
+    /* XP line and heatmap */
+    .st-line { display: block; width: 100%; height: auto; overflow: visible; }
+    .st-grid { stroke: rgba(169, 200, 251, 0.1); }
+    .st-path { fill: none; stroke: var(--glow); stroke-width: 2; stroke-linejoin: round; }
+    .st-end { font-size: 11px; fill: #f2f6fa; font-family: 'Fira Code', monospace; }
+    .st-line .st-tick { font-size: 12px; }
+    .st-line .st-end { font-size: 13px; }
+    .st-cap + .st-head { margin-top: 18px; }
+    .st-toggle { display: flex; gap: 6px; margin-bottom: 8px; }
+    .st-toggle .lj-btn { font-size: 11px; padding: 3px 10px; border-color: var(--line); color: var(--muted); }
+    .st-toggle .lj-btn[aria-pressed="true"] { background: #13243a; color: var(--glow); border-color: #3b6aa3; }
+    .st-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+    .st-scroll svg { display: block; }
+    .st-cell { stroke: rgba(169, 200, 251, 0.1); }
+    .st-cell.s0, .st-cell-key.s0 { fill: #111e25; background: #111e25; }
+    .st-cell.s1, .st-cell-key.s1 { fill: #1d3a5c; background: #1d3a5c; }
+    .st-cell.s2, .st-cell-key.s2 { fill: #2c5a91; background: #2c5a91; }
+    .st-cell.s3, .st-cell-key.s3 { fill: #4f86d6; background: #4f86d6; }
+    .st-cell.s4, .st-cell-key.s4 { fill: #a8d0ff; background: #a8d0ff; }
+    .st-cell.wk { stroke-dasharray: 2 2; stroke: rgba(169, 200, 251, 0.35); }
+    .st-cell.future { fill: transparent; stroke: rgba(169, 200, 251, 0.06); }
+    .st-scale { display: inline-flex; align-items: center; gap: 3px; margin-right: 10px; }
+    .st-cell-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+
+    /* skills */
+    .st-skillcols { gap: 8px 28px; }
+    .st-skillcols .lj-h3 { margin-top: 4px; }
+    .st-skills { list-style: none; display: grid; gap: 4px; }
+    .st-skill { display: block; width: 100%; text-align: left; background: none; border: none; cursor: pointer; padding: 7px 8px; border-radius: 6px; }
+    .st-skill:hover, .st-skills li.on .st-skill { background: rgba(168, 208, 255, 0.05); }
+    .st-skill-top { display: flex; align-items: baseline; gap: 10px; font-size: 12.5px; }
+    .st-key { width: 2.6em; flex-shrink: 0; color: var(--glow); letter-spacing: 0.1em; text-shadow: 0 0 8px rgba(95, 152, 238, 0.45); }
+    .st-name { flex: 1; min-width: 0; color: #e3ecf4; letter-spacing: 0.03em; }
+    .st-rank { font-size: 9px; letter-spacing: 0.2em; color: #7f95a4; }
+    .st-lv { min-width: 4.6em; text-align: right; color: #f2f6fa; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .st-lv span { color: #6f8697; }
+    .st-chev { width: 1em; color: #6f8697; text-align: center; }
+    .st-skill-bars { display: block; padding-left: calc(2.6em + 10px); }
+    @media (max-width: 420px) { .st-rank { display: none; } .st-skill-bars { padding-left: 0; } }
+    .st-skill-more { padding: 4px 8px 10px calc(2.6em + 18px); font-size: 12px; color: #b6c5cf; line-height: 1.6; }
+    @media (max-width: 420px) { .st-skill-more { padding-left: 8px; } }
+    .st-checks { list-style: none; margin-top: 8px; }
+    .st-checks li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 4px 0; border-bottom: 1px dashed rgba(31, 53, 64, 0.9); font-size: 11.5px; color: #8ea3b2; }
+    .st-checks li.done { color: #e3ecf4; }
+    .st-check { width: 1.1em; color: #56697a; }
+    .st-checks li.done .st-check { color: #8fe0b5; }
+    .st-check-t { flex: 1 1 14em; min-width: 0; }
+    .st-check-m { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-left: auto; }
+    .st-phase, .st-pts, .st-date { font-size: 10px; color: #7f95a4; white-space: nowrap; }
+    .st-phase { border: 1px solid var(--line); border-radius: 99px; padding: 0 6px; }
+    .st-proof { font-size: 10.5px; white-space: nowrap; }
+    code.st-proof { color: #e8d9b0; background: rgba(232, 196, 126, 0.08); padding: 0 4px; border-radius: 3px; }
+
+    /* the project track */
+    .st-track { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-top: 14px; counter-reset: none; }
+    @media (max-width: 1100px) { .st-track { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
+    .st-ms { border: 1px solid var(--line); border-radius: 8px; padding: 10px 10px 6px; background: rgba(10, 18, 22, 0.45); position: relative; }
+    .st-ms-head { display: flex; gap: 10px; align-items: center; font-size: 12px; color: #e3ecf4; }
+    .st-ms-head b { display: block; font-weight: 600; }
+    .st-ms-id { font-family: 'Cinzel', serif; font-weight: 700; font-size: 18px; color: var(--glow); width: 30px; height: 30px; flex-shrink: 0; display: grid; place-items: center; border: 1px solid #2c4f7a; border-radius: 50%; background: #13243a; }
+    .st-ms-n { display: block; font-size: 10px; color: #7f95a4; }
+    .st-ms-goal { font-size: 10.5px; color: #8ea3b2; line-height: 1.5; margin: 6px 0 4px; }
+    .st-phases { list-style: none; }
+    .st-phases details { border-top: 1px dashed rgba(31, 53, 64, 0.9); }
+    .st-phases summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 7px; padding: 6px 0; font-size: 11.5px; color: #c9d6df; }
+    .st-phases summary::-webkit-details-marker { display: none; }
+    .st-phases summary:hover .st-ph-name { color: #fff; }
+    .st-ph-name { flex: 1; min-width: 0; }
+    .st-ph-n { display: inline-block; min-width: 1.6em; color: #7f95a4; }
+    .st-ph-st { font-size: 9.5px; letter-spacing: 0.06em; color: #6f8697; white-space: nowrap; }
+    .st-ph-st.mostly, .st-ph-st.done { color: #8fe0b5; }
+    .st-ph-st.progress { color: var(--gold); }
+    .st-ph-body { padding: 0 0 8px; }
+    .st-st { flex-shrink: 0; }
+    .st-st circle { fill: none; stroke: #56697a; stroke-width: 1.4; }
+    .st-st path { fill: none; stroke: #0f1c22; stroke-width: 1.8; }
+    .st-st .fill { stroke: none; }
+    .st-st.done circle { fill: #8fe0b5; stroke: #8fe0b5; }
+    .st-st.mostly circle { stroke: #8fe0b5; }
+    .st-st.mostly .fill { fill: #8fe0b5; }
+    .st-st.progress circle { stroke: var(--gold); }
+    .st-st.progress .fill { fill: var(--gold); }
+
+    /* XP by cluster */
+    .st-cl { list-style: none; display: grid; gap: 8px; }
+    .st-cl li { display: grid; grid-template-columns: 11em minmax(0, 1fr) 10em; gap: 12px; align-items: center; font-size: 11.5px; }
+    .st-cl .st-bar { margin-top: 0; }
+    .st-cl-name { color: #e3ecf4; }
+    .st-cl-n { color: #8ea3b2; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    @media (max-width: 520px) { .st-cl li { grid-template-columns: minmax(0, 1fr) auto; } .st-cl .st-bar { grid-column: 1 / -1; grid-row: 2; } }
   </style>
 </head>
 <body>
@@ -319,6 +476,8 @@
 
   <!-- the journal's content: edit journal.js to add what you learn -->
   <script src="journal.js"></script>
+  <!-- the Stats tab: skills, milestones and their proof. Edit stats.js to level up -->
+  <script src="stats.js"></script>
 
   <script type="text/babel">
     const { useState, useEffect, useMemo, useRef, useCallback } = React;
@@ -372,7 +531,7 @@
     }
     const CN_GRAPH = makeGraph(true);           // every star: the data, and the "All stars" chart
     const CN_COMPACT = makeGraph(false);        // parents and children only: the focused chart (the default)
-    const STARS_KEY = "learning-journal:stars";  // "all" when the reader chose to see every star
+    const VIEW_KEY = "learning-journal:view";    // "tree" when the reader chose the Tree view
     let CN_LAY = CN_GRAPH;                      // the graph the layout is working on
 
     function lineage(id) {
@@ -571,7 +730,11 @@
     const CN_PAD = 16;
     const cnCollide = (n) => n.core + 12 + n.w * (n.kind === "section" ? 0.3 : 0.38);
     let CN_SMALL_NOW = false;
-    const cnRowGap = (small) => small ? 200 : 175;
+    // spacing is fixed per view: Constellation is compact (clusters closer, less scrolling), Tree is roomy
+    let CN_TIGHT = true;
+    const cnRowGap = (small) => (small ? 200 : 175) * (CN_TIGHT ? 0.6 : 1);
+    // saved star positions depend on the chart and the spacing, so each combination keeps its own
+    const cnPinKey = (G) => (CN_TREE ? "tree" : G.compact ? "compact" : "full") + (CN_TIGHT ? "-tight" : "");
     const CN_LINK = { prereq: [160, 0.22], lesson: [105, 0.55], section: [80, 0.6] };
     const CN_CHARGE = { topic: 900, lesson: 520, section: 300 };
 
@@ -752,6 +915,117 @@
       return S;
     }
 
+    // ─────────────────────────────────────────────────────────────────────────────
+    // THE TREE VIEW — every star, laid out top to bottom instead of by forces.
+    // A spine runs down the middle through the clusters; each cluster's topics branch off it to the left and
+    // right (org-chart elbows); a topic's entries hang below it like a file tree. Narrow pages get one column.
+    // Same nodes, same drawing: this only decides where each star sits and how its link bends.
+    // ─────────────────────────────────────────────────────────────────────────────
+    let CN_TREE = false;  // true while the Tree view is showing
+
+    function cnTreeLayout(width) {
+      const G = CN_LAY, small = width < CN_NARROW, ch = small ? CN_CHAR_SMALL : CN_CHAR, f = CN_TIGHT ? 0.72 : 1;
+      CN_SMALL_NOW = small;
+      G.nodes.forEach(n => { n.w = n.label.length * ch[n.kind]; });
+      const pos = new Array(G.nodes.length), route = {};
+      const STEP = (small ? 36 : 40) * f;     // between entries in a column
+      const HEAD = (small ? 50 : 56) * f;     // a topic to its first entry
+      const BUS = 34 * f;                     // the branch line above a row of topics
+      const INDENT = small ? 26 : 30;         // entries sit this far right of their topic's trunk
+      const LANE = 40;                        // half-width of the spine's lane, kept clear of columns
+      const GAP_ROW = (small ? 40 : 48) * f, GAP_CLUSTER = (small ? 46 : 60) * f;
+      const kidsOf = (id) => G.nodes.filter(m => m.parent === id);
+      // a cluster's columns: one per topic (the topic and its entries), plus loose entries in columns of up to 7
+      const colsOf = (c) => {
+        const cols = [], loose = [];
+        kidsOf(c.id).forEach(k => k.kind === "lesson" ? cols.push({ head: k, items: kidsOf(k.id) }) : loose.push(k));
+        const per = small ? 999 : 7;
+        for (let i = 0; i < loose.length; i += per) cols.push({ head: null, items: loose.slice(i, i + per) });
+        cols.forEach(col => {
+          const wItems = Math.max(0, ...col.items.map(m => INDENT + m.core + 9 + m.w));
+          col.w = Math.max(wItems, col.head ? col.head.core * 2 + 9 + col.head.w : 0) + 30;
+          col.h = col.head ? (col.items.length ? HEAD + (col.items.length - 1) * STEP : 0) : (col.items.length - 1) * STEP + STEP * 0.8;
+        });
+        return cols;
+      };
+      const half = width / 2 - LANE - CN_PAD, wide = !small && half >= 200;
+      const spineX = wide ? width / 2 : CN_PAD + 26;
+      let y = 46;
+      G.clusters.forEach(c => {
+        pos[c.i] = [spineX, y];
+        const cols = colsOf(c);
+        let top = y + (c.core + 22) * (wide ? 1.4 : 1) * f;
+        if (wide) {
+          // fill rows: each column goes to the emptier side; a row ends when neither side has room
+          for (let i = 0; i < cols.length;) {
+            const side = { R: [], L: [] }, used = { R: 0, L: 0 };
+            for (; i < cols.length; i++) {
+              const col = cols[i], first = used.R <= used.L ? "R" : "L", other = first === "R" ? "L" : "R";
+              const s = used[first] + col.w <= half ? first : used[other] + col.w <= half ? other : null;
+              if (!s) { if (side.R.length + side.L.length === 0) { side.R.push(col); i++; } break; }
+              side[s].push(col); used[s] += col.w;
+            }
+            const busY = top, ty = top + BUS;
+            let x = spineX + LANE;
+            side.R.forEach(col => { col.x = x; x += col.w; });
+            x = spineX - LANE;
+            side.L.forEach(col => { x -= col.w; col.x = x; });   // the first left column sits nearest the spine
+            let rowH = 0;
+            [...side.R, ...side.L].forEach(col => {
+              if (col.head) {
+                const hx = col.x + col.head.core;
+                pos[col.head.i] = [hx, ty];
+                route[col.head.id] = { busY };
+                col.items.forEach((m, k) => { pos[m.i] = [hx + INDENT, ty + HEAD + k * STEP]; });
+              } else {
+                const tx = col.x + 8;
+                col.items.forEach((m, k) => { pos[m.i] = [tx + INDENT, ty + STEP * 0.8 + k * STEP]; route[m.id] = { busY, trunk: tx }; });
+              }
+              rowH = Math.max(rowH, col.h);
+            });
+            top = ty + rowH + GAP_ROW;
+          }
+        } else {
+          // one column: topics step down the page, entries indented under each
+          const hx = spineX + 40;
+          cols.forEach(col => {
+            if (col.head) {
+              pos[col.head.i] = [hx, top];
+              route[col.head.id] = { list: true };
+              col.items.forEach((m, k) => { pos[m.i] = [hx + INDENT, top + HEAD + k * STEP]; });
+            } else {
+              col.items.forEach((m, k) => { pos[m.i] = [spineX + INDENT + 12, top + k * STEP]; route[m.id] = { list: true }; });
+            }
+            top += col.h + GAP_ROW;
+          });
+        }
+        y = top - GAP_ROW + GAP_CLUSTER;
+      });
+      const sim = pos.map(([x, py]) => ({ x, y: py, vx: 0, vy: 0, r: 0, fixed: true }));
+      const spots = cnTreeSpots(pos);
+      const height = Math.ceil(Math.max(...pos.map(p => p[1])) + 40);
+      return { sim, width, alpha: 0, small, tree: true, route, spots, clear: true, bad: 0, height };
+    }
+
+    /** Tree view labels: always to the right of their star, so names line up down each column. */
+    function cnTreeSpots(pts) {
+      return CN_LAY.nodes.map(n => {
+        const [x, y] = pts[n.i], lx = x + n.core + 9;
+        return { s: 0, lx, ly: y, anchor: "start", b: [lx - 5, y - CN_HALF_H - 4, lx + n.w + 5, y + CN_HALF_H + 4] };
+      });
+    }
+
+    /** Tree view links: the spine is straight; branches bend at right angles (down, across, down). */
+    function cnTreeSegments(pts, route) {
+      return CN_LAY.links.map(l => {
+        const [ax, ay] = pts[l.A.i], [bx, by] = pts[l.B.i], ta = l.A.core + 3, tb = l.B.core + 3, r = route[l.B.id] || {};
+        if (l.kind === "prereq") return [[ax, ay + ta], [bx, by - tb]];
+        if (l.kind === "section" || r.list) return by - ay > ta + 4 ? [[ax, ay + ta], [ax, by], [bx - tb, by]] : null;
+        if (r.trunk != null) return [[ax, ay + ta], [ax, r.busY], [r.trunk, r.busY], [r.trunk, by], [bx - tb, by]];
+        return [[ax, ay + ta], [ax, r.busY], [bx, r.busY], [bx, by - tb]];
+      });
+    }
+
     const CN_SPOTS = [];
     [0, 16, 34, 56].forEach(extra => {
       for (let k = 0; k < 16; k++) CN_SPOTS.push({ deg: 90 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 22.5, extra });
@@ -886,8 +1160,86 @@
         </defs>
       );
     }
-    /** A cluster: the violet medallion with an open-book emblem. */
-    function CnMedallion({ spin = 0 }) {
+    /** Cluster emblems, picked by a cluster's `icon` in journal.js. Each draws in a ~40x40 box
+        centred on 0,0: a solid `ink` silhouette with a few `hole` detail strokes. Unknown or
+        missing icons fall back to "book". */
+    const CN_EMBLEMS = {
+      book: (ink, hole) => (
+        <>
+          <path d="M-18 -5C-11 -10 -4 -8 0 -4C4 -8 11 -10 18 -5V13C11 9 4 11 0 15C-4 11 -11 9 -18 13Z" fill={ink} />
+          <path d="M0 -3V14M-14 -1C-10 -3 -6 -2 -3 0M-14 4C-10 2 -6 3 -3 5M14 -1C10 -3 6 -2 3 0M14 4C10 2 6 3 3 5" fill="none" stroke={hole} strokeWidth="1.5" />
+          <path d="M0 -21L2.2 -15.2L8 -13L2.2 -10.8L0 -6L-2.2 -10.8L-8 -13L-2.2 -15.2Z" fill={ink} />
+        </>
+      ),
+      database: (ink, hole) => (
+        <>
+          <path d="M-14 -12A14 5 0 0 1 14 -12V13A14 5 0 0 1 -14 13Z" fill={ink} />
+          <path d="M-14 -12A14 5 0 0 0 14 -12M-14 -3A14 5 0 0 0 14 -3M-14 5.5A14 5 0 0 0 14 5.5" fill="none" stroke={hole} strokeWidth="1.5" />
+          <circle cx="9" cy="1.5" r="1.3" fill={hole} />
+          <circle cx="9" cy="10" r="1.3" fill={hole} />
+        </>
+      ),
+      containers: (ink, hole) => (
+        <>
+          {[[-15.5, 1], [-4.5, 1], [6.5, 1], [-10, -10], [1, -10]].map(([x, y]) => (
+            <rect key={x + "," + y} x={x} y={y} width="9" height="9" rx="1" fill={ink} />
+          ))}
+          <path d="M-12.5 3V8M-9 3V8M-1.5 3V8M2 3V8M9.5 3V8M13 3V8M-7 -8V-3M-3.5 -8V-3M4 -8V-3M7.5 -8V-3" fill="none" stroke={hole} strokeWidth="1.3" />
+          <path d="M-18 15C-12 12 -6 18 0 15C6 12 12 18 18 15" fill="none" stroke={ink} strokeWidth="2.4" strokeLinecap="round" />
+        </>
+      ),
+      terminal: (ink, hole) => (
+        <>
+          <rect x="-18" y="-14" width="36" height="28" rx="4" fill={ink} />
+          <path d="M-18 -7.5H18" fill="none" stroke={hole} strokeWidth="1.5" />
+          <circle cx="-13.5" cy="-10.8" r="1.3" fill={hole} />
+          <circle cx="-9.5" cy="-10.8" r="1.3" fill={hole} />
+          <path d="M-11 -2L-4.5 3L-11 8" fill="none" stroke={hole} strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M-1 8.5H9" fill="none" stroke={hole} strokeWidth="2.6" strokeLinecap="round" />
+        </>
+      ),
+      network: (ink, hole) => {
+        const pts = [[-14, -11], [13, -13], [-13, 12], [14, 10]];
+        return (
+          <>
+            <path d={pts.map(p => `M0 0L${p[0]} ${p[1]}`).join("") + "M-14 -11L13 -13M14 10L-13 12"} fill="none" stroke={ink} strokeWidth="2.4" strokeLinecap="round" />
+            {pts.map(p => <circle key={p} cx={p[0]} cy={p[1]} r="4.6" fill={ink} />)}
+            <circle r="7" fill={ink} />
+            {pts.map(p => <circle key={p} cx={p[0]} cy={p[1]} r="1.6" fill={hole} />)}
+            <circle r="3" fill="none" stroke={hole} strokeWidth="1.5" />
+          </>
+        );
+      },
+      compass: (ink, hole) => (
+        <>
+          <circle r="17" fill={ink} />
+          <circle r="13" fill="none" stroke={hole} strokeWidth="1.2" />
+          <path d="M0 -17V-13.5M17 0H13.5M0 17V13.5M-17 0H-13.5" fill="none" stroke={hole} strokeWidth="1.6" />
+          <path d="M0 -11L3.4 0H-3.4Z" fill={hole} />
+          <path d="M-3.4 0L0 11L3.4 0" fill="none" stroke={hole} strokeWidth="1.5" strokeLinejoin="round" />
+          <circle r="1.7" fill={ink} stroke={hole} strokeWidth="1" />
+        </>
+      ),
+      signpost: (ink, hole) => (
+        <>
+          <rect x="-2" y="-18" width="4" height="34" rx="1" fill={ink} />
+          <path d="M-3 -15H11L16.5 -10L11 -5H-3Z" fill={ink} />
+          <path d="M3 -2H-11L-16.5 3L-11 8H3Z" fill={ink} />
+          <path d="M3 -10H10M-3 3H-10" fill="none" stroke={hole} strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M-9 17H9" fill="none" stroke={ink} strokeWidth="2.4" strokeLinecap="round" />
+        </>
+      ),
+      keyhole: (ink, hole) => (
+        <>
+          <circle cy="-6" r="8.5" fill={ink} />
+          <path d="M-4.2 -1L-8.5 16H8.5L4.2 -1Z" fill={ink} />
+        </>
+      ),
+      question: (ink) => <text y="13" textAnchor="middle" fontFamily="'Cinzel', serif" fontSize="40" fontWeight="700" fill={ink}>?</text>,
+    };
+    const cnEmblem = (icon, ink, hole) => (CN_EMBLEMS[icon] || CN_EMBLEMS.book)(ink, hole);
+    /** A cluster: the violet medallion with its emblem (an open book unless the cluster names an `icon`). */
+    function CnMedallion({ spin = 0, icon }) {
       const R = CN_R, t = CN_VIOLET, ink = "#eef3fb", hole = "#232833";
       return (
         <>
@@ -901,11 +1253,7 @@
             <path d={cnArc(R * 1.08, 130, 200)} fill="none" stroke={t.hi} strokeWidth="0.7" opacity="0.55" />
           </g>
           <circle r={R * 0.81} fill="none" stroke={t.hi} strokeWidth="2.6" strokeLinecap="round" strokeDasharray="0.1 6.5" opacity="0.95" />
-          <g transform="scale(0.9)">
-            <path d="M-18 -5C-11 -10 -4 -8 0 -4C4 -8 11 -10 18 -5V13C11 9 4 11 0 15C-4 11 -11 9 -18 13Z" fill={ink} />
-            <path d="M0 -3V14M-14 -1C-10 -3 -6 -2 -3 0M-14 4C-10 2 -6 3 -3 5M14 -1C10 -3 6 -2 3 0M14 4C10 2 6 3 3 5" fill="none" stroke={hole} strokeWidth="1.5" />
-            <path d="M0 -21L2.2 -15.2L8 -13L2.2 -10.8L0 -6L-2.2 -10.8L-8 -13L-2.2 -15.2Z" fill={ink} />
-          </g>
+          <g transform="scale(0.9)">{cnEmblem(icon, ink, hole)}</g>
         </>
       );
     }
@@ -930,7 +1278,7 @@
       );
     }
     /** The Open questions cluster: dim and sealed, because it holds what I don't know yet. */
-    function CnSealed({ seed }) {
+    function CnSealed({ seed, icon = "question" }) {
       const R = CN_R, rnd = rmRng(seed);
       const blot = "M" + Array.from({ length: 22 }, (_, i) => cnPt(cnPolar(R * (0.4 + rnd() * 0.18), i * 360 / 22))).join("L") + "Z";
       return (
@@ -939,7 +1287,7 @@
           <path d={blot} fill="#161e27" opacity="0.5" />
           <circle r={R * 0.74} fill="none" stroke="#8193a4" strokeWidth="1.6" strokeDasharray="3 4" />
           <circle r={R * 0.3} fill="none" stroke="#6f8496" strokeWidth="1.2" strokeDasharray="2 3" />
-          <text y="5" textAnchor="middle" fontFamily="'Cinzel', serif" fontSize="15" fontWeight="700" fill="#a9bac6">?</text>
+          <g transform="scale(0.38)">{cnEmblem(CN_EMBLEMS[icon] ? icon : "question", "#a9bac6", "#10161d")}</g>
         </g>
       );
     }
@@ -999,7 +1347,7 @@
     const CnArt = React.memo(function CnArt({ node }) {
       if (node.kind === "section") return node.open ? <CnStarOpen /> : <CnStar />;
       if (node.kind === "lesson") return <g transform={`scale(${CN_SCALE.lesson})`}><CnSigil /></g>;
-      return <g transform={`scale(${CN_SCALE.topic})`}>{node.lit ? <CnMedallion spin={RM_SPINS[node.i % RM_SPINS.length]} /> : <CnSealed seed={11 + node.i} />}</g>;
+      return <g transform={`scale(${CN_SCALE.topic})`}>{node.lit ? <CnMedallion spin={RM_SPINS[node.i % RM_SPINS.length]} icon={node.cluster && node.cluster.icon} /> : <CnSealed seed={11 + node.i} icon={node.cluster && node.cluster.icon} />}</g>;
     });
 
     const CN_DRIFT_PX = 3, CN_WAVE = 2 * Math.PI / 2200;
@@ -1029,9 +1377,9 @@
       const [dragging, setDragging] = useState(false);
       const [pinCount, setPinCount] = useState(0);
       const refit = useRef(null);
-      // two modes: focused (parents and children; a topic's entries fan out on hover) or all stars
-      const [allStars, setAllStars] = useState(() => { try { return localStorage.getItem(STARS_KEY) === "all"; } catch (e) { return false; } });
-      const allRef = useRef(allStars);
+      // two views: Constellation (clusters and topics; a topic's entries fan out on hover) or Tree (every star, top to bottom)
+      const [view, setViewState] = useState(() => { try { return localStorage.getItem(VIEW_KEY) === "tree" ? "tree" : "constellation"; } catch (e) { return "constellation"; } });
+      const viewRef = useRef(view);
       const [reveal, setReveal] = useState(null);  // the topic whose entries are fanned out
       const t = useRef(0);
       const moving = !paused && !RM_CALM;
@@ -1052,9 +1400,9 @@
         const n = G.byId[id];
         if (n) setReveal(n.kind === "lesson" ? id : null);
       };
-      const setMode = (all) => {
-        allRef.current = all; setAllStars(all);
-        try { localStorage.setItem(STARS_KEY, all ? "all" : "focused"); } catch (e) { /* storage blocked */ }
+      const setView = (v) => {
+        viewRef.current = v; setViewState(v);
+        try { localStorage.setItem(VIEW_KEY, v); } catch (e) { /* storage blocked */ }
         setHover(null); setReveal(null);
         refit.current && refit.current();
       };
@@ -1066,17 +1414,19 @@
           const w = Math.round(box.current.clientWidth);
           if (!w || (!force && Math.abs(w - last) < 8)) return;
           last = w;
-          CN_LAY = allRef.current ? CN_GRAPH : CN_COMPACT;
-          let best = null;
+          CN_TREE = viewRef.current === "tree";
+          CN_TIGHT = !CN_TREE;
+          CN_LAY = CN_TREE ? CN_GRAPH : CN_COMPACT;
+          let best = CN_TREE ? cnTreeLayout(w) : null;
           const until = performance.now() + 1500;
-          search: for (const small of [false, true]) for (const seed of [31337, 2026, 7, 99, 1, 4242, 1234]) {
+          if (!CN_TREE) search: for (const small of [false, true]) for (const seed of [31337, 2026, 7, 99, 1, 4242, 1234]) {
             const s = cnSettle(w, seed, small);
             if (!best || s.clear || s.bad < best.bad) best = s;
             if (s.clear || performance.now() > until) break search;
           }
           best.G = CN_LAY;
           // put back the stars this reader pinned, then let the rest make room for them
-          const pins = loadPins()[CN_LAY.compact ? "compact" : "full"] || {};
+          const pins = loadPins()[cnPinKey(CN_LAY)] || {};
           let pinned = 0;
           CN_LAY.nodes.forEach(n => {
             const pin = pins[n.id];
@@ -1087,7 +1437,7 @@
             p.fixed = true;
             pinned++;
           });
-          if (pinned) { cnRelax(best, 200, 0, best.height); }
+          if (pinned && !best.tree) { cnRelax(best, 200, 0, best.height); }
           setPinCount(pinned);
           S.current = best;
           labels.current = best.spots;
@@ -1169,9 +1519,9 @@
           pts[n.i] = ways.reduce((a, b) => Math.hypot(a[0] - p[0], a[1] - p[1]) <= Math.hypot(b[0] - p[0], b[1] - p[1]) ? a : b);
         });
       }
-      const segs = S.current ? cnSegments(pts) : [];
-      const spots = S.current ? cnPlaceLabels(pts, cnFlat(segs).filter(Boolean), [2, 2, size.w - 2, size.h - 2], labels.current, 0, false,
-        revBox ? [revBox, [revAt[0] - CN_CORE.lesson - 10, revAt[1] - CN_CORE.lesson - 10, revAt[0] + CN_CORE.lesson + 10, revAt[1] + CN_CORE.lesson + 10]] : []) : [];
+      const segs = !S.current ? [] : S.current.tree ? cnTreeSegments(pts, S.current.route) : cnSegments(pts);
+      const spots = !S.current ? [] : S.current.tree ? cnTreeSpots(pts) : cnPlaceLabels(pts, cnFlat(segs).filter(Boolean), [2, 2, size.w - 2, size.h - 2], labels.current, 0, false,
+        revBox ? [revBox, [revAt[0] - CN_CORE.lesson - 10, revAt[1] - CN_CORE.lesson - 10, revAt[0] + CN_CORE.lesson + 10, revAt[1] + CN_CORE.lesson + 10]] : []);
       labels.current = spots.map(s => s && s.s);
 
       const toChart = (e) => { const r = svg.current.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -1192,7 +1542,7 @@
         p.fixed = true;
         p.x = Math.max(CN_PAD, Math.min(size.w - CN_PAD, x));
         p.y = Math.max(CN_PAD, Math.min(size.h - CN_PAD, y));
-        S.current.alpha = Math.max(S.current.alpha, 0.3);
+        if (!S.current.tree) S.current.alpha = Math.max(S.current.alpha, 0.3);
         if (hover !== d.n.id) setHover(d.n.id);
       };
       const onUp = () => {
@@ -1202,7 +1552,7 @@
         if (d.moved) {
           // the star stays where it was dropped (it's already fixed); remember it in this browser
           setDragging(false);
-          const p = S.current.sim[d.n.i], key = G.compact ? "compact" : "full", all = loadPins();
+          const p = S.current.sim[d.n.i], key = cnPinKey(G), all = loadPins();
           all[key] = { ...(all[key] || {}), [d.n.id]: [+(p.x / size.w).toFixed(4), Math.round(p.y)] };
           savePins(all);
           setPinCount(Object.keys(all[key]).length);
@@ -1291,6 +1641,15 @@
       return (
         <div className={`cn-graph${moving ? " rm-motion" : ""}${dragging ? " cn-dragging" : ""}`} onPointerLeave={(e) => { if (e.pointerType === "mouse" && !drag.current) { setHover(null); setReveal(null); } }}>
           <div className="cn-info" aria-live="polite">{info}</div>
+          <div className="cn-controls">
+            <div className="cn-seg" role="group" aria-label="View">
+              <span className="cn-seg-label">View</span>
+              <button aria-pressed={view === "constellation"} onClick={() => view !== "constellation" && setView("constellation")} title="The star chart: clusters and topics; a topic's entries fan out on hover">
+                <svg width="13" height="13" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0 -6L1.4 -1.4L6 0L1.4 1.4L0 6L-1.4 1.4L-6 0L-1.4 -1.4Z" fill="currentColor" /></svg>Constellation</button>
+              <button aria-pressed={view === "tree"} onClick={() => view !== "tree" && setView("tree")} title="Every cluster, topic and entry, laid out top to bottom">
+                <svg width="13" height="13" viewBox="-7 -7 14 14" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M0 -4V0M-4.5 0H4.5M-4.5 0V3M4.5 0V3" /></g><g fill="currentColor"><circle cy="-4.6" r="1.8" /><circle cx="-4.5" cy="4.4" r="1.6" /><circle cx="4.5" cy="4.4" r="1.6" /></g></svg>Tree</button>
+            </div>
+          </div>
           <div ref={box} className="cn-box">
             {size && (
               <svg ref={svg} className={S.current.small ? "cn-small" : undefined} width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} role="group"
@@ -1304,7 +1663,7 @@
                   {G.links.map((l, i) => {
                     const s = segs[i];
                     if (!s || hot[i]) return null;
-                    if (!l.lit) return <path key={l.i} d={`M${cnPt(s[0])}L${cnPt(s[1])}`} fill="none" stroke="#bfd4ee" strokeWidth="1.25"
+                    if (!l.lit) return <path key={l.i} d={"M" + s.map(cnPt).join("L")} fill="none" stroke="#bfd4ee" strokeWidth="1.25"
                       strokeOpacity={aimed ? 0.15 : 0.42} strokeDasharray="26 2 9 1.5 40 2.5" />;
                     return <g key={l.i} opacity={aimed ? 0.3 : 1}><RmBeam pts={s} /></g>;
                   })}
@@ -1316,7 +1675,7 @@
                     ))}
                   </g>
                   {G.links.map((l, i) => segs[i] && hot[i] && (l.lit ? <RmBeam key={l.i} pts={segs[i]} hot /> :
-                    <path key={l.i} d={`M${cnPt(segs[i][0])}L${cnPt(segs[i][1])}`} fill="none" stroke="#e6f0ff" strokeWidth="2" strokeDasharray="7 4" className="rm-march" />))}
+                    <path key={l.i} d={"M" + segs[i].map(cnPt).join("L")} fill="none" stroke="#e6f0ff" strokeWidth="2" strokeDasharray="7 4" className="rm-march" />))}
                 </g>
                 {G.nodes.map(n => {
                   const on = aim === n.id;
@@ -1411,15 +1770,11 @@
             <li>{icon(<CnSigil />, 0.5)}topic</li>
             <li>{icon(<CnStar />, 1)}entry</li>
             <li>{icon(<CnStarOpen />, 1)}open question</li>
-            <li role="group" aria-label="Which stars to show">Stars:&nbsp;
-              <button className="cn-link" aria-pressed={!allStars} style={{ fontWeight: allStars ? 400 : 700, textDecoration: allStars ? undefined : "none" }} onClick={() => allStars && setMode(false)}>focused</button>
-              <button className="cn-link" aria-pressed={allStars} style={{ fontWeight: allStars ? 700 : 400, textDecoration: allStars ? "none" : undefined }} onClick={() => !allStars && setMode(true)}>all</button>
-            </li>
             {study && <li><svg width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9" className="lj-ring-due" /></svg>due today</li>}
             {study && <li><svg width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9" className="lj-ring-new" /></svg>new</li>}
             {!RM_CALM && <li><button className="cn-link" aria-pressed={!paused} onClick={() => setPaused(p => !p)}>Motion: {paused ? "off" : "on"}</button></li>}
             {pinCount > 0 && <li><button className="cn-link" onClick={() => {
-              const all = loadPins(); delete all[G.compact ? "compact" : "full"]; savePins(all);
+              const all = loadPins(); delete all[cnPinKey(G)]; savePins(all);
               setHover(null); refit.current && refit.current();
             }}>Reset positions ({pinCount} moved)</button></li>}
           </ul>
@@ -1706,10 +2061,11 @@
         // keep children under their parents (barycentre), then space the row out evenly around that
         r.forEach(s => { s.bx = s.after.length ? s.after.reduce((t, a) => t + by[a].x, 0) / s.after.length : mid; });
         r.sort((a, b) => a.bx - b.bx || (a.loop ? -1 : 0) - (b.loop ? -1 : 0)); // a stop that loops back sits on the left, so its arrow has a clear path
-        const centre = r.reduce((t, s) => t + s.bx, 0) / r.length;
+        // shift the whole row back inside the chart, so clamping never stacks two cards on top of each other
+        const lo = JT_LEFT + JT_W / 2, hi = lo + (widest - 1) * JT_GAP, half = (r.length - 1) / 2 * JT_GAP;
+        const centre = Math.max(lo + half, Math.min(hi - half, r.reduce((t, s) => t + s.bx, 0) / r.length));
         r.forEach((s, k) => {
           s.x = centre + (k - (r.length - 1) / 2) * JT_GAP;
-          s.x = Math.max(JT_LEFT + JT_W / 2, Math.min(JT_LEFT + JT_W / 2 + (widest - 1) * JT_GAP, s.x));
           s.y = JT_TOP + JT_H / 2 + s.row * JT_ROW;
         });
       });
@@ -1873,14 +2229,489 @@
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
-    // THE APP — two tabs (Journal, Study) over one constellation; the address bar
-    // remembers the tab and the open note (#journal/<id>, #study/<id>)
+    // THE STATS — the Stats tab (#stats). Two kinds of progress, side by side:
+    //   level  per skill, 0–100: the points of the milestones in stats.js that have a proof
+    //   XP     counted here at load time from journal.js and the Study progress in this
+    //          browser (read only: this section never writes localStorage)
+    // Everything below is hand-built SVG and CSS; the styles are the "st-" rules in <style>.
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    const ST = window.STATS || null;
+    const ST_HEX = /^[0-9a-f]{7,40}$/;
+    const ST_DAYS = ["Mon", "", "Wed", "", "Fri", "", "Sun"];
+    const stIsEntry = (p) => !!(CN_GRAPH.byId[p] && CN_GRAPH.byId[p].kind === "section");
+    const stLevel = (s) => s.milestones.reduce((n, m) => n + (m.proof ? m.pts : 0), 0);
+    function stRank(lv) {
+      let i = 0;
+      ST.ranks.forEach((r, k) => { if (lv >= r.at) i = k; });
+      return { name: ST.ranks[i].name, next: ST.ranks[i + 1] || null };
+    }
+    /** Overall level from total XP: level n → n+1 takes levelBase + levelStep × (n − 1). */
+    function stOverall(xp) {
+      let lv = 1, floor = 0, need = ST.xp.levelBase;
+      while (xp >= floor + need) { floor += need; lv++; need = ST.xp.levelBase + ST.xp.levelStep * (lv - 1); }
+      return { lv, into: xp - floor, need };
+    }
+    const stMonday = (iso) => addDays(iso, -((new Date(iso + "T12:00:00").getDay() + 6) % 7));
+    const stShort = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    if (ST) ST.skills.forEach(s => {
+      const total = s.milestones.reduce((n, m) => n + m.pts, 0);
+      if (total !== 100) console.warn(`stats.js: ${s.key}'s milestones add up to ${total}, not 100`);
+      s.milestones.forEach(m => { if (m.proof && !stIsEntry(m.proof) && !ST_HEX.test(m.proof)) console.warn(`stats.js: "${m.proof}" (${s.key}) is neither a journal entry id nor a commit hash`); });
+    });
+
+    /** Every number on the page, from journal.js, stats.js and the Study progress. */
+    function stCompute(progress) {
+      const X = ST.xp;
+      const entries = CN_GRAPH.nodes.filter(n => n.kind === "section");
+      const studyXp = (id) => { const c = progress.cards[id]; return c ? (c.reviews || 0) * X.perReview + Math.max(0, c.box + 1) * X.perBox : 0; };
+      const noteXp = (n) => X.perEntry + promptsOf(n.entry).length * X.perPrompt + (n.entry.misstep ? X.perMisstep : 0);
+      const xpOf = (n) => noteXp(n) + studyXp(n.id);
+
+      // commits cited anywhere in journal.js, each placed on the first date that cites it
+      const commitDate = {};
+      const cite = (hs, d) => (hs || []).forEach(h => { if (!(h in commitDate) || (d && (!commitDate[h] || d < commitDate[h]))) commitDate[h] = d || commitDate[h] || null; });
+      entries.forEach(n => cite(n.entry.commits, n.entry.date));
+      (J.journey || []).forEach(s => cite(s.commits, s.date));
+      const commits = Object.keys(commitDate);
+
+      const totalXp = entries.reduce((s, n) => s + xpOf(n), 0) + commits.length * X.perCommit;
+      const studyTotal = entries.reduce((s, n) => s + studyXp(n.id), 0);
+
+      // skills: level from milestones, practice XP from the entries they draw on
+      const skills = ST.skills.map(s => {
+        const from = new Set(s.xpFrom || []);
+        const mine = entries.filter(n => from.has(n.topic) || from.has(n.lesson) || from.has(n.id));
+        const cs = new Set(mine.flatMap(n => n.entry.commits || []));
+        const xp = mine.reduce((t, n) => t + xpOf(n), 0) + cs.size * X.perCommit;
+        const level = stLevel(s);
+        return { ...s, level, rank: stRank(level), xp, notes: mine.length, earned: s.milestones.filter(m => m.proof) };
+      });
+
+      // the timeline: XP gained per day (week-only entries on their date, undated left out)
+      const gain = {}, notesByDay = {}, weekOnly = {};
+      let undated = 0;
+      entries.forEach(n => {
+        const e = n.entry;
+        if (!e.date) { undated++; return; }
+        gain[e.date] = (gain[e.date] || 0) + noteXp(n);
+        if (e.week) weekOnly[stMonday(e.date)] = (weekOnly[stMonday(e.date)] || 0) + 1;
+        else notesByDay[e.date] = (notesByDay[e.date] || 0) + 1;
+      });
+      Object.entries(commitDate).forEach(([, d]) => { if (d) gain[d] = (gain[d] || 0) + X.perCommit; });
+      Object.entries(progress.days || {}).forEach(([d, v]) => { gain[d] = (gain[d] || 0) + (v.reviews || 0) * X.perReview; });
+
+      const open = entries.filter(n => n.open);
+      const answered = entries.filter(n => !n.open && "guess" in n.entry);
+      const reviewables = CN_GRAPH.nodes.filter(reviewable);
+      const remembered = reviewables.filter(n => (progress.cards[n.id]?.box ?? -1) >= 3).length;
+      const studied = reviewables.filter(n => progress.cards[n.id]).length;
+      const reviews = Object.values(progress.days || {}).reduce((s, d) => s + (d.reviews || 0), 0);
+
+      const clusters = J.clusters.map(c => {
+        const es = entries.filter(n => n.topic === c.id);
+        return { id: c.id, label: c.label, notes: es.length, xp: es.reduce((t, n) => t + xpOf(n), 0) };
+      });
+
+      return {
+        totalXp, studyTotal, overall: stOverall(totalXp), skills, clusters, commits, gain, notesByDay, weekOnly, undated,
+        counts: {
+          notes: entries.filter(n => !n.open).length,
+          prompts: reviewables.reduce((s, n) => s + promptsOf(n.entry).length, 0),
+          commits: commits.length,
+          missteps: entries.filter(n => n.entry.misstep).length + (J.journey || []).filter(s => s.kind === "misstep").length,
+          open: open.length, answered: answered.length,
+          days: Object.keys(notesByDay).length, stops: (J.journey || []).filter(s => s.kind !== "next").length,
+          reviews, studied, remembered, reviewable: reviewables.length,
+        },
+      };
+    }
+
+    /** A stat bar, like the portfolio's: a dark track with a tick every tenth and a fill that draws in. */
+    function StBar({ pct, gold = false, thick = false, label }) {
+      const p = Math.max(0, Math.min(100, pct));
+      return (
+        <div className={`st-bar${thick ? " thick" : ""}${gold ? " gold" : ""}`} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p)} aria-label={label}>
+          <div className="st-fill" style={{ width: `${p}%` }} />
+        </div>
+      );
+    }
+
+    function StHead({ title, note, id }) {
+      return (
+        <div className="st-head">
+          <h2 id={id}>{title}</h2>
+          <span className="st-rule" aria-hidden="true" />
+          {note && <span className="st-note">{note}</span>}
+        </div>
+      );
+    }
+
+    function StProof({ proof, onOpen }) {
+      if (!proof) return null;
+      if (stIsEntry(proof)) return <button className="lj-linkbtn st-proof" onClick={() => onOpen(CN_GRAPH.byId[proof])} title="Open the journal entry">note: {CN_GRAPH.byId[proof].label}</button>;
+      return <code className="st-proof" title="Hexmoire commit">{proof}</code>;
+    }
+
+    /** The radar: every skill's level (out of 100), and its practice XP as a share of the most-practised skill. */
+    function StRadar({ skills }) {
+      const n = skills.length, R = 112;
+      const maxXp = Math.max(1, ...skills.map(s => s.xp));
+      const pt = (i, v) => { const a = (-90 + (i * 360) / n) * Math.PI / 180; return [Math.cos(a) * R * v, Math.sin(a) * R * v]; };
+      const poly = (vals) => vals.map((v, i) => pt(i, v).map(x => x.toFixed(1)).join(",")).join(" ");
+      return (
+        <figure className="st-radar">
+          <svg viewBox="-190 -160 380 320" role="img" aria-labelledby="st-radar-t">
+            <title id="st-radar-t">{`Radar of ${n} skills. ${skills.map(s => `${s.name}: level ${s.level}, ${s.xp} XP`).join("; ")}.`}</title>
+            {[0.25, 0.5, 0.75, 1].map(r => <polygon key={r} points={poly(skills.map(() => r))} className="st-ring" />)}
+            {skills.map((s, i) => { const [x, y] = pt(i, 1); return <line key={s.key} x1="0" y1="0" x2={x} y2={y} className="st-spoke" />; })}
+            {[25, 50, 75, 100].map(v => <text key={v} x="4" y={R * v / 100 - 3} className="st-tick">{v}</text>)}
+            <polygon points={poly(skills.map(s => s.xp / maxXp))} className="st-area-xp" />
+            <polygon points={poly(skills.map(s => s.level / 100))} className="st-area-lv" />
+            {skills.map((s, i) => {
+              const [x, y] = pt(i, s.level / 100);
+              const [lx, ly] = pt(i, 1.2);
+              return (
+                <g key={s.key}>
+                  {s.level > 0 && <circle cx={x} cy={y} r="3.5" className="st-dot-lv"><title>{`${s.name}: level ${s.level}`}</title></circle>}
+                  <text x={lx} y={ly + 4} textAnchor={Math.abs(lx) < 8 ? "middle" : lx > 0 ? "start" : "end"} className="st-axis">
+                    {s.key}<tspan className="st-axis-n">{` ${s.level}`}</tspan>
+                    <title>{`${s.name}: level ${s.level} of 100 · ${s.xp} XP`}</title>
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+          <figcaption className="st-legend">
+            <span><i className="st-sw lv" />Level (milestones, out of 100)</span>
+            <span><i className="st-sw xp" />Practice XP (share of the top skill)</span>
+          </figcaption>
+        </figure>
+      );
+    }
+
+    /** Activity: one square per day (Monday at the top), plus a row for entries where only the week is known. */
+    function StHeatmap({ data, progress }) {
+      const [metric, setMetric] = useState("notes");
+      const end = [today(), J.asOf, ST.asOf].sort().pop();
+      const dated = Object.keys(data.notesByDay).concat(Object.keys(data.weekOnly), Object.keys(progress.days || {})).sort();
+      const start = stMonday(dated[0] || end);
+      const weeks = Math.max(1, Math.floor(daysBetween(start, stMonday(end)) / 7) + 1);
+      const C = 15, G = 3, L = 34, T = 18;
+      const val = (d) => metric === "notes" ? (data.notesByDay[d] || 0) : (progress.days?.[d]?.reviews || 0);
+      const steps = metric === "notes" ? [1, 3, 6, 10] : [1, 5, 15, 30];
+      const shade = (v) => v <= 0 ? 0 : steps.filter(s => v >= s).length;
+      const days = [];
+      for (let w = 0; w < weeks; w++) for (let r = 0; r < 7; r++) days.push({ w, r, d: addDays(start, w * 7 + r) });
+      const total = days.reduce((s, x) => s + (x.d <= end ? val(x.d) : 0), 0);
+      const best = days.reduce((b, x) => (val(x.d) > val(b.d) ? x : b), days[0]);
+      const H = T + 8 * (C + G) + 8;
+      const months = [];
+      for (let w = 0; w < weeks; w++) { const d = addDays(start, w * 7); if (w === 0 || d.slice(8) <= "07") months.push({ w, label: new Date(d + "T12:00:00").toLocaleDateString(undefined, { month: "short" }) }); }
+      const label = metric === "notes" ? "note" : "review";
+      return (
+        <div>
+          <div className="st-toggle" role="group" aria-label="What the squares count">
+            <button className="lj-btn" aria-pressed={metric === "notes"} onClick={() => setMetric("notes")}>Notes</button>
+            <button className="lj-btn" aria-pressed={metric === "reviews"} onClick={() => setMetric("reviews")}>Study reviews</button>
+          </div>
+          <div className="st-scroll">
+            <svg width={L + weeks * (C + G)} height={H} role="img" aria-label={`${total} ${label}s over ${weeks} weeks${val(best.d) ? `; busiest day ${stShort(best.d)} with ${val(best.d)}` : ""}.`}>
+              {months.map(m => <text key={m.w} x={L + m.w * (C + G)} y={11} className="st-tick">{m.label}</text>)}
+              {ST_DAYS.map((d, r) => d && <text key={r} x={0} y={T + r * (C + G) + 11} className="st-tick">{d}</text>)}
+              {days.map(x => {
+                const v = val(x.d), future = x.d > end;
+                return (
+                  <rect key={x.d} x={L + x.w * (C + G)} y={T + x.r * (C + G)} width={C} height={C} rx="3" className={future ? "st-cell future" : `st-cell s${shade(v)}`}>
+                    <title>{`${fmtDate(x.d)}: ${future ? "ahead" : `${v} ${label}${v === 1 ? "" : "s"}`}`}</title>
+                  </rect>
+                );
+              })}
+              {metric === "notes" && <text x={0} y={T + 7 * (C + G) + 19} className="st-tick">wk</text>}
+              {metric === "notes" && Array.from({ length: weeks }, (_, w) => {
+                const d = addDays(start, w * 7), v = data.weekOnly[d] || 0;
+                return (
+                  <rect key={d} x={L + w * (C + G)} y={T + 7 * (C + G) + 8} width={C} height={C} rx="3" className={`st-cell wk s${shade(v)}`}>
+                    <title>{`Week of ${fmtDate(d)}: ${v} note${v === 1 ? "" : "s"} where only the week is known`}</title>
+                  </rect>
+                );
+              })}
+            </svg>
+          </div>
+          <p className="st-cap">
+            <span className="st-scale" aria-hidden="true">less {[0, 1, 2, 3, 4].map(i => <i key={i} className={`st-cell-key s${i}`} />)} more</span>
+            {metric === "notes"
+              ? <> {data.counts.days} days with dated notes · {Object.values(data.weekOnly).reduce((a, b) => a + b, 0)} known only by week (bottom row){data.undated ? ` · ${data.undated} undated, not shown` : ""}</>
+              : <> {data.counts.reviews} reviews graded in this browser{data.counts.reviews ? "" : ": start one in the Study tab"}</>}
+          </p>
+        </div>
+      );
+    }
+
+    /** Cumulative XP over time: a step line, with the day's gain on hover. */
+    function StXpLine({ data }) {
+      const end = [today(), J.asOf, ST.asOf].sort().pop();
+      const days = Object.keys(data.gain).sort();
+      if (!days.length) return <p className="lj-empty">No dated entries yet.</p>;
+      const start = days[0], span = Math.max(1, daysBetween(start, end));
+      const W = 560, H = 190, P = { l: 40, r: 64, t: 14, b: 26 };
+      let run = 0;
+      const pts = days.map(d => { run += data.gain[d]; return { d, g: data.gain[d], v: run }; });
+      const max = Math.max(10, run);
+      const top = Math.ceil(max / 250) * 250;
+      const x = (d) => P.l + (daysBetween(start, d) / span) * (W - P.l - P.r);
+      const y = (v) => H - P.b - (v / top) * (H - P.t - P.b);
+      let path = `M${x(start)},${y(0)}`;
+      pts.forEach(p => { path += ` H${x(p.d).toFixed(1)} V${y(p.v).toFixed(1)}`; });
+      path += ` H${x(end).toFixed(1)}`;
+      const area = `${path} V${y(0)} H${x(start)} Z`;
+      const ticks = [0, top / 2, top];
+      const xt = [start, addDays(start, Math.round(span / 2)), end];
+      return (
+        <svg className="st-line" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Dated XP grew from 0 on ${fmtDate(start)} to ${run} by ${fmtDate(end)}.`}>
+          <defs><linearGradient id="st-xp-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#a8d0ff" stopOpacity="0.28" /><stop offset="1" stopColor="#a8d0ff" stopOpacity="0" /></linearGradient></defs>
+          {ticks.map(t => <g key={t}><line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} className="st-grid" /><text x={P.l - 6} y={y(t) + 4} textAnchor="end" className="st-tick">{t}</text></g>)}
+          {xt.map((d, i) => <text key={i} x={x(d)} y={H - 8} textAnchor={i === 0 ? "start" : i === 2 ? "end" : "middle"} className="st-tick">{stShort(d)}</text>)}
+          <path d={area} fill="url(#st-xp-fill)" />
+          <path d={path} className="st-path" />
+          {pts.map(p => (
+            <g key={p.d}>
+              <circle cx={x(p.d)} cy={y(p.v)} r="12" fill="transparent"><title>{`${fmtDate(p.d)}: +${p.g} XP (${p.v} total)`}</title></circle>
+              <circle cx={x(p.d)} cy={y(p.v)} r="2.5" className="st-dot-lv" pointerEvents="none" />
+            </g>
+          ))}
+          <text x={x(end) + 6} y={y(run) + 4} className="st-end">{run} XP</text>
+        </svg>
+      );
+    }
+
+    /** The skill list: key, name, rank and level, the milestone bar, the practice bar, and the checklist behind it. */
+    function StSkills({ skills, onOpen }) {
+      const [open, setOpen] = useState(null);
+      return (
+        <ul className="st-skills">
+          {skills.map(s => {
+            const nextAt = Math.ceil((s.xp + 1) / 250) * 250;
+            const latest = s.earned.slice().sort((a, b) => (b.date || "").localeCompare(a.date || ""))[0];
+            const isOpen = open === s.key;
+            return (
+              <li key={s.key} className={isOpen ? "on" : undefined}>
+                <button className="st-skill" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : s.key)}
+                  aria-label={`${s.name}: level ${s.level} of 100, ${s.rank.name}, ${s.xp} XP. ${isOpen ? "Hide" : "Show"} its milestones.`}>
+                  <span className="st-skill-top">
+                    <span className="st-key">{s.key}</span>
+                    <span className="st-name">{s.name}</span>
+                    <span className="st-rank">{s.rank.name}</span>
+                    <span className="st-lv">{s.level}<span>/100</span></span>
+                    <span className="st-chev" aria-hidden="true">{isOpen ? "–" : "+"}</span>
+                  </span>
+                  <span className="st-skill-bars">
+                    <StBar pct={s.level} label={`${s.name} level`} />
+                    <StBar pct={((s.xp % 250) / 250) * 100} gold label={`${s.name} practice XP toward ${nextAt}`} />
+                    <span className="st-meta">
+                      {s.earned.length} of {s.milestones.length} milestones · {s.xp} XP{s.notes ? ` from ${plural(s.notes, "note")}` : ", no notes yet"}
+                      {latest ? ` · latest ${stShort(latest.date)}` : ""}
+                    </span>
+                  </span>
+                </button>
+                {isOpen && (
+                  <div className="st-skill-more">
+                    <p>{s.blurb}{s.rank.next ? ` ${s.rank.next.at - s.level} more points to ${s.rank.next.name}.` : ""}</p>
+                    <ul className="st-checks">
+                      {s.milestones.map(m => (
+                        <li key={m.title} className={m.proof ? "done" : undefined}>
+                          <span className="st-check" aria-hidden="true">{m.proof ? "✓" : "○"}</span>
+                          <span className="st-check-t">{m.title}<span className="visually-hidden">{m.proof ? " (earned)" : " (not yet)"}</span></span>
+                          <span className="st-check-m">
+                            {m.phase != null && <span className="st-phase">P{m.phase}</span>}
+                            <span className="st-pts">{m.pts} pts</span>
+                            {m.proof && <><StProof proof={m.proof} onOpen={onOpen} />{m.date && <span className="st-date">{stShort(m.date)}</span>}</>}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      );
+    }
+
+    const ST_STATUS = { done: "Done", mostly: "Mostly done", progress: "In progress", todo: "Not started" };
+    function StStatusIcon({ status }) {
+      return (
+        <svg width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true" className={`st-st ${status}`}>
+          <circle r="6.5" />
+          {status === "done" && <path d="M-3,0 L-1,2.5 L3.5,-2.5" />}
+          {status === "mostly" && <path d="M0,-6.5 A6.5,6.5 0 1,1 -6.18,-2 L0,0 Z" className="fill" />}
+          {status === "progress" && <path d="M0,-6.5 A6.5,6.5 0 0,1 0,6.5 Z" className="fill" />}
+        </svg>
+      );
+    }
+
+    /** The project track: milestones A–E, each phase with its status and build list. */
+    function StTrack() {
+      const all = ST.phases.flatMap(p => p.build);
+      const done = all.filter(b => b.done).length;
+      const now = ST.phases.find(p => p.status === "progress");
+      return (
+        <>
+          <p className="st-cap" style={{ marginTop: 0 }}>
+            {done} of {all.length} build items done across 12 phases{now ? ` · now: Phase ${now.n}, ${now.name}` : ""}. Open a phase for its build list and "done when".
+          </p>
+          <StBar pct={(done / all.length) * 100} thick label="Hexmoire build items done" />
+          <ol className="st-track">
+            {ST.milestones.map(ms => {
+              const ps = ST.phases.filter(p => p.milestone === ms.id);
+              const b = ps.flatMap(p => p.build), bd = b.filter(x => x.done).length;
+              return (
+                <li key={ms.id} className="st-ms">
+                  <div className="st-ms-head">
+                    <span className="st-ms-id">{ms.id}</span>
+                    <span><b>{ms.name}</b><span className="st-ms-n">{bd}/{b.length} built</span></span>
+                  </div>
+                  <p className="st-ms-goal">{ms.goal}</p>
+                  <ul className="st-phases">
+                    {ps.map(p => {
+                      const pd = p.build.filter(x => x.done).length;
+                      return (
+                        <li key={p.n}>
+                          <details>
+                            <summary>
+                              <StStatusIcon status={p.status} />
+                              <span className="st-ph-name"><span className="st-ph-n">{p.n}</span>{p.name}</span>
+                              <span className={`st-ph-st ${p.status}`}>{ST_STATUS[p.status]}</span>
+                            </summary>
+                            <div className="st-ph-body">
+                              <StBar pct={(pd / p.build.length) * 100} label={`Phase ${p.n} build items done`} />
+                              <p className="st-meta">{pd} of {p.build.length} built · done when: {p.doneWhen}</p>
+                              <ul className="st-checks">
+                                {p.build.map(x => (
+                                  <li key={x.item} className={x.done ? "done" : undefined}>
+                                    <span className="st-check" aria-hidden="true">{x.done ? "✓" : "○"}</span>
+                                    <span className="st-check-t">{x.item}</span>
+                                    {x.proof && <span className="st-check-m"><code className="st-proof">{x.proof}</code></span>}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          </details>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      );
+    }
+
+    function Stats({ progress, onOpen }) {
+      const data = useMemo(() => ST && stCompute(progress), [progress]);
+      if (!data) return <p className="lj-empty">stats.js didn't load, so there's nothing to show.</p>;
+      const { overall, counts: k, skills } = data;
+      const pts = skills.reduce((s, x) => s + x.level, 0), maxPts = skills.length * 100;
+      const now = skills.filter(s => s.level > 0 || s.notes > 0), later = skills.filter(s => !(s.level > 0 || s.notes > 0));
+      const maxCl = Math.max(1, ...data.clusters.map(c => c.xp));
+      const tiles = [
+        { n: k.notes, t: "notes", d: `${k.days} days with dated notes` },
+        { n: k.prompts, t: "review questions", d: `${k.studied} of ${k.reviewable} notes studied` },
+        { n: k.commits, t: "commits cited", d: "in journal.js" },
+        { n: k.stops, t: "journey stops", d: `${k.missteps} missteps written down` },
+        { n: k.open, t: "open questions", d: `${k.answered} answered and moved` },
+        { n: k.reviews, t: "study reviews", d: `${k.remembered} notes in box 3 or higher` },
+      ];
+      return (
+        <div className="st">
+          <section className="st-card st-plate" aria-labelledby="st-who">
+            <div className="st-plate-top">
+              <h2 id="st-who">{ST.who}</h2>
+              <p className="st-lvbig">LV <b>{overall.lv}</b></p>
+            </div>
+            <p className="st-job">{ST.job} · {data.totalXp} XP · as of {fmtDate([today(), J.asOf].sort().pop())}</p>
+            <div className="st-vitals">
+              <div>
+                <div className="st-vital"><span>XP</span><span>{overall.into} / {overall.need}</span></div>
+                <StBar pct={(overall.into / overall.need) * 100} thick label={`XP toward level ${overall.lv + 1}`} />
+                <p className="st-meta">{overall.need - overall.into} XP to LV {overall.lv + 1}: every note, question and review counts</p>
+              </div>
+              <div>
+                <div className="st-vital"><span>SKILL</span><span>{pts} / {maxPts}</span></div>
+                <StBar pct={(pts / maxPts) * 100} thick label="Skill points earned across all skills" />
+                <p className="st-meta">milestone points with proof, {skills.length} skills × 100</p>
+              </div>
+              <div>
+                <div className="st-vital"><span>RECALL</span><span>{k.remembered} / {k.reviewable}</span></div>
+                <StBar pct={(k.remembered / Math.max(1, k.reviewable)) * 100} thick label="Notes remembered (box 3 or higher)" />
+                <p className="st-meta">notes in Study box 3+ (8-day intervals), this browser</p>
+              </div>
+            </div>
+          </section>
+
+          <ul className="st-tiles" aria-label="Counts">
+            {tiles.map(t => <li key={t.t}><b>{t.n}</b><span>{t.t}</span><small>{t.d}</small></li>)}
+          </ul>
+
+          <div className="st-two">
+            <section className="st-card" aria-labelledby="st-h-radar">
+              <StHead id="st-h-radar" title="Skill shape" note="LEVEL VS PRACTICE" />
+              <StRadar skills={skills} />
+            </section>
+            <section className="st-card" aria-labelledby="st-h-xp">
+              <StHead id="st-h-xp" title="XP over time" note="CUMULATIVE" />
+              <StXpLine data={data} />
+              <p className="st-cap">Notes, questions, commits and reviews, placed on the day they happened{data.undated ? `; ${plural(data.undated, "undated note")} left out` : ""}. Hover a point for the day's gain.</p>
+              <StHead title="Activity" note="BY DAY" />
+              <StHeatmap data={data} progress={progress} />
+            </section>
+          </div>
+
+          <section className="st-card" aria-labelledby="st-h-skills">
+            <StHead id="st-h-skills" title="Skills" note="LEVEL = MILESTONES WITH PROOF" />
+            <p className="st-cap" style={{ marginTop: 0 }}>
+              The blue bar is the level: points of milestones earned, each with a commit or a note as proof. 100 means everything Hexmoire asks of the skill, done well, so most start low. The gold bar is practice XP toward the next 250, from the notes behind the skill. Open a skill for its checklist.
+            </p>
+            <div className="st-two st-skillcols">
+              <div><h3 className="lj-h3">Tackling now</h3><StSkills skills={now} onOpen={onOpen} /></div>
+              <div><h3 className="lj-h3">Ahead in the plan</h3><StSkills skills={later} onOpen={onOpen} /></div>
+            </div>
+          </section>
+
+          <section className="st-card" aria-labelledby="st-h-track">
+            <StHead id="st-h-track" title="Hexmoire milestones" note="12 PHASES · 5 MILESTONES" />
+            <StTrack />
+          </section>
+
+          <section className="st-card" aria-labelledby="st-h-cl">
+            <StHead id="st-h-cl" title="XP by cluster" note="FROM JOURNAL.JS" />
+            <ul className="st-cl">
+              {data.clusters.map(c => (
+                <li key={c.id}>
+                  <span className="st-cl-name">{c.label}</span>
+                  <StBar pct={(c.xp / maxCl) * 100} label={`${c.label}: ${c.xp} XP`} />
+                  <span className="st-cl-n">{c.xp} XP · {plural(c.notes, "note")}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="st-cap">XP: {ST.xp.perEntry} per note, {ST.xp.perPrompt} per review question, {ST.xp.perMisstep} per misstep, {ST.xp.perCommit} per commit cited, {ST.xp.perReview} per study review and {ST.xp.perBox} per Leitner box reached. Rules live in stats.js.</p>
+          </section>
+        </div>
+      );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // THE APP — four tabs: Journal and Study over one constellation, the Journey tree, and Stats;
+    // the address bar remembers the tab and the open note (#journal/<id>, #study/<id>, #stats)
     // ─────────────────────────────────────────────────────────────────────────────
 
     function readHash() {
       const [m, id] = location.hash.replace(/^#\/?/, "").split("/");
       const d = id && decodeURIComponent(id);
-      return { mode: ["study", "journey"].includes(m) ? m : "journal", id: d && (CN_GRAPH.byId[d] || JT.by[d]) ? d : null };
+      return { mode: ["study", "journey", "stats"].includes(m) ? m : "journal", id: d && (CN_GRAPH.byId[d] || JT.by[d]) ? d : null };
     }
 
     function App() {
@@ -1935,23 +2766,26 @@
       };
 
       const node = openId ? CN_GRAPH.byId[openId] : null;
-      const study = mode === "study", journey = mode === "journey";
+      const study = mode === "study", journey = mode === "journey", stats = mode === "stats";
 
       return (
         <>
           <nav className="lj-nav" role="tablist" aria-label="Mode">
             <span className="lj-wordmark">LEARNING JOURNAL</span>
             <button role="tab" className="lj-tab" aria-selected={mode === "journal"} onClick={() => setMode("journal")}>Journal <span className="lj-tab-tag">notes</span></button>
-            <button role="tab" className="lj-tab" aria-selected={study} onClick={() => setMode("study")}>Study <span className={`lj-tab-tag${queue.due.length ? " due" : ""}`}>{queue.due.length ? `${queue.due.length} due` : "review"}</span></button>
             <button role="tab" className="lj-tab" aria-selected={mode === "journey"} onClick={() => setMode("journey")}>Journey <span className="lj-tab-tag">timeline</span></button>
+            <button role="tab" className="lj-tab" aria-selected={stats} onClick={() => setMode("stats")}>Stats <span className="lj-tab-tag">progress</span></button>
+            <button role="tab" className="lj-tab" aria-selected={study} onClick={() => setMode("study")}>Study <span className={`lj-tab-tag${queue.due.length ? " due" : ""}`}>{queue.due.length ? `${queue.due.length} due` : "review"}</span></button>
             <a className="lj-home" href="https://soteras.dev/">soteras.dev ↗</a>
           </nav>
           <main className="lj-page">
             <div className="lj-wrap">
               <header className="lj-head">
-                <div className="lj-badge">{journey ? "JOURNEY · HOW I GOT HERE" : study ? "STUDY · SPACED REVIEW" : "JOURNAL · WHAT I'VE LEARNED, BY TOPIC"}</div>
-                <h1>{journey ? "Journey" : study ? "Study" : "Learning Journal"}</h1>
-                <p className="lj-sub">{journey
+                <div className="lj-badge">{stats ? "STATS · HOW I'M LEVELING UP" : journey ? "JOURNEY · HOW I GOT HERE" : study ? "STUDY · SPACED REVIEW" : "JOURNAL · WHAT I'VE LEARNED, BY TOPIC"}</div>
+                <h1>{stats ? "Stats" : journey ? "Journey" : study ? "Study" : "Learning Journal"}</h1>
+                <p className="lj-sub">{stats
+                  ? "Progress while building Hexmoire. Skill levels come from milestones in the master plan, and each one counts only with a commit or a note as proof. XP comes from every note, review question and study session, so it moves even on days no milestone is earned."
+                  : journey
                   ? "What I did, from the first idea to today, as a tree that runs top to bottom. Lines show what grew out of what; the dashed arrows mark where I went back: I wrote code before designing the tables, stepped back, and later returned to Docker to understand it properly."
                   : study
                   ? "The same stars, question first. Answer from memory, then reveal. Good pushes a note further out (1, 2, 4, 8, 16, 32 days); Again brings it back. Progress is saved in this browser only."
@@ -1976,11 +2810,12 @@
               )}
             </div>
             {/* kept mounted while hidden, so coming back doesn't lay the chart out again */}
-            <div style={{ display: journey ? "none" : undefined }}>
+            <div style={{ display: journey || stats ? "none" : undefined }}>
               <Constellation mode={mode} states={states} selected={openId} onOpen={(n) => setOpenId(n.id)} />
               <Index mode={mode} progress={progress} onOpen={(n) => setOpenId(n.id)} />
             </div>
             {journey && <div className="lj-wrap"><Journey selected={openId} onOpenStop={setOpenId} /></div>}
+            {stats && <div className="lj-wrap"><Stats progress={progress} onOpen={(n) => setOpenId(n.id)} /></div>}
           </main>
           {openId && JT.by[openId] && <StopDrawer stop={JT.by[openId]} onOpen={(n) => setOpenId(n.id)} onOpenStop={setOpenId} onClose={() => setOpenId(null)} />}
           {node && (

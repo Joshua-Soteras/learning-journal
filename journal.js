@@ -6,6 +6,9 @@
 // progress is saved against the id).
 //
 //   cluster   → a big medallion (SQL tables, Docker, …)
+//               icon: the emblem drawn inside it. One of: database, containers, terminal,
+//               network, compass, signpost, keyhole, question, book (missing or unknown → book;
+//               a sealed cluster with no icon shows question)
 //   topic     → a small sigil inside a cluster (optional: a cluster can hold entries directly)
 //   entry     → a four-pointed star: one thing you learned
 //
@@ -30,10 +33,10 @@
 
 window.JOURNAL = {
   title: "Learning Journal",
-  asOf: "2026-12-25",
+  asOf: "2026-12-27",
 
   // how the clusters connect, top to bottom
-  links: [["sql", "docker"], ["docker", "practices"], ["practices", "side"], ["side", "open"]],
+  links: [["sql", "docker"], ["docker", "python"], ["python", "net"], ["net", "practices"], ["practices", "side"], ["side", "open"]],
 
   // ═══════════════════════════════════════════════════════════════════════
   // THE JOURNEY — the Journey tab: what happened, in order, as a top-down tree. Add a stop when you finish a step.
@@ -113,16 +116,64 @@ window.JOURNAL = {
       entries: ["env-files", "defer", "living-docs"], commits: ["04d6a9a", "8c2f56f", "158ff4c", "4fca7c9", "e13f33c", "63224ab"],
     },
     {
-      id: "j-next", label: "Python meets Postgres", after: ["j-wrap"], kind: "next", date: null, title: "Next: Python meets Postgres",
-      built: "Fill in config.py and db.py, add a Postgres driver, connect from Python, and run the test suite.",
-      entries: ["q-pytest-pg"],
+      id: "j-plan", label: "Plan Phase 0's end", after: ["j-wrap"], kind: "stop", date: "2026-12-25", title: "Planning the end of Phase 0",
+      built: "Wrote out the eight steps left in Phase 0 (driver, settings, config.py, db.py, prove it by hand, tests, commit, docs), each with its open questions. Learned what Alembic does with migrations.",
+      lesson: "Define done first: Python connects to the database and the test suite runs.",
+      entries: ["phase-plan", "alembic"],
+    },
+    {
+      id: "j-net", label: "Networks & ports", after: ["j-plan"], kind: "stop", date: "2026-12-21", week: true, title: "Networks, ports and kinds of databases",
+      built: "Learned how ports, private and public IPs, NAT and the RFC 1918 ranges fit together, and how a VPC, ALB and security groups map onto them on AWS. Listed the families of databases.",
+      lesson: "IP = which machine, port = which program on it.",
+      entries: ["ports-conn", "private-public", "rfc1918", "aws-network", "db-families"],
+    },
+    {
+      id: "j-uv", label: "Learning uv", after: ["j-plan"], kind: "stop", date: "2026-12-27", title: "Learning uv",
+      built: "Learned how uv creates a project, adds packages and runs commands, and what every file in backend/ does.",
+      lesson: "Use uv add, not hand edits, so pyproject.toml, uv.lock and .venv stay in step.",
+      entries: ["uv-what", "uv-steps", "uv-commands", "uv-files"],
+    },
+    {
+      id: "j-driver", label: "Picking a driver", after: ["j-plan"], kind: "stop", date: "2026-12-27", title: "Picking a Postgres driver",
+      built: "Learned what a driver and libpq are, compared psycopg 3 with asyncpg, and added psycopg[binary] and python-dotenv with uv.",
+      lesson: "psycopg 3 covers both the sync CLI now and the async API later.",
+      entries: ["what-postgres", "db-driver", "psycopg-vs-asyncpg", "libpq", "psycopg-installs"], commits: ["cc09f62"],
+    },
+    {
+      id: "j-config", label: "config.py & .env", after: ["j-driver", "j-uv"], kind: "stop", date: "2026-12-27", title: "config.py and the environment flow",
+      built: "Wrote config.py (drafted with Claude Code): paths, constants, and database_url() reading the POSTGRES_* variables. Compose now reads the user and database name from .env too.",
+      lesson: "Values are plugged in at launch and read once at startup. The password lives only in the environment.",
+      entries: ["config-db-files", "env-flow", "which-values", "parents-n", "pyc", "ecs-taskdef"], commits: ["c16712a", "3a62575"],
+    },
+    {
+      id: "j-tests", label: "Testing config.py", after: ["j-config"], kind: "stop", date: "2026-12-27", title: "Testing config.py with pytest",
+      built: "Wrote test_config.py (drafted with Claude Code): paths, URL parts, the default port, missing variables, and escaping. An autouse fixture clears the POSTGRES_* variables so the real .env can't leak in.",
+      lesson: "Test behavior, not code. A test never depends on the real .env.",
+      entries: ["pytest-basics", "test-config-why", "test-practices", "monkeypatch", "dotenv-trap"], commits: ["c16712a"],
+    },
+    {
+      id: "j-conn", label: "conn & with", after: ["j-config"], kind: "stop", date: "2026-12-27", title: "Connections and the with block",
+      built: "Learned what a connection object is and how a with block commits or rolls back and then closes it. Concept only: db.py is still empty.",
+      lesson: "The caller writes the with.",
+      entries: ["conn", "with-block"],
+    },
+    {
+      id: "j-roles", label: "Roles & privileges", after: ["j-config"], kind: "stop", date: "2026-12-27", title: "Roles and privileges (for later)",
+      built: "Learned why POSTGRES_USER is a superuser and how roles and grants limit what a login can do. Not needed for Phase 0; needed before RDS in Phase 6.",
+      lesson: "The app should connect as a limited role, never as the superuser.",
+      entries: ["role-vs-db", "bootstrap-superuser", "why-roles", "grant-levels", "roles-proposal"],
+    },
+    {
+      id: "j-next", label: "db.py & first DB test", after: ["j-tests", "j-conn"], kind: "next", date: null, title: "Next: db.py and the first database test",
+      built: "Write get_connection() in db.py, prove it by hand with SELECT 1, then write test_db.py as an integration test that skips when the database is down. Fix fetch.py's three bugs (the import on line 2, hashed_code, undefined BASE).",
+      entries: ["q-pytest-pg", "q-testpaths"],
     },
   ],
 
   clusters: [
     // ═══════════════════════════════════════════════════════════════════════
     {
-      id: "sql", label: "SQL tables", row: 0,
+      id: "sql", label: "SQL tables", icon: "database", row: 0,
       blurb: "Where Hexmoire's real work started: designing the tables, writing schema.sql, and testing it.",
       topics: [
         {
@@ -403,6 +454,116 @@ schema.sql builds a database from nothing; migrations change one that already ho
                 { q: "Why can't you just edit schema.sql once a database has real data?", a: "schema.sql only runs on an empty database; changing a live one needs a migration (e.g. ALTER TABLE) that keeps the data." },
               ],
             },
+            {
+              id: "alembic", label: "Alembic", title: "Alembic and the migrations folder",
+              date: "2026-12-25", project: "Hexmoire",
+              notes: `Migration files are version-controlled scripts that change the database schema, for example adding a table or a column. The change has to reach every copy of the database: my laptop, CI, dev and production.
+
+**Alembic** is the usual Python tool: a library and command-line tool that creates migration files and applies or rolls them back.
+
+\`\`\`
+backend/
+    alembic.ini            # config: where migrations live, DB connection
+    migrations/
+        env.py             # how Alembic connects to the DB / finds models
+        script.py.mako     # template for new migration files
+        versions/          # the migration files, one per change
+\`\`\`
+
+Practice: never change a migration that has already run in a shared environment (production, staging, CI). Write a new one instead.`,
+              prompts: [
+                { q: "What does Alembic do?", a: "Creates migration files and applies or rolls them back, in order." },
+                { q: "Where do the migration files go in an Alembic setup?", a: "migrations/versions/, one file per change." },
+                { q: "A migration already ran on staging and has a mistake. Do you edit it?", a: "No. Never change a migration that ran in a shared environment; write a new migration that fixes it." },
+              ],
+              lesson: "Once a migration has run anywhere shared, it's frozen.",
+            },
+          ],
+        },
+        {
+          id: "sql-roles", label: "Roles & privileges",
+          blurb: "Who can log in and what they may do. Not needed for Phase 0; needed before RDS.",
+          entries: [
+            {
+              id: "role-vs-db", label: "POSTGRES_USER vs _DB", title: "POSTGRES_USER vs POSTGRES_DB",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `- **POSTGRES_USER** creates a **role** (Postgres's word for a user account) that can log in.
+- **POSTGRES_DB** creates a **database** (a separate set of tables).
+- One server holds many databases (hexmoire, postgres, template0, template1).
+- A role isn't tied to one database: it can use any database it has been granted access to.
+- Both are created once, on the first start of an empty volume.`,
+              prompts: [
+                { q: "What does POSTGRES_USER create, and what does POSTGRES_DB create?", a: "POSTGRES_USER: a role that can log in. POSTGRES_DB: a database." },
+                { q: "Is a role tied to one database?", a: "No: it can use any database it has been granted access to." },
+              ],
+            },
+            {
+              id: "bootstrap-superuser", label: "Why it's a superuser", title: "Why POSTGRES_USER is a superuser",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `It isn't a setting. The image's startup script runs \`initdb --username=$POSTGRES_USER\`, and initdb makes the first role a superuser (the **bootstrap superuser**), whatever its name.
+
+- POSTGRES_USER unset: the name is postgres. POSTGRES_DB unset: the database is named after the user.
+- The script then creates the database and runs the files in \`/docker-entrypoint-initdb.d/\` as that role.
+- To get a limited user: create another role without SUPERUSER and grant it only what it needs.
+- Check: \`\\du\` in psql shows the role with the Superuser attribute.`,
+              prompts: [
+                { q: "Why is the POSTGRES_USER role a superuser?", a: "initdb makes the first role it creates the bootstrap superuser, whatever its name." },
+                { q: "Which psql command lists roles and their attributes?", a: "\\du" },
+              ],
+            },
+            {
+              id: "why-roles", label: "Least privilege", title: "Why have different database users",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `- **Least privilege**: a leaked app password can't drop tables or read everything.
+- **Separate jobs**: the app, migrations, read-only reports.
+- Containment, audit logs, and sharing one server between apps.
+
+What a superuser can do that the app never needs:
+
+- DROP TABLE and DROP DATABASE
+- CREATE ROLE and DROP ROLE
+- Bypass every permission check
+- Read and write server files, run programs (\`COPY ... TO PROGRAM\`)
+
+From the test checklist (part D): "The app connects as a limited database user, and no passwords sit in init scripts."`,
+              prompts: [
+                { q: "Why shouldn't the app connect as the superuser?", a: "Least privilege: if its password leaks, the attacker could drop tables, create roles, bypass permissions and even run programs." },
+                { q: "Name three things a superuser can do that the app never needs.", a: "DROP TABLE/DATABASE, CREATE/DROP ROLE, bypass permission checks, read/write server files or run programs (COPY ... TO PROGRAM)." },
+              ],
+              lesson: "Give each job its own role with only the rights it needs.",
+            },
+            {
+              id: "grant-levels", label: "GRANT & its levels", title: "Authorization levels, and where roles are managed",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `A role has no rights until it's granted some. Levels:
+
+- **Database**: CONNECT, CREATE
+- **Schema**: USAGE, CREATE
+- **Table**: SELECT, INSERT, UPDATE, DELETE, TRUNCATE
+- **Column**, and **row** (row-level security policies)
+
+Ready-made roles: \`pg_read_all_data\`, \`pg_write_all_data\`. **Group roles**: a role with no login that other roles join, so rights are managed in one place.
+
+Defined in SQL by a role with enough power: \`CREATE ROLE ... LOGIN PASSWORD ...\` and \`GRANT ...\`. Places it can live: psql by hand; a file in \`/docker-entrypoint-initdb.d/\` (local only, no real passwords); Alembic migrations; Terraform (Postgres provider, passwords from Secrets Manager); the RDS master user (IAM database authentication is an option).
+
+Look: \`\\du\` lists roles, \`\\dp\` lists table privileges. Docs: PostgreSQL "Database Roles", "Privileges", GRANT, "Row Security Policies".`,
+              prompts: [
+                { q: "Name the levels privileges can be granted at.", a: "Database, schema, table, column, and row (row-level security)." },
+                { q: "What is a group role?", a: "A role with no login that other roles join, so rights are managed in one place." },
+                { q: "Which psql command lists table privileges?", a: "\\dp" },
+              ],
+            },
+            {
+              id: "roles-proposal", label: "Hexmoire roles (idea)", title: "Hexmoire roles in Phase 6 (a proposal, not decided)",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `- **Read-only role**: rules, rule_references, cards, documents, document_versions (active rows)
+- **Ingestion role**: writes documents, document_versions, discovered_links, sync_runs, rules
+- Refused to the read-only role: discovered_links, sync_runs, users, conversations, messages, feedback
+- config.py would need a second set of credentials for an admin or migration role.`,
+              prompts: [
+                { q: "In the proposal, which two roles would the Hexmoire app use?", a: "A read-only role for answering (rules, cards, active documents) and an ingestion role that writes documents, versions, links, sync runs and rules." },
+              ],
+            },
           ],
         },
       ],
@@ -410,7 +571,7 @@ schema.sql builds a database from nothing; migrations change one that already ho
 
     // ═══════════════════════════════════════════════════════════════════════
     {
-      id: "docker", label: "Docker", row: 2.3,
+      id: "docker", label: "Docker", icon: "containers", row: 2.6,
       blurb: "Running Postgres in a container: images, the compose file, the commands, and healthchecks.",
       topics: [
         {
@@ -673,12 +834,622 @@ healthcheck:
             },
           ],
         },
+        {
+          id: "docker-aws", label: "On AWS",
+          blurb: "Where the Compose ideas reappear on AWS.",
+          entries: [
+            {
+              id: "ecs-taskdef", label: "ECS task definition", title: "What an ECS task definition is",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `ECS is Elastic Container Service. A **task definition** is the blueprint for running containers: the same job as one service entry in docker-compose.yml (image, ports, environment, logging).
+
+Two sections matter for config:
+
+- **environment**: plain name and value pairs, like \`environment:\` in Compose. Example: the RDS host.
+- **secrets**: a name plus a pointer (ARN) to Secrets Manager or SSM Parameter Store. ECS fetches the value at launch. Example: the password.
+
+In Terraform: \`aws_ecs_task_definition\`, with \`container_definitions\` as JSON. ("Block" here means a section of the definition, not a Terraform HCL block.)
+
+config.py doesn't change on AWS: same variable names, different source. RDS often needs an SSL option in the connection; check the RDS docs in Phase 6.`,
+              prompts: [
+                { q: "What's the Compose equivalent of an ECS task definition?", a: "One service entry in docker-compose.yml: image, ports, environment, logging." },
+                { q: "environment vs secrets in a task definition?", a: "environment: plain values. secrets: a pointer (ARN) to Secrets Manager or SSM; ECS fetches the value at launch." },
+                { q: "Does config.py change when Hexmoire moves to ECS?", a: "No: same variable names, they just come from the task definition instead of .env." },
+              ],
+            },
+          ],
+        },
       ],
     },
 
     // ═══════════════════════════════════════════════════════════════════════
     {
-      id: "practices", label: "Practices & methodology", row: 4.4,
+      id: "python", label: "Python & tooling", icon: "terminal", row: 4.9,
+      blurb: "Phase 0's last step: connecting Python to Postgres. Drivers, config.py and .env, uv, and pytest.",
+      topics: [
+        {
+          id: "py-drivers", label: "Postgres & drivers",
+          blurb: "What Postgres is, what a driver does, and why psycopg 3.",
+          entries: [
+            {
+              id: "what-postgres", label: "What Postgres is", title: "What Postgres is, and the words around it",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `- Postgres is a **DBMS** (database management system). It's relational, so an **RDBMS**.
+- It runs as a **server**: a program that listens on port 5432.
+- One server holds many **databases** (hexmoire, postgres, template0, template1). \`\\l\` in psql lists them.
+- It isn't a framework. Frameworks and ORMs (SQLAlchemy, Django) are Python libraries that sit above the driver.
+- **SQLite** is also a DBMS, but it has no server: it's a library that reads one file inside your program.
+
+The words:
+
+- **client**: the program that connects (psql, my Python code)
+- **driver**: the library that lets one language talk to the server
+- **ORM / framework**: an optional layer above the driver that lets you work with Python classes`,
+              prompts: [
+                { q: "Is Postgres a framework, a DBMS or a driver?", a: "A DBMS (relational, so an RDBMS). It runs as a server on port 5432." },
+                { q: "How is SQLite different from Postgres?", a: "SQLite has no server: it's a library that reads one file inside your program." },
+                { q: "Where does an ORM like SQLAlchemy sit?", a: "Above the driver: your code → ORM (optional) → driver → network → Postgres." },
+              ],
+            },
+            {
+              id: "db-families", label: "Kinds of databases", title: "Families of databases",
+              date: "2026-12-21", week: true, project: "Hexmoire",
+              notes: `- **Relational**: Postgres, MySQL / MariaDB, SQLite, SQL Server
+- **Vector**: pgvector (a Postgres extension), Pinecone. FAISS is a library rather than a database.
+- **Document (NoSQL)**: MongoDB, Amazon DynamoDB, Firestore
+- **Key-value**: Redis / Valkey, Memcached
+- **Graph** and **time series**: their own families (not filled in yet)
+
+Worth knowing for each: the port its server listens on.`,
+              prompts: [
+                { q: "Name the family of each: MongoDB, Redis, pgvector, SQLite.", a: "Document (NoSQL), key-value, vector, relational." },
+                { q: "Is FAISS a database?", a: "No, it's a library for vector search, not a database server." },
+              ],
+            },
+            {
+              id: "db-driver", label: "What a driver does", title: "What a database driver does",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `A driver is software that lets your program talk to something that speaks a different language, like a printer driver.
+
+A database driver:
+
+- **Connects**: opens a TCP connection to localhost:5432
+- **Authenticates**: user and password (a SCRAM handshake)
+- **Sends the query**: packs SQL into Postgres's wire protocol
+- **Converts types**: bigint → int, timestamptz → datetime, NULL → None
+- **Reports errors** as Python exceptions (\`psycopg.errors.UniqueViolation\`)
+- **Manages the connection**: commit, rollback, close
+
+\`\`\`
+Your code ──► SQLAlchemy (optional) ──► driver (psycopg) ──► network (5432) ──► Postgres server
+\`\`\``,
+              prompts: [
+                { q: "Name four jobs of a database driver.", a: "Connect, authenticate, send queries in the wire protocol, convert types, report errors as exceptions, manage commit / rollback / close." },
+                { q: "What does the driver turn a Postgres NULL into in Python?", a: "None." },
+              ],
+            },
+            {
+              id: "psycopg-vs-asyncpg", label: "psycopg 3 vs asyncpg", title: "Choosing psycopg 3 over asyncpg",
+              date: "2026-12-27", project: "Hexmoire", commits: ["cc09f62"],
+              notes: `- **psycopg 3**: sync and async, the standard DB-API (PEP 249), \`%s\` placeholders, wraps libpq
+- **asyncpg**: async only, its own API, \`$1\` placeholders, its own wire-protocol code (Cython), faster in benchmarks
+
+**Decision: psycopg 3.** The CLI commands (Phases 0–4) are sync, and the Phase 6 web API can use its async side. Alembic works with it without extra setup.
+
+Both are Postgres-only, but they also work with Postgres-compatible systems: RDS / Aurora PostgreSQL, Neon, Supabase, CockroachDB. Other databases have their own drivers: PyMySQL (MySQL), sqlite3 (SQLite), pyodbc (SQL Server), oracledb (Oracle), pymongo (MongoDB).`,
+              prompts: [
+                { q: "Why did Hexmoire pick psycopg 3 over asyncpg?", a: "It does both sync (the CLI, Phases 0–4) and async (the Phase 6 API), and Alembic works with it without extra setup." },
+                { q: "Which placeholder does each use: psycopg 3, asyncpg?", a: "psycopg 3: %s. asyncpg: $1." },
+                { q: "Can psycopg talk to Aurora PostgreSQL or Supabase?", a: "Yes: they speak the Postgres wire protocol." },
+              ],
+              lesson: "Pick the driver that covers the sync CLI now and the async API later.",
+            },
+            {
+              id: "libpq", label: "libpq", title: "What libpq is",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `libpq is Postgres's official C client library: the translator Postgres made. It handles the client side: connecting, authenticating, SSL and the wire protocol. psql is built on it, and psycopg uses it.
+
+Postgres has two halves:
+
+- **Server** (the postgres program): inside the Docker container
+- **Client** (libpq, psql, pg_dump): not on my Mac unless I install it (\`brew install libpq\`)
+
+Python runs on the Mac, so it can't use the container's libpq. The translator has to live on the computer that runs the code.`,
+              prompts: [
+                { q: "What is libpq?", a: "Postgres's official C client library: connect, authenticate, SSL, wire protocol. psql and psycopg use it." },
+                { q: "Postgres runs in Docker. Why can't Python on the Mac use the container's libpq?", a: "libpq is a client library: it has to be on the machine running the client code, and the container's copy isn't on the Mac." },
+              ],
+            },
+            {
+              id: "psycopg-installs", label: "plain, [binary], [c]", title: "The three ways to install psycopg 3",
+              date: "2026-12-27", project: "Hexmoire", commits: ["cc09f62"],
+              notes: `**Binary** means compiled machine code for one OS and CPU (macOS arm64). A **wheel** (.whl) is Python's package format; a binary wheel needs no compiler.
+
+- **psycopg** (plain): pure Python, loads libpq from the system. Fails without it ("no pq wrapper available").
+- **psycopg[binary]**: a pre-compiled C module with libpq bundled inside. Nothing else needed. **My choice for local dev.**
+- **psycopg[c]**: the C module compiled on my Mac. Needs a compiler, libpq and pg_config.
+
+Binary and c run at the same speed. The difference is which libpq you get and who updates it. With c, I update libpq myself (brew upgrade, OS patches); with binary, libpq is frozen in the wheel until psycopg releases a new one. psycopg's docs suggest a local build for production. A common pattern: binary on the laptop, compiled in the production Docker image (Phase 6).
+
+\`\`\`
+cd backend && uv add "psycopg[binary]"
+uv run python -c "import psycopg; print(psycopg.__version__, psycopg.pq.__impl__)"
+\`\`\`
+
+- The quotes stop zsh reading \`[binary]\` as a file pattern ("no matches found").
+- The check prints binary, c, or python (python = the C module is missing). If several are installed, c wins, then binary, then python. \`PSYCOPG_IMPL\` forces one.
+- Later, for pooling (Phase 6): \`uv add "psycopg[binary,pool]"\`.`,
+              prompts: [
+                { q: "What's the difference between psycopg, psycopg[binary] and psycopg[c]?", a: "Plain: pure Python, needs libpq on the system. binary: pre-compiled with libpq bundled. c: compiled on your machine against your libpq." },
+                { q: "Why might production use [c] instead of [binary]?", a: "You control libpq updates (security patches); in binary it's frozen in the wheel until psycopg releases." },
+                { q: "Why quote \"psycopg[binary]\" in zsh?", a: "Otherwise zsh reads [binary] as a file pattern and fails with 'no matches found'." },
+              ],
+            },
+            {
+              id: "conn", label: "conn: a connection", title: "What conn (a connection) is",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `\`conn\` is just a variable name (con and c are common too); its type is \`psycopg.Connection\`. A connection is an open, logged-in session between the Python program and the Postgres server. It holds the network link to port 5432, the authenticated session and the current transaction.
+
+Phone call comparison: connect = dial, queries = talk, close = hang up.
+
+- \`conn.execute("SELECT 1")\`: run SQL; returns a **cursor** (the object that holds the results)
+- \`.fetchone()\` / \`.fetchall()\`: read one row or all rows from a cursor
+- \`conn.commit()\`: save the current transaction; \`conn.rollback()\`: throw it away
+- \`conn.close()\`: hang up
+
+Closing matters: every open connection uses server resources, and Postgres caps them (100 by default), so too many gives "too many connections". A **pool** (Phase 6) keeps a few connections open and reuses them.`,
+              prompts: [
+                { q: "What is a database connection, in one line?", a: "An open, logged-in session between the program and the Postgres server." },
+                { q: "What does conn.execute() return?", a: "A cursor, which holds the results; read them with fetchone() or fetchall()." },
+                { q: "Why does closing connections matter?", a: "Each uses server resources and Postgres caps them (100 by default); leaking them ends in 'too many connections'." },
+              ],
+            },
+            {
+              id: "with-block", label: "The with block", title: "What a with block is",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `A \`with\` block sets something up, runs the indented code, then always cleans up, even when an error happens. Anything that works with \`with\` is a **context manager** (docs: "The with statement").
+
+Already in the code: \`with path.open("rb") as f:\` in fetch.py closes the file when the block ends.
+
+\`\`\`
+with psycopg.connect(url) as conn:
+    conn.execute("SELECT 1")
+\`\`\`
+
+- Ends with no error: psycopg 3 **commits** and closes.
+- Ends because of an error: it **rolls back** and closes.
+- Without \`with\` you'd write try / finally and \`conn.close()\` by hand, and could forget.
+
+For db.py, the caller writes the \`with\`: a \`get_connection()\` that returns a connection its own \`with\` block already closed is useless.`,
+              prompts: [
+                { q: "What does psycopg 3 do at the end of a with block, with and without an error?", a: "No error: commit and close. Error: roll back and close." },
+                { q: "Who should write the with block: get_connection() or its caller? Why?", a: "The caller. If get_connection() used its own with, the connection would be closed before the caller got it." },
+                { q: "What is an object that works with `with` called?", a: "A context manager." },
+              ],
+              lesson: "with = set up, run, always clean up.",
+            },
+          ],
+        },
+        {
+          id: "py-config", label: "config.py & .env",
+          blurb: "Where settings come from, and how .env reaches Python.",
+          entries: [
+            {
+              id: "config-db-files", label: "config.py vs db.py", title: "What config.py and db.py are for",
+              date: "2026-12-27", project: "Hexmoire", commits: ["c16712a"],
+              notes: `- **config.py**: the one place the app gets its settings. Every other module imports from it.
+- **db.py**: opens the connection to Postgres, using the database URL from config.py.
+- Terraform comparison: config.py is like variables.tf, db.py like the provider block.
+- Both live in \`backend/src/hexmoire/\`, inside the package, so \`from hexmoire.config import ...\` works.
+
+config.py earns its place because fetch.py's constants (DATA_DIR, RECORD_PATH, the rules hub URL) move into it, and more settings are coming (LLM key, embedder, Riot API key, AWS values).
+
+Layout, top to bottom (Python runs the file line by line on import): imports → paths (DATA_DIR, then RECORD_PATH) → fixed constants → values from the environment → values built from those (the database URL). Leave out connecting, creating folders and printing values.
+
+Decision: \`database_url()\` is a function, not a constant, so importing DATA_DIR never demands database credentials. It escapes the user and password with \`quote()\`, so characters like @ and / can't break the URL.
+
+Status: config.py and its tests are committed (drafted with Claude Code). db.py is still empty.`,
+              prompts: [
+                { q: "What's the job of config.py, and of db.py?", a: "config.py: the one place settings come from. db.py: opens the Postgres connection using config.py's URL." },
+                { q: "Why is database_url() a function instead of a DATABASE_URL constant?", a: "So importing config.py (e.g. for DATA_DIR) doesn't demand database credentials, and tests can set the environment before calling it." },
+              ],
+            },
+            {
+              id: "env-flow", label: ".env → Python", title: "How .env reaches config.py",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `\`.env\` is a plain text file. A running Python process ignores it by default. Getting it in takes two steps, done by different things:
+
+\`\`\`
+.env file ──(1: load)──► process environment ──(2: read)──► config.py
+\`\`\`
+
+- **Load**: shell export, \`uv run --env-file .env\`, python-dotenv (my choice: \`load_dotenv()\` in config.py), or pydantic-settings (does both steps).
+- **Read**: config.py reads \`os.environ\`.
+
+Order of events: values sit in .env → the launcher (Compose, uv run, ECS) gives the new process its environment → config.py reads them → editing .env later changes nothing in a running process; restart it.
+
+Compose already did step 1 for the Postgres container; nothing did it for Python until python-dotenv.
+
+Terraform comparison: .env = terraform.tfvars, .env.example = a template of it, config.py = variables.tf, the process environment = TF_VAR_x. Terraform auto-loads tfvars; Python doesn't auto-load .env.
+
+Diagrams: \`docs/phases/phase-00-foundations/env-flow.md\`.`,
+              prompts: [
+                { q: "What are the two steps that get a .env value into config.py?", a: "1. Something loads .env into the process environment (python-dotenv, uv run --env-file, export). 2. config.py reads os.environ." },
+                { q: "You edit .env while the app is running. What happens?", a: "Nothing: the process already has its environment. Restart it." },
+                { q: "What's the Terraform equivalent of .env, and of config.py?", a: ".env ≈ terraform.tfvars; config.py ≈ variables.tf. But Terraform auto-loads tfvars and Python doesn't auto-load .env." },
+              ],
+              lesson: "Values are plugged in at launch and read at startup.",
+            },
+            {
+              id: "which-values", label: "Which values go where", title: "Secrets, per-environment values and constants",
+              date: "2026-12-27", project: "Hexmoire", commits: ["3a62575"],
+              notes: `Three kinds of settings:
+
+- **Secret**: POSTGRES_PASSWORD. Environment only, no default.
+- **Differs per environment, not secret**: host, user name, database name. From the environment with no default, because they change (RDS in Phase 6).
+  - Port: default 5432; the environment can override it.
+- **Fixed everywhere**: DATA_DIR, RECORD_PATH, the rules hub URL. In config.py.
+
+Only config.py reads \`os.environ\`; other modules import from it.
+
+Never type the password into source: it lands in git and inside \`.pyc\` files. A .pyc holds literals typed in the code, never values read at runtime.
+
+Two Postgres gotchas:
+
+- The image uses POSTGRES_PASSWORD only on the **first start of an empty volume**. Changing .env later doesn't change the stored password.
+- A wrong POSTGRES_USER doesn't break Compose. It breaks when Python connects, with "password authentication failed", which points at the password when the user name is the problem.
+
+Done: Compose now reads POSTGRES_USER and POSTGRES_DB from .env too, so the two can't drift, and .env.example lists POSTGRES_HOST, POSTGRES_USER and POSTGRES_DB.`,
+              prompts: [
+                { q: "Name the three kinds of settings and where each lives.", a: "Secrets (environment only, no default), per-environment values like host / user / db (environment, no default), fixed constants (in config.py)." },
+                { q: "You change POSTGRES_PASSWORD in .env and restart. Why does login still use the old password?", a: "The image only uses it on the first start of an empty volume; the stored password doesn't change." },
+                { q: "Python fails with 'password authentication failed' but the password is right. What else could it be?", a: "A wrong POSTGRES_USER: the error blames the password." },
+              ],
+            },
+            {
+              id: "parents-n", label: "parents[n]", title: "What number goes in parents[...]",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `\`Path(__file__).resolve().parents[n]\` climbs folders upward from the file. \`parents[0]\` is the folder that holds the file; each higher number climbs one more.
+
+- fetch.py (\`backend/src/hexmoire/ingest/\`) needs \`parents[3]\` to reach \`backend/\`
+- config.py (\`backend/src/hexmoire/\`) needs \`parents[2]\`
+
+Check: print DATA_DIR; it must end in \`backend/data/raw\`. A test covers it, because moving the file quietly breaks the count.
+
+Path tools: **pathlib** is the modern standard (fetch.py uses it); **os.path** is the older function style; \`os.environ\` (module os) reads environment variables.`,
+              prompts: [
+                { q: "What is parents[0] of a file's path?", a: "The folder that holds the file." },
+                { q: "config.py sits in backend/src/hexmoire/. Which parents index reaches backend/?", a: "parents[2]." },
+              ],
+            },
+            {
+              id: "pyc", label: "Bytecode & .pyc", title: "Compiled vs interpreted, and what a .pyc is",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `- **C / C++**: compiled ahead of time to machine code, then the CPU runs it.
+- **Python**: source compiled to bytecode at run time, then the Python virtual machine runs it.
+- **JavaScript (V8)**: interpreter first, then JIT-compiles hot code to machine code while running.
+
+Compiled vs interpreted describes an implementation, not a language.
+
+A **.pyc** is the cached bytecode of an imported module, in \`__pycache__/\`. Safe to delete (Python rebuilds it) and already in .gitignore. It holds literals typed in the source, so a password typed into config.py would end up there too.
+
+Noticed: .python-version and the venv use Python 3.14, but the handoff and master plan still say 3.13.`,
+              prompts: [
+                { q: "Is Python compiled or interpreted?", a: "Both: source is compiled to bytecode at run time, then the Python VM runs it. Compiled vs interpreted describes an implementation, not a language." },
+                { q: "What is a .pyc file, and is it safe to delete?", a: "Cached bytecode of an imported module, in __pycache__/. Yes: Python rebuilds it." },
+                { q: "Why would a hardcoded password end up in a .pyc but a value from os.environ wouldn't?", a: "A .pyc holds literals from the source; values read at runtime are never in it." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "py-uv", label: "uv",
+          blurb: "The Python project and package manager (uv 0.10.0 here).",
+          entries: [
+            {
+              id: "uv-what", label: "What uv is", title: "What uv is",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `One tool that replaces several: install Python versions, create the virtual environment, add and remove packages, lock exact versions, run commands. It covers most of what pip, venv, pip-tools and pyenv did, and it's written in Rust, so it's fast.
+
+Rule: use \`uv add\`, not hand edits, so pyproject.toml, uv.lock and .venv stay in step.
+
+Docs: https://docs.astral.sh/uv/ (Working on projects, Project structure, Locking and syncing, Python versions, Dependency groups).`,
+              prompts: [
+                { q: "Which older tools does uv replace?", a: "Mostly pip, venv, pip-tools and pyenv." },
+                { q: "Why use `uv add` instead of editing pyproject.toml by hand?", a: "It keeps pyproject.toml, uv.lock and .venv in step." },
+              ],
+            },
+            {
+              id: "uv-steps", label: "New project, in order", title: "Creating a Python project with uv, in order",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `- 1. Install: \`brew install uv\`; check with \`uv --version\`.
+- 2. Create the project: \`uv init myproject\` (or \`uv init\` in the current folder).
+  - \`--app\` (default) for scripts and apps, \`--lib\` for libraries, \`--bare\` for only pyproject.toml.
+  - \`--package\` sets up an installable package with the src/ layout (what Hexmoire uses).
+  - It also makes a git repo and a .gitignore unless \`--vcs none\`.
+- 3. Pick the Python version (optional): \`uv python install 3.14\`, then \`uv python pin 3.14\` (writes .python-version).
+- 4. Add packages: \`uv add requests\`. The first one also creates .venv and uv.lock.
+- 5. Dev-only tools: \`uv add --dev pytest\`.
+- 6. Run code in the project environment: \`uv run python something.py\` or \`uv run pytest\`.
+- 7. After cloning: \`uv sync\` rebuilds .venv from uv.lock.
+- 8. Commit pyproject.toml, uv.lock and .python-version. Never commit .venv.`,
+              prompts: [
+                { q: "Which uv init flag gives an installable package with the src/ layout?", a: "--package." },
+                { q: "You just cloned a uv project. What rebuilds .venv?", a: "uv sync (from uv.lock)." },
+                { q: "Which uv files get committed, and which don't?", a: "Commit pyproject.toml, uv.lock and .python-version; never .venv." },
+              ],
+            },
+            {
+              id: "uv-commands", label: "uv commands", title: "The basic uv commands",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `- \`uv init\`: create a project
+- \`uv add <pkg>\`: add a dependency (edits pyproject.toml, updates uv.lock, installs into .venv); \`--dev\` for the dev group
+- \`uv remove <pkg>\`: remove one
+- \`uv sync\`: make .venv match uv.lock; \`--locked\` fails if uv.lock is out of date (useful in CI)
+- \`uv lock\`: update uv.lock without installing
+- \`uv run <command>\`: run inside the project environment (syncs first); \`--env-file .env\` loads a .env first
+- \`uv tree\`: the dependency tree
+- \`uv python list | install | pin\`: Python versions
+- \`uv venv\`: make a virtual environment by hand (add and run already do it)
+- \`uv pip install <pkg>\`: pip-style; skips pyproject.toml and uv.lock, so avoid it inside a project
+- \`uv tool install <tool>\` / \`uvx <tool>\`: a command-line tool in its own isolated environment
+- \`uv build\`: a wheel and a source archive; \`uv export\`: the lock as requirements.txt
+- \`uv self\`: manage uv itself; \`uv <command> --help\`: built-in help`,
+              prompts: [
+                { q: "uv sync vs uv lock?", a: "uv lock updates uv.lock without installing; uv sync makes .venv match uv.lock." },
+                { q: "Why avoid `uv pip install` inside a project?", a: "It skips pyproject.toml and uv.lock, so the project's record drifts from what's installed." },
+                { q: "Which flag makes uv sync fail in CI when uv.lock is stale?", a: "--locked." },
+              ],
+            },
+            {
+              id: "uv-files", label: "What each file does", title: "What each file in backend/ does",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `- **pyproject.toml**: the project's main config.
+  - \`[project]\`: name, version, description, readme, requires-python, dependencies
+  - \`[dependency-groups] dev\`: development-only packages (pytest)
+  - \`[build-system]\`: hatchling; it installs \`src/hexmoire/\` into .venv (editable), so \`import hexmoire\` works
+  - Not there yet: \`[project.scripts]\`, for the planned \`hexmoire\` command
+- **uv.lock**: the exact version of every package, including what your packages need. Written by uv; commit it; never edit it.
+- **.python-version**: the version uv uses here (3.14). requires-python (>=3.13) is the allowed range.
+- **.venv/**: the virtual environment: this project's packages and a link to the interpreter. Not committed; \`uv sync\` rebuilds it.
+- **main.py**: the hello-world from \`uv init\`; the app doesn't use it.
+- **src/hexmoire/**: the package. \`__init__.py\` marks a folder as a package; config.py, db.py, cli.py are modules; ingest/, retrieval/, models/, agent/, cards/ are subpackages.
+- **tests/**: pytest files. **data/raw/**: downloads, ignored except .gitkeep. **db/schema.sql**: SQL, not Python. **scheduler/**: the launchd plist and sync script.
+- Repo root, not part of uv: .env, .env.example, .gitignore, docker-compose.yml.
+
+To look into: what .venv isolates and why \`uv run\` beats activating it; ranges in pyproject.toml vs exact versions in uv.lock; the src layout and editable installs; \`[project.scripts]\`; dependency groups; requires-python vs .python-version.`,
+              prompts: [
+                { q: "pyproject.toml vs uv.lock?", a: "pyproject.toml lists what you depend on (ranges); uv.lock pins the exact version of every package, including indirect ones." },
+                { q: "requires-python vs .python-version?", a: "requires-python is the allowed range (>=3.13); .python-version is the exact version uv uses here (3.14)." },
+                { q: "Why does `import hexmoire` work inside .venv?", a: "The build system (hatchling) installs src/hexmoire/ into .venv as an editable package." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "py-pytest", label: "pytest",
+          blurb: "Finding and running tests, and how config.py is tested.",
+          entries: [
+            {
+              id: "pytest-basics", label: "How pytest finds tests", title: "uv run pytest, and how pytest finds tests",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `uv doesn't include pytest. pytest is a separate package in the dev group of pyproject.toml, and \`uv run pytest\` runs it inside the project environment. With only empty test files it reports "no tests ran" and exits nonzero (expected).
+
+Hexmoire sets no pytest config yet (no \`[tool.pytest.ini_options]\`, no pytest.ini), so the defaults apply:
+
+- 1. **Where it looks**: from the folder you ran it in (backend/), every folder below, except hidden ones (.venv, .git), build, dist, node_modules, venv and anything that looks like a virtualenv.
+- 2. **Which files**: \`test_*.py\` or \`*_test.py\`. A file named chunk_tests.py is ignored.
+- 3. **What counts as a test**: functions starting with \`test\`, and \`test*\` methods in classes starting with \`Test\` that have no \`__init__\`.
+- 4. **The rootdir**: pytest walks up looking for pytest.ini, pyproject.toml and similar. It finds backend/pyproject.toml, so backend/ is the rootdir. That decides test IDs and where conftest.py files are found.
+
+\`\`\`
+uv run pytest --collect-only -q         # list what it found, without running
+uv run pytest tests/test_config.py      # one file
+uv run pytest -v -x -k port             # verbose, stop at first failure, only matching names
+\`\`\`
+
+Docs: pytest "Conventions for Python test discovery", the ini-options reference, "Customize" (rootdir).`,
+              prompts: [
+                { q: "Does uv include pytest?", a: "No: pytest is a separate package in the dev group; uv run pytest runs it in the project environment." },
+                { q: "Which files and functions does pytest collect by default?", a: "Files named test_*.py or *_test.py; functions starting with test (and test* methods in Test* classes without __init__)." },
+                { q: "How do you see what pytest found without running it?", a: "uv run pytest --collect-only -q" },
+              ],
+            },
+            {
+              id: "test-config-why", label: "Why test config.py", title: "Should config.py have tests?",
+              date: "2026-12-27", project: "Hexmoire", commits: ["c16712a"],
+              notes: `Yes, and before db.py:
+
+- It has logic that breaks quietly: required variables, the default port, escaping, the error message.
+- Its bugs surface far away: a wrong URL fails later as "password authentication failed" in db.py.
+- It keeps changing: every new setting touches it.
+- It has a trap: the \`parents[2]\` count.
+
+What test_config.py checks:
+
+- DATA_DIR ends in backend/data/raw, and RECORD_PATH sits inside it
+- With all variables set, the URL has the right parts
+- The port is 5432 without POSTGRES_PORT, and an override wins
+- Each of the four required variables, when missing, raises a RuntimeError that names it (\`pytest.mark.parametrize\` and \`pytest.raises\`)
+- An empty value counts as missing
+- The error message never contains the password
+- @ / : # and spaces in the password are escaped
+
+Next: run \`uv run pytest\`, then change \`parents[2]\` on purpose and watch a test fail.`,
+              prompts: [
+                { q: "Give two reasons config.py deserves tests before db.py.", a: "Its bugs break quietly and surface far away (as auth failures in db.py); it changes with every new setting; the parents[n] count is a trap." },
+                { q: "Which two pytest tools test 'each missing variable raises an error naming it'?", a: "pytest.mark.parametrize (one case per variable) and pytest.raises (expect the RuntimeError)." },
+              ],
+            },
+            {
+              id: "test-practices", label: "Testing practices", title: "Good testing practices",
+              date: "2026-12-27", project: "Hexmoire",
+              notes: `- **Test behavior, not code**: "a missing host raises an error that names POSTGRES_HOST", not "line 52 runs".
+- **One behavior per test**, with a name that says what broke: \`test_missing_variable_is_named_in_the_error\`.
+- **Arrange, act, assert**: set the variables, call the function, check the result.
+- **Isolation**: a test never depends on the real .env. Set every variable it needs, clear every one it expects missing.
+- **Fake secrets only** (test-password); never print a real one.
+- **Fast apart from slow**: config tests need no database. A test that needs the container is an integration test and skips with a clear message when it's down.
+- **A bug becomes a test**: write the test that catches it, then fix it.
+- **Don't test libraries**: load_dotenv is python-dotenv's job; test your function's output.
+- **Don't restate the code**: a test that copies the f-string only proves you can copy.
+
+To look into: unit vs integration tests and the test pyramid; test-first development; the pytest docs on fixtures, parametrize, and skip / xfail.`,
+              prompts: [
+                { q: "What does 'test behavior, not code' mean?", a: "Check what the function promises (e.g. the error names the missing variable), not which lines run or how it's written." },
+                { q: "What are the three parts of a test?", a: "Arrange (set up), act (call it), assert (check the result)." },
+                { q: "A test needs the database container. What should it do when the container is down?", a: "Skip with a clear message: it's an integration test, kept apart from the fast unit tests." },
+              ],
+              lesson: "A bug becomes a test.",
+            },
+            {
+              id: "monkeypatch", label: "monkeypatch", title: "What monkeypatch is",
+              date: "2026-12-27", project: "Hexmoire", commits: ["c16712a"],
+              notes: `**Monkey patching**: changing something (an attribute, a function, an environment variable) while the program runs, without editing its source.
+
+pytest's \`monkeypatch\` is a built-in fixture that does it safely: every change is undone when the test ends, even if it fails. Ask for it by naming it as an argument: \`def test_x(monkeypatch):\`.
+
+- \`setenv("NAME", "value")\` / \`delenv("NAME", raising=False)\`: environment variables (\`raising=False\`: don't fail if it was never set)
+- \`setattr(obj, "name", value)\` / \`delattr\`: attributes of modules and objects (e.g. a function that calls the network)
+- \`setitem(dict, key, value)\` / \`delitem\`: dictionary entries
+- \`chdir(path)\`, \`syspath_prepend(path)\`: current folder, import path
+
+Why: isolation from the real .env, network and database; no leaks (setting os.environ by hand stays set for later tests); repeatable; and it can create failures on demand (a missing variable, a broken network).
+
+In test_config.py: the autouse fixture \`clean_db_env\` deletes every POSTGRES_* variable before each test, and \`db_env\` sets fake values.
+
+Cautions: patch the name where the code looks it up, not where it's defined. Keep patching to the edges (environment, network, time, files); patching too much hides real bugs.`,
+              prompts: [
+                { q: "What is monkey patching?", a: "Changing something (an attribute, function or environment variable) at run time without editing its source." },
+                { q: "Why use monkeypatch.setenv instead of setting os.environ directly?", a: "monkeypatch undoes the change when the test ends, even on failure; a direct change leaks into later tests." },
+                { q: "Where should you patch a name: where it's defined, or where it's looked up?", a: "Where the code looks it up." },
+              ],
+            },
+            {
+              id: "dotenv-trap", label: "The load_dotenv trap", title: "The load_dotenv trap in tests",
+              date: "2026-12-27", project: "Hexmoire", commits: ["c16712a"],
+              notes: `config.py calls \`load_dotenv()\` when it's first imported, so the real .env flows into the process environment during every pytest run.
+
+- A test that expects a variable missing must delete it; a test that expects a value must set it.
+- Fix in one place: an \`autouse\` fixture that clears all POSTGRES_* variables before each test. (Planned for conftest.py; it lives in test_config.py for now.)
+
+Why \`test_port_can_be_overridden\` works: \`database_url()\` reads os.environ **when it's called**, after the test set the variable. If config.py read the environment at import time, the value would be frozen before the test could change it.`,
+              prompts: [
+                { q: "Why can the real .env leak into config tests?", a: "config.py runs load_dotenv() on import, which puts the real values into os.environ for the whole test run." },
+                { q: "How do the config tests stop that leak?", a: "An autouse fixture deletes every POSTGRES_* variable before each test (monkeypatch restores them after)." },
+                { q: "Why does reading os.environ inside database_url(), not at import, make testing easier?", a: "The value is read when the function is called, after the test has set it; at import time it would already be frozen." },
+              ],
+              lesson: "Read settings at call time, and clear the environment before each test.",
+            },
+          ],
+        },
+      ],
+    },
+
+    // ═══════════════════════════════════════════════════════════════════════
+    {
+      id: "net", label: "Networking", icon: "network", row: 7.4,
+      blurb: "Addresses, ports and private networks, and how they map onto AWS.",
+      topics: [
+        {
+          id: "net-basics", label: "Addresses & ports",
+          blurb: "Which machine, which program, and who can reach it.",
+          entries: [
+            {
+              id: "networking", label: "IP, MAC & ports", title: "IP addresses, MAC addresses and ports",
+              date: null, project: "Hexmoire",
+              notes: `- **IP address** (Internet Protocol): like a mailing address; how traffic is routed across networks to a machine.
+- **MAC address** (Media Access Control): like delivering to the right building in the area; identifies a device on the local network.
+- A machine runs many programs, each on its own port. Only one program can listen on a given port at a time (e.g. 443 for HTTPS).`,
+              prompts: [
+                { q: "IP address vs MAC address, using the mail analogy.", a: "IP: the mailing address (routing across networks). MAC: the right building in the area (a device on the local network)." },
+                { q: "Can two programs listen on the same port at once?", a: "No: one program per port at a time." },
+              ],
+            },
+            {
+              id: "ports-conn", label: "Ports & connections", title: "Ports, and what a connection is",
+              date: "2026-12-21", week: true, project: "Hexmoire",
+              notes: `- IP = which machine, port = which program on that machine. Analogy: IP = building address, port = apartment number.
+- A connection is (source IP, source port) → (destination IP, destination port).
+  - Destination port: fixed and known (443 HTTPS, 5432 Postgres, 8000 FastAPI).
+  - Source port: a random high number the OS picks, so replies find the right process.
+- Range 0–65535, one listener per IP + port, or you get "address already in use".`,
+              prompts: [
+                { q: "Which part of a connection is a random high number, and why?", a: "The source port: the OS picks it so replies reach the right process." },
+                { q: "What four values identify a connection?", a: "Source IP, source port, destination IP, destination port." },
+              ],
+            },
+            {
+              id: "private-public", label: "Private vs public IP", title: "Private vs public IPs, NAT and loopback",
+              date: "2026-12-21", week: true, project: "Hexmoire",
+              notes: `- **Private**: inside the network, reused everywhere; the internet won't route them.
+- **Public**: the router's one address the internet sees, shared by every device in the house.
+- **NAT**: the router rewrites private IP:port → public IP:port and keeps a mapping table.
+  - Outbound works automatically (a mapping exists).
+  - Inbound is dropped by default (no mapping), so it needs port forwarding.
+- \`127.0.0.1\` / localhost: loopback, never leaves the machine.
+- \`0.0.0.0\` as a bind address: listen on every interface.`,
+              prompts: [
+                { q: "Why does outbound traffic from home work but inbound is dropped?", a: "NAT creates a mapping when you connect out; an unsolicited inbound packet has no mapping, so it's dropped unless you forward a port." },
+                { q: "127.0.0.1 vs 0.0.0.0 as a bind address?", a: "127.0.0.1: loopback only, reachable from this machine. 0.0.0.0: every interface." },
+              ],
+            },
+            {
+              id: "rfc1918", label: "10 / 172 / 192 & CIDR", title: "Why private IPs start with 10, 172 and 192",
+              date: "2026-12-21", week: true, project: "Hexmoire",
+              notes: `IPv4 is 32 bits, four octets of 0–255: about 4.3 billion addresses, and running out. RFC 1918 (1996) reserved private blocks anyone can use internally and that are never routed publicly.
+
+Old classful addressing let the first octet decide network size: Class A (1–126) ~16.7M hosts, Class B (128–191) ~65K, Class C (192–223) 254. RFC 1918 took one block of each size:
+
+- \`10.0.0.0/8\`: one Class A, ~16.7M addresses
+- \`172.16.0.0/12\`: 16 Class Bs (172.16–172.31), ~1M
+- \`192.168.0.0/16\`: 256 Class Cs, ~65K
+
+Why those numbers: 10 was the original ARPANET network, shut down in 1990, so it was free; 172.16 and 192.168 were simply unassigned.
+
+**CIDR**: /N means the first N bits are fixed (the network) and the rest are free (hosts). /8 → 2^24, /16 → 2^16 = 65,536, /24 → 256.
+
+Where you see them: 192.168.x.x on home routers, 10.x.x.x in AWS VPCs (e.g. 10.0.0.0/16 split into 10.0.1.0/24, 10.0.2.0/24), 172.17.x.x on Docker's default bridge network.`,
+              prompts: [
+                { q: "What are the three RFC 1918 private ranges?", a: "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16." },
+                { q: "What does /24 mean, and how many addresses is it?", a: "The first 24 bits are the network; 8 bits are free: 256 addresses." },
+                { q: "Where do you usually see 172.17.x.x?", a: "Docker's default bridge network." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "net-aws", label: "On AWS",
+          blurb: "The same ideas as a VPC, an ALB and security groups.",
+          entries: [
+            {
+              id: "aws-network", label: "VPC, ALB & SGs", title: "How home networking maps onto AWS",
+              date: "2026-12-21", week: true, project: "Hexmoire",
+              notes: `- **VPC** = a private network (private IPs like 10.0.x.x). **NAT Gateway** = the home router (outbound only).
+- **ALB** = port forwarding with extras; it holds the public address.
+- **Security groups** = per-port allow rules.
+- Docker \`-p 8080:8000\` is the same idea on one machine (host 8080 → container 8000).
+- ECS tasks sit in private subnets, with private IPs and container ports.
+
+For Hexmoire going public:
+
+- ALB: 443 inbound from 0.0.0.0/0, with TLS ending at the ALB (an ACM certificate). Also open 80, only to 301-redirect HTTP to HTTPS.
+- ECS task security group: allow 8000 only from the ALB's security group (the source is a security group, not an IP range).
+- Which address FastAPI binds to: still open (see Open questions).`,
+              prompts: [
+                { q: "Map each to a home-network idea: VPC, NAT Gateway, ALB, security group.", a: "VPC: the private home network. NAT Gateway: the router (outbound). ALB: port forwarding with extras. Security group: per-port allow rules." },
+                { q: "Which ports does Hexmoire's ALB open to the internet, and why each?", a: "443 for HTTPS (TLS ends at the ALB); 80 only to redirect to HTTPS." },
+                { q: "Who may reach the ECS tasks on port 8000?", a: "Only the ALB's security group." },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+
+    // ═══════════════════════════════════════════════════════════════════════
+    {
+      id: "practices", label: "Practices & methodology", icon: "compass", row: 9.1,
       blurb: "How to work: what to do first, what to defer, and what I got wrong.",
       topics: [
         {
@@ -764,6 +1535,32 @@ Loose end: \`fetch.py\` crashes on relative links (left for Phase 1).`,
               notes: `- Tools are supplementary. To use them well you need the reflexes and fundamentals down.
 - What to understand, in order: methodologies and concepts → system design, framing, communicating → databases → testing and verification → debugging and reading code.`,
             },
+            {
+              id: "phase-plan", label: "Plan a phase as steps", title: "Break the end of a phase into steps and questions",
+              date: "2026-12-25", project: "Hexmoire",
+              notes: `**Goal**: finish Phase 0. **Done when**: Python connects to the database and the test suite runs.
+
+- 1. Pick and add a Postgres driver (\`uv add\`, not hand edits). Q: psycopg 3 or asyncpg?
+- 2. Decide which settings the backend needs (.env.example). Q: read the user and database name from .env, or keep defaults? What changes on AWS?
+- 3. Write config.py. Q: how does Python find the repo-root .env when run from backend/?
+- 4. Write db.py: one function that returns a connection. Q: who closes it?
+- 5. Prove the connection by hand: \`docker compose up -d --wait\`, then \`SELECT 1\` from Python.
+- 6. Get the test suite running: \`uv run pytest\`. Q: when the database is down, fail or skip?
+- 7. Commit in small steps on develop: driver, then config, then db and its test.
+- 8. Update the docs: mark Phase 0 done and Phase 1 current in the master plan.
+
+Tips I noted:
+
+- Never hardcode or print the password.
+- Ports map to 127.0.0.1:5432, so from the Mac the host is localhost, not \`db\`. The name db only works inside the Compose network.
+- fetch.py runs network requests at import time (code outside a function). It matters once test_fetch.py imports it (Phase 1).`,
+              prompts: [
+                { q: "What is Phase 0's definition of done?", a: "Python connects to the database and the test suite runs." },
+                { q: "From the Mac, is the Postgres host `db` or `localhost`? Why?", a: "localhost: the port is published on 127.0.0.1:5432. The name db only resolves inside the Compose network." },
+                { q: "Why write each step with its open question?", a: "It shows what has to be decided before the code can be written, so the work doesn't stall halfway." },
+              ],
+              lesson: "Write the definition of done first, then the steps and the questions each one raises.",
+            },
           ],
         },
       ],
@@ -771,7 +1568,7 @@ Loose end: \`fetch.py\` crashes on relative links (left for Phase 1).`,
 
     // ═══════════════════════════════════════════════════════════════════════
     {
-      id: "side", label: "Side quests", row: 6,
+      id: "side", label: "Side quests", icon: "signpost", row: 10.7,
       blurb: "Small topics explored along the way.",
       entries: [
         {
@@ -786,17 +1583,6 @@ Loose end: \`fetch.py\` crashes on relative links (left for Phase 1).`,
           ],
         },
         {
-          id: "networking", label: "IP, MAC & ports", title: "IP addresses, MAC addresses and ports",
-          date: null, project: "Hexmoire",
-          notes: `- **IP address** (Internet Protocol): like a mailing address; how traffic is routed across networks to a machine.
-- **MAC address** (Media Access Control): like delivering to the right building in the area; identifies a device on the local network.
-- A machine runs many programs, each on its own port. Only one program can listen on a given port at a time (e.g. 443 for HTTPS).`,
-          prompts: [
-            { q: "IP address vs MAC address, using the mail analogy.", a: "IP: the mailing address (routing across networks). MAC: the right building in the area (a device on the local network)." },
-            { q: "Can two programs listen on the same port at once?", a: "No: one program per port at a time." },
-          ],
-        },
-        {
           id: "redis", label: "What Redis is", title: "What is Redis (started)",
           date: null, project: "Hexmoire",
           notes: `- Redis is a server program that listens on port 6379.
@@ -807,7 +1593,7 @@ Loose end: \`fetch.py\` crashes on relative links (left for Phase 1).`,
 
     // ═══════════════════════════════════════════════════════════════════════
     {
-      id: "open", label: "Open questions", row: 7, sealed: true,
+      id: "open", label: "Open questions", icon: "keyhole", row: 11.7, sealed: true,
       blurb: "Things I don't know yet. Write a guess first; when it's answered, move it to its cluster.",
       entries: [
         { id: "q-redis", label: "Redis use cases", title: "What is Redis used for?", date: null, project: "Hexmoire", guess: null, from: "journal.md, Other topics" },
@@ -816,6 +1602,12 @@ Loose end: \`fetch.py\` crashes on relative links (left for Phase 1).`,
         { id: "q-acid-pg", label: "ACID in Postgres", title: "How does Postgres support ACID, and how do I apply it?", date: null, project: "Hexmoire", guess: null, from: "journal.md, Questions" },
         { id: "q-review-by", label: "review_by: text or FK?", title: "Should review_by be free text or a foreign key?", date: null, project: "Hexmoire", guess: null, from: "notes.md, Open questions" },
         { id: "q-pytest-pg", label: "pytest + Postgres", title: "How do I run pytest against a throwaway Postgres?", date: null, project: "Hexmoire", guess: null, from: "Test checklist, part B" },
+        { id: "q-connect-pg", label: "Connecting to Postgres", title: "How do programs connect to the Postgres container, and the other way round?", date: "2026-12-25", project: "Hexmoire", guess: null, from: "journal.md, Section 5" },
+        { id: "q-testpaths", label: "pytest testpaths", title: "pytest searches data/, db/, scheduler/ and src/ too. How do I limit it to tests/? (Look up testpaths.)", date: "2026-12-27", project: "Hexmoire", guess: null, from: "journal.md, Section 5.2.2" },
+        { id: "q-bind", label: "Which bind address", title: "On AWS, should the FastAPI containers bind to 127.0.0.1 or 0.0.0.0?", date: "2026-12-21", week: true, project: "Hexmoire", guess: null, from: "journal.md, Section 5.4" },
+        { id: "q-subnets", label: "/16 into /24s", title: "A 10.0.0.0/16 VPC splits into how many /24 subnets, and how many addresses does each have?", date: "2026-12-21", week: true, project: "Hexmoire", guess: null, from: "journal.md, Section 5.4" },
+        { id: "q-sync-privs", label: "Sync job privileges", title: "Which privileges does the sync job's role need on document_versions, and which on rules?", date: "2026-12-27", project: "Hexmoire", guess: null, from: "journal.md, Section 5.5" },
+        { id: "q-pgvector", label: "pgvector now or later", title: "Should pgvector go in now or later? (It changes the image and the init SQL.)", date: null, project: "Hexmoire", guess: null, from: "journal.md, Open questions" },
       ],
     },
   ],
