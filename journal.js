@@ -7,7 +7,7 @@
 //
 //   cluster   → a big medallion (SQL tables, Docker, …)
 //               icon: the emblem drawn inside it. One of: database, containers, terminal,
-//               network, compass, signpost, keyhole, question, book (missing or unknown → book;
+//               network, compass, signpost, lamp, keyhole, question, book (missing or unknown → book;
 //               a sealed cluster with no icon shows question)
 //   topic     → a small sigil inside a cluster (optional: a cluster can hold entries directly)
 //   entry     → a four-pointed star: one thing you learned
@@ -26,6 +26,9 @@
 //             the Study tab uses `asked` instead.
 //   misstep   { believed, actually }: something you got wrong, and what was true
 //   lesson    one line to remember
+//   cornell   Cornell notes, shown instead of `notes`: { rows: [{ cue, notes }], summary }.
+//             cue is the left column (a question or keyword); notes is the right column, in the
+//             same Markdown-ish format as `notes`; summary is the line at the bottom.
 //
 // Open questions: entries in the "open" cluster. Write your `guess` before you look it up.
 // When you have the answer, move the entry to the cluster it belongs to.
@@ -36,7 +39,7 @@ window.JOURNAL = {
   asOf: "2026-12-27",
 
   // how the clusters connect, top to bottom
-  links: [["sql", "docker"], ["docker", "python"], ["python", "net"], ["net", "practices"], ["practices", "side"], ["side", "open"]],
+  links: [["sql", "docker"], ["docker", "python"], ["python", "net"], ["net", "practices"], ["practices", "philosophy"], ["philosophy", "side"], ["side", "open"]],
 
   // ═══════════════════════════════════════════════════════════════════════
   // THE JOURNEY — the Journey tab: what happened, in order, as a top-down tree. Add a stop when you finish a step.
@@ -1149,11 +1152,31 @@ Noticed: .python-version and the venv use Python 3.14, but the handoff and maste
             {
               id: "uv-what", label: "What uv is", title: "What uv is",
               date: "2026-12-27", project: "Hexmoire",
-              notes: `One tool that replaces several: install Python versions, create the virtual environment, add and remove packages, lock exact versions, run commands. It covers most of what pip, venv, pip-tools and pyenv did, and it's written in Rust, so it's fast.
-
-Rule: use \`uv add\`, not hand edits, so pyproject.toml, uv.lock and .venv stay in step.
-
-Docs: https://docs.astral.sh/uv/ (Working on projects, Project structure, Locking and syncing, Python versions, Dependency groups).`,
+              cornell: {
+                rows: [
+                  { cue: "What is uv?", notes: `- One tool that replaces several. It can:
+  - install Python versions
+  - create the virtual environment
+  - add and remove packages
+  - lock exact versions
+  - run commands` },
+                  { cue: "What does it replace?", notes: `- Most of what these did:
+  - pip
+  - venv
+  - pip-tools
+  - pyenv
+- Written in Rust, so it's fast` },
+                  { cue: "The rule", notes: `- Use \`uv add\`, not hand edits
+  - keeps pyproject.toml, uv.lock and .venv in step` },
+                  { cue: "Where are the docs?", notes: `- https://docs.astral.sh/uv/
+  - Working on projects
+  - Project structure
+  - Locking and syncing
+  - Python versions
+  - Dependency groups` },
+                ],
+                summary: "uv is one fast tool for Python versions, environments and packages. Change dependencies with `uv add` so pyproject.toml, uv.lock and .venv stay in step.",
+              },
               prompts: [
                 { q: "Which older tools does uv replace?", a: "Mostly pip, venv, pip-tools and pyenv." },
                 { q: "Why use `uv add` instead of editing pyproject.toml by hand?", a: "It keeps pyproject.toml, uv.lock and .venv in step." },
@@ -1162,17 +1185,36 @@ Docs: https://docs.astral.sh/uv/ (Working on projects, Project structure, Lockin
             {
               id: "uv-steps", label: "New project, in order", title: "Creating a Python project with uv, in order",
               date: "2026-12-27", project: "Hexmoire",
-              notes: `- 1. Install: \`brew install uv\`; check with \`uv --version\`.
-- 2. Create the project: \`uv init myproject\` (or \`uv init\` in the current folder).
-  - \`--app\` (default) for scripts and apps, \`--lib\` for libraries, \`--bare\` for only pyproject.toml.
-  - \`--package\` sets up an installable package with the src/ layout (what Hexmoire uses).
-  - It also makes a git repo and a .gitignore unless \`--vcs none\`.
-- 3. Pick the Python version (optional): \`uv python install 3.14\`, then \`uv python pin 3.14\` (writes .python-version).
-- 4. Add packages: \`uv add requests\`. The first one also creates .venv and uv.lock.
-- 5. Dev-only tools: \`uv add --dev pytest\`.
-- 6. Run code in the project environment: \`uv run python something.py\` or \`uv run pytest\`.
-- 7. After cloning: \`uv sync\` rebuilds .venv from uv.lock.
-- 8. Commit pyproject.toml, uv.lock and .python-version. Never commit .venv.`,
+              cornell: {
+                rows: [
+                  { cue: "1. Install", notes: `- \`brew install uv\`
+- Check it: \`uv --version\`` },
+                  { cue: "2. Create the project", notes: `- \`uv init myproject\` (or \`uv init\` in the current folder)
+- Flags:
+  - \`--app\` (default): scripts and apps
+  - \`--lib\`: libraries
+  - \`--bare\`: only pyproject.toml
+  - \`--package\`: an installable package with the src/ layout (what Hexmoire uses)
+- Also makes a git repo and a .gitignore, unless \`--vcs none\`` },
+                  { cue: "3. Pick the Python version (optional)", notes: `- \`uv python install 3.14\`
+- \`uv python pin 3.14\`
+  - writes .python-version` },
+                  { cue: "4. Add packages", notes: `- \`uv add requests\`
+  - the first one also creates .venv and uv.lock` },
+                  { cue: "5. Dev-only tools", notes: `- \`uv add --dev pytest\`` },
+                  { cue: "6. Run code", notes: `- In the project environment:
+  - \`uv run python something.py\`
+  - \`uv run pytest\`` },
+                  { cue: "7. After cloning", notes: `- \`uv sync\`
+  - rebuilds .venv from uv.lock` },
+                  { cue: "8. What to commit", notes: `- Commit:
+  - pyproject.toml
+  - uv.lock
+  - .python-version
+- Never commit .venv` },
+                ],
+                summary: "Install, `uv init --package`, pin Python, `uv add` (and `--dev`), `uv run`. After cloning, `uv sync`. Commit the three config files, never .venv.",
+              },
               prompts: [
                 { q: "Which uv init flag gives an installable package with the src/ layout?", a: "--package." },
                 { q: "You just cloned a uv project. What rebuilds .venv?", a: "uv sync (from uv.lock)." },
@@ -1182,19 +1224,34 @@ Docs: https://docs.astral.sh/uv/ (Working on projects, Project structure, Lockin
             {
               id: "uv-commands", label: "uv commands", title: "The basic uv commands",
               date: "2026-12-27", project: "Hexmoire",
-              notes: `- \`uv init\`: create a project
-- \`uv add <pkg>\`: add a dependency (edits pyproject.toml, updates uv.lock, installs into .venv); \`--dev\` for the dev group
-- \`uv remove <pkg>\`: remove one
-- \`uv sync\`: make .venv match uv.lock; \`--locked\` fails if uv.lock is out of date (useful in CI)
-- \`uv lock\`: update uv.lock without installing
-- \`uv run <command>\`: run inside the project environment (syncs first); \`--env-file .env\` loads a .env first
-- \`uv tree\`: the dependency tree
-- \`uv python list | install | pin\`: Python versions
-- \`uv venv\`: make a virtual environment by hand (add and run already do it)
-- \`uv pip install <pkg>\`: pip-style; skips pyproject.toml and uv.lock, so avoid it inside a project
-- \`uv tool install <tool>\` / \`uvx <tool>\`: a command-line tool in its own isolated environment
-- \`uv build\`: a wheel and a source archive; \`uv export\`: the lock as requirements.txt
-- \`uv self\`: manage uv itself; \`uv <command> --help\`: built-in help`,
+              cornell: {
+                rows: [
+                  { cue: "Start a project", notes: `- \`uv init\`: create a project` },
+                  { cue: "Change dependencies", notes: `- \`uv add <pkg>\`: add a dependency
+  - edits pyproject.toml, updates uv.lock, installs into .venv
+  - \`--dev\` for the dev group
+- \`uv remove <pkg>\`: remove one` },
+                  { cue: "uv sync vs uv lock", notes: `- \`uv sync\`: make .venv match uv.lock
+  - \`--locked\` fails if uv.lock is out of date (useful in CI)
+- \`uv lock\`: update uv.lock without installing` },
+                  { cue: "Run things", notes: `- \`uv run <command>\`: run inside the project environment
+  - syncs first
+  - \`--env-file .env\` loads a .env first` },
+                  { cue: "Look around", notes: `- \`uv tree\`: the dependency tree
+- \`uv python list | install | pin\`: Python versions` },
+                  { cue: "Rarely needed in a project", notes: `- \`uv venv\`: make a virtual environment by hand
+  - add and run already do it
+- \`uv pip install <pkg>\`: pip-style
+  - skips pyproject.toml and uv.lock, so avoid it inside a project` },
+                  { cue: "Tools outside the project", notes: `- \`uv tool install <tool>\` / \`uvx <tool>\`
+  - a command-line tool in its own isolated environment` },
+                  { cue: "Ship and maintain", notes: `- \`uv build\`: a wheel and a source archive
+- \`uv export\`: the lock as requirements.txt
+- \`uv self\`: manage uv itself
+- \`uv <command> --help\`: built-in help` },
+                ],
+                summary: "add/remove change dependencies, lock writes uv.lock, sync makes .venv match it, run runs inside the environment. Avoid `uv pip install` in a project.",
+              },
               prompts: [
                 { q: "uv sync vs uv lock?", a: "uv lock updates uv.lock without installing; uv sync makes .venv match uv.lock." },
                 { q: "Why avoid `uv pip install` inside a project?", a: "It skips pyproject.toml and uv.lock, so the project's record drifts from what's installed." },
@@ -1204,20 +1261,47 @@ Docs: https://docs.astral.sh/uv/ (Working on projects, Project structure, Lockin
             {
               id: "uv-files", label: "What each file does", title: "What each file in backend/ does",
               date: "2026-12-27", project: "Hexmoire",
-              notes: `- **pyproject.toml**: the project's main config.
+              cornell: {
+                rows: [
+                  { cue: "pyproject.toml", notes: `- The project's main config
   - \`[project]\`: name, version, description, readme, requires-python, dependencies
   - \`[dependency-groups] dev\`: development-only packages (pytest)
-  - \`[build-system]\`: hatchling; it installs \`src/hexmoire/\` into .venv (editable), so \`import hexmoire\` works
-  - Not there yet: \`[project.scripts]\`, for the planned \`hexmoire\` command
-- **uv.lock**: the exact version of every package, including what your packages need. Written by uv; commit it; never edit it.
-- **.python-version**: the version uv uses here (3.14). requires-python (>=3.13) is the allowed range.
-- **.venv/**: the virtual environment: this project's packages and a link to the interpreter. Not committed; \`uv sync\` rebuilds it.
-- **main.py**: the hello-world from \`uv init\`; the app doesn't use it.
-- **src/hexmoire/**: the package. \`__init__.py\` marks a folder as a package; config.py, db.py, cli.py are modules; ingest/, retrieval/, models/, agent/, cards/ are subpackages.
-- **tests/**: pytest files. **data/raw/**: downloads, ignored except .gitkeep. **db/schema.sql**: SQL, not Python. **scheduler/**: the launchd plist and sync script.
-- Repo root, not part of uv: .env, .env.example, .gitignore, docker-compose.yml.
-
-To look into: what .venv isolates and why \`uv run\` beats activating it; ranges in pyproject.toml vs exact versions in uv.lock; the src layout and editable installs; \`[project.scripts]\`; dependency groups; requires-python vs .python-version.`,
+  - \`[build-system]\`: hatchling; installs \`src/hexmoire/\` into .venv (editable), so \`import hexmoire\` works
+  - Not there yet: \`[project.scripts]\`, for the planned \`hexmoire\` command` },
+                  { cue: "uv.lock", notes: `- The exact version of every package
+  - including what your packages need
+- Written by uv
+  - commit it
+  - never edit it` },
+                  { cue: ".python-version", notes: `- The version uv uses here (3.14)
+- vs requires-python (>=3.13): the allowed range` },
+                  { cue: ".venv/", notes: `- The virtual environment
+  - this project's packages
+  - a link to the interpreter
+- Not committed; \`uv sync\` rebuilds it` },
+                  { cue: "main.py", notes: `- The hello-world from \`uv init\`
+  - the app doesn't use it` },
+                  { cue: "src/hexmoire/", notes: `- The package
+  - \`__init__.py\` marks a folder as a package
+  - modules: config.py, db.py, cli.py
+  - subpackages: ingest/, retrieval/, models/, agent/, cards/` },
+                  { cue: "The other folders", notes: `- **tests/**: pytest files
+- **data/raw/**: downloads, ignored except .gitkeep
+- **db/schema.sql**: SQL, not Python
+- **scheduler/**: the launchd plist and sync script` },
+                  { cue: "Not part of uv", notes: `- At the repo root:
+  - .env, .env.example
+  - .gitignore
+  - docker-compose.yml` },
+                  { cue: "To look into", notes: `- What .venv isolates, and why \`uv run\` beats activating it
+- Ranges in pyproject.toml vs exact versions in uv.lock
+- The src layout and editable installs
+- \`[project.scripts]\`
+- Dependency groups
+- requires-python vs .python-version` },
+                ],
+                summary: "pyproject.toml says what I depend on (ranges); uv.lock pins exact versions; .python-version picks the interpreter; .venv is rebuilt, never committed. The code lives in src/hexmoire/.",
+              },
               prompts: [
                 { q: "pyproject.toml vs uv.lock?", a: "pyproject.toml lists what you depend on (ranges); uv.lock pins the exact version of every package, including indirect ones." },
                 { q: "requires-python vs .python-version?", a: "requires-python is the allowed range (>=3.13); .python-version is the exact version uv uses here (3.14)." },
@@ -1568,7 +1652,61 @@ Tips I noted:
 
     // ═══════════════════════════════════════════════════════════════════════
     {
-      id: "side", label: "Side quests", icon: "signpost", row: 10.7,
+      id: "philosophy", label: "Philosophies", icon: "lamp", row: 10.8,
+      blurb: "Ideas about how to learn and work, not tied to one tool or project.",
+      topics: [
+        {
+          id: "philosophy-mastery", label: "Mastery",
+          blurb: "What real competence looks like, in any layer.",
+          entries: [
+            {
+              id: "rule-mastery", label: "Understand, use, break", title: "Understand the rule, use the rule, break the rule",
+              date: "2026-12-26", project: "Hayyoth: \"Going low-level doesn't make you safe from AI\"",
+              notes: `From Hayyoth's video "Going low-level doesn't make you safe from AI" (2026-12-26, http://www.youtube.com/watch?v=9zVnGz-Sj4E). He doesn't speak: he types into a spreadsheet and sticky notes, and ends on:
+
+\`\`\`
+In any layers, positions, jobs
+
+understand the rule
+use the rule
+break the rule
+\`\`\`
+
+It isn't "be a rebel" advice. It's a progression of mastery, and it replaces the idea that some stacks (C, Linux, terminal, embedded) are smarter or more "AI-proof" than others (JavaScript, macOS, browser, web).
+
+**X is not better than Y.** Linux vs Mac, terminal vs browser, backend vs frontend, systems vs web, C/Zig/Rust vs JavaScript/Python: different layers, same fundamental activity.
+
+- Go's net/http docs, MDN's Web APIs and The Linux Programming Interface are each just an API: of a language, the browser, the OS or the hardware.
+- Syntax comes down to the same building blocks everywhere: data types, variables, control flow, operators.
+
+**Surface vs deep:**
+
+- Surface ("is not enough"): memorizing syntax, APIs and libraries.
+- Deep: learning programming itself, the philosophy behind a language, and what it allows. His middle column, "You": what you can program, what you can understand, what you can control.
+
+**The three lines:**
+
+- **Understand the rule**: don't stop at calling an API or copying syntax. Learn the constraints, the design philosophy and the mechanics of the layer: why POSIX, the browser event loop or a runtime behaves the way it does.
+- **Use the rule**: work inside those conventions on purpose to solve real problems, instead of fighting the abstraction or relying on magic.
+- **Break the rule**: fluency, not recklessness. Knowing the trade-offs well enough to bypass a convention or a best practice when the situation calls for it. You can't do that safely if you only memorized the surface.
+
+**The jab at AI hype:** if "going low-level" only means memorizing a different set of syntax and OS APIs, it's no moat. Surface layers are interchangeable, and easy for AI to recall. What sets an engineer apart, in frontend JS or embedded C, is understanding the rules well enough to apply them, and then to bend or break them with intent.`,
+              prompts: [
+                { q: "What are the three stages of mastery Hayyoth ends on, and what does each mean?", a: "Understand the rule (the constraints and why the layer works that way), use the rule (work inside the conventions on purpose), break the rule (bypass a convention deliberately, because you know the trade-offs)." },
+                { q: "Why doesn't going low-level (C, Linux, embedded) make you safe from AI, by his argument?", a: "Every layer is just a different API over the same building blocks. Memorizing a lower layer's syntax and APIs is still surface knowledge, and surface knowledge is what AI recalls easily." },
+                { q: "What is surface-level learning, and what is the deeper level?", a: "Surface: memorizing syntax, APIs and libraries. Deep: learning programming itself, the philosophy behind a language, and what it allows you to program, understand and control." },
+                { q: "Why is 'break the rule' last, and not a license to be reckless?", a: "You can only break a rule safely once you understand why it exists and have used it; breaking it means choosing a trade-off on purpose." },
+              ],
+              lesson: "No layer is a moat. Understand the rule, use it, then break it on purpose.",
+            },
+          ],
+        },
+      ],
+    },
+
+    // ═══════════════════════════════════════════════════════════════════════
+    {
+      id: "side", label: "Side quests", icon: "signpost", row: 11.8,
       blurb: "Small topics explored along the way.",
       entries: [
         {
@@ -1593,7 +1731,7 @@ Tips I noted:
 
     // ═══════════════════════════════════════════════════════════════════════
     {
-      id: "open", label: "Open questions", icon: "keyhole", row: 11.7, sealed: true,
+      id: "open", label: "Open questions", icon: "keyhole", row: 12.8, sealed: true,
       blurb: "Things I don't know yet. Write a guess first; when it's answered, move it to its cluster.",
       entries: [
         { id: "q-redis", label: "Redis use cases", title: "What is Redis used for?", date: null, project: "Hexmoire", guess: null, from: "journal.md, Other topics" },

@@ -21,7 +21,7 @@ Hexmoire is the first source. It's meant for daily review, and as notes to come 
 
 Edit `journal.js` (and `stats.js` when you earn a milestone). Copy an entry under the right cluster and topic, and fill in its fields; the comment at the top of the file explains each one.
 
-- **Cluster icons:** give a cluster an `icon` for the emblem in its medallion (database, containers, terminal, network, compass, signpost, keyhole, question, book). The list is in the comment at the top of `journal.js`; anything else falls back to the book.
+- **Cluster icons:** give a cluster an `icon` for the emblem in its medallion (database, containers, terminal, network, compass, signpost, lamp, keyhole, question, book). The list is in the comment at the top of `journal.js`; anything else falls back to the book.
 - Ids must stay the same once you've reviewed an entry, because progress is saved against the id.
 - Review questions marked **draft** were written by Claude from your notes. Rewrite them in your own words, then set `mine: true`.
 - **Journey:** when you finish a step, add a stop to `journey` in `journal.js`: a short `label` for its card, `after` (the stops it grew out of), and the entries it taught. Mark a turning point with `kind: "misstep"`, and a return to an earlier topic with `kind: "revisit"` plus `loop: { to, label }`.
