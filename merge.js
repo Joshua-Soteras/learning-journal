@@ -65,16 +65,41 @@
     if (src.asOf && (!J.asOf || src.asOf > J.asOf)) J.asOf = src.asOf;
   });
 
-  // "open" (the sealed cluster) always sits at the bottom, one step below the lowest other cluster
-  var open = null, maxRow = 0;
-  J.clusters.forEach(function (c) {
-    if (c.id === "open") open = c; else maxRow = Math.max(maxRow, c.row || 0);
-  });
-  if (open && (open.row || 0) <= maxRow) open.row = maxRow + 1;
+  // ── The path through the sky, top to bottom ──────────────────────────────
+  // Read it as a learning path: how I think → how I plan → the big design → the data →
+  // the code → versioning it → packaging it → connecting it → each project's own domain →
+  // side quests → what's still open. Each cluster links to the next one in this list.
+  // This order wins over the `row` values in the data files: rows are worked out here, with
+  // more room under a cluster that has more topics and notes. A cluster missing from the list
+  // goes just before the side quests.
+  var ORDER = [
+    "philosophy",  // Philosophies: how I learn and think about the craft
+    "practices",   // Practices & methodology: planning, ADRs, missteps
+    "sysdesign",   // System design: how the whole system is shaped
+    "sql",         // SQL tables: designing the data
+    "python",      // Python & tooling: writing the code
+    "git",         // Git & GitHub: versioning it
+    "docker",      // Docker: packaging it
+    "net",         // Networking: connecting and hosting it
+    "money",       // Money data: ChAIron's domain
+    "llm",         // Local AI: ChAIron's AI
+    "side",        // Side quests
+    "open",        // Open questions (sealed, always last)
+  ];
+  function rank(c) {
+    var i = ORDER.indexOf(c.id);
+    return i >= 0 ? i : ORDER.indexOf("side") - 0.5;
+  }
+  function room(c) {  // rows of space a cluster needs below its medallion
+    var topics = (c.topics || []).length, notes = (c.entries || []).length;
+    (c.topics || []).forEach(function (t) { notes += (t.entries || []).length; });
+    return topics ? 1 + 0.25 * topics + 0.005 * notes : 1;
+  }
+  J.clusters.sort(function (a, b) { return rank(a) - rank(b); });
+  var row = 0;
+  J.clusters.forEach(function (c) { c.row = Math.round(row * 10) / 10; row += room(c); });
 
-  // rebuild the cluster chain top to bottom so new clusters are linked in
-  var ids = J.clusters.slice()
-    .sort(function (a, b) { return (a.row || 0) - (b.row || 0); })
-    .map(function (c) { return c.id; });
+  // the chain: each cluster leads into the next
+  var ids = J.clusters.map(function (c) { return c.id; });
   J.links = ids.slice(1).map(function (id, i) { return [ids[i], id]; });
 })();

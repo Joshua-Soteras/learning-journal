@@ -33,11 +33,11 @@ Hexmoire's notes live in `journal.js` and `stats.js`; ChAIron's in `journal-chai
 - **The data files**, loaded in this order:
   - `journal.js`: the clusters, Hexmoire's notes and Hexmoire's journey (`window.JOURNAL`).
   - `journal-chairon.js`: ChAIron's notes and journey (`window.JOURNAL_CHAIRON`): `add` (entries for an existing cluster or topic), `newTopics`, `newClusters`, and `journey`.
-  - `merge.js`: folds ChAIron's notes into the clusters, so both projects share one sky, and sets `JOURNAL.journeys = { Hexmoire, ChAIron }` for the Journey switch.
+  - `merge.js`: folds ChAIron's notes into the clusters, so both projects share one sky, and sets `JOURNAL.journeys = { Hexmoire, ChAIron }` for the Journey switch. It also sets **the order of the clusters** (its `ORDER` list), read as a learning path: Philosophies → Practices → System design → SQL tables → Python → Git → Docker → Networking → Money data → Local AI → Side quests → Open questions. Each cluster links to the next, and the room under each one grows with its topics and notes. The `row` values in the data files are overridden; a new cluster goes in `ORDER` where it fits the path.
   - `stats.js` (`window.STATS`) and `stats-chairon.js` (`window.STATS_CHAIRON`): each project's skills, milestones and track. Shared skills use the same `key`, so Combined can merge them.
   - If the ChAIron files are missing, the page still works: the Project switches and Combined simply don't appear.
 
-- **Cluster icons:** give a cluster an `icon` for the emblem in its medallion (database, containers, terminal, network, compass, signpost, lamp, keyhole, coin, spark, branch, question, book). The list is in the comment at the top of `journal.js`; anything else falls back to the book.
+- **Cluster icons:** give a cluster an `icon` for the emblem in its medallion (database, containers, terminal, network, compass, signpost, lamp, keyhole, coin, spark, branch, blocks, question, book). The list is in the comment at the top of `journal.js`; anything else falls back to the book.
 - Ids must stay the same once you've reviewed an entry, because progress is saved against the id.
 - Review questions marked **draft** were written by Claude from your notes. Rewrite them in your own words, then set `mine: true`.
 - **Journey:** when you finish a step, add a stop to `journey` in `journal.js`: a short `label` for its card, `after` (the stops it grew out of), and the entries it taught. Mark a turning point with `kind: "misstep"`, and a return to an earlier topic with `kind: "revisit"` plus `loop: { to, label }`.

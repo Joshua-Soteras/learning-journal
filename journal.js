@@ -7,7 +7,7 @@
 //
 //   cluster   → a big medallion (SQL tables, Docker, …)
 //               icon: the emblem drawn inside it. One of: database, containers, terminal,
-//               network, compass, signpost, lamp, keyhole, coin, spark, branch, question, book (missing or unknown → book;
+//               network, compass, signpost, lamp, keyhole, coin, spark, branch, blocks, question, book (missing or unknown → book;
 //               a sealed cluster with no icon shows question)
 //   topic     → a small sigil inside a cluster (optional: a cluster can hold entries directly)
 //   entry     → a four-pointed star: one thing you learned
@@ -38,7 +38,8 @@ window.JOURNAL = {
   title: "Codex",
   asOf: "2026-12-27",
 
-  // how the clusters connect, top to bottom
+  // how the clusters connect, top to bottom. merge.js replaces this (and every cluster's row)
+  // with its ORDER list, so change the order there.
   links: [["sql", "docker"], ["docker", "python"], ["python", "net"], ["net", "practices"], ["practices", "philosophy"], ["philosophy", "side"], ["side", "open"]],
 
   // ═══════════════════════════════════════════════════════════════════════

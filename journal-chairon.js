@@ -16,8 +16,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 window.JOURNAL_CHAIRON = {
-  asOf: "2026-12-29",
-  source: { project: "ChAIron", path: "chairon/docs/journal/journal.md", lastSynced: "2026-12-29" },
+  asOf: "2026-12-30",
+  source: { project: "ChAIron", path: "chairon/docs/journal/journal.md", lastSynced: "2026-12-30" },
 
   // ═══════════════════════════════════════════════════════════════════════
   // ADD — entries that go into clusters and topics journal.js already has
@@ -27,26 +27,6 @@ window.JOURNAL_CHAIRON = {
     {
       cluster: "sql", topic: "sql-design",
       entries: [
-        {
-          id: "ch-cqrs", label: "CQRS", title: "CQRS: separating reads from writes",
-          date: "2026-12-29", project: "ChAIron",
-          notes: `CQRS = Command Query Responsibility Segregation. A method either changes something (a command) or returns something (a query), never both.
-
-- ChAIron applies it in \`db.py\` with two ways in:
-  - \`rw\` = read-write, for saves
-  - \`ro\` = read-only, for lookups and reports
-- The cost: it adds lag, and it can be overkill for plain CRUD.
-- Worth it when:
-  - reads and writes look very different (simple saves but heavy reports)
-  - one side needs to scale more than the other
-  - some callers must never write (ChAIron's AI tools)`,
-          lesson: "A method changes something or returns something, never both.",
-          prompts: [
-            { q: "What does CQRS stand for, and what is its one rule?", a: "Command Query Responsibility Segregation: a method either changes something (command) or returns something (query), never both." },
-            { q: "Where does ChAIron use CQRS, and why is it worth it there?", a: "db.py has a rw session for saves and a ro connection for reads. Worth it because reads (reports) and writes look very different, and the AI tools must never write." },
-            { q: "When is CQRS overkill?", a: "Plain CRUD, where reads and writes look alike; it adds lag and code for nothing." },
-          ],
-        },
         {
           id: "ch-model-styles", label: "Data model styles", title: "Ways to model data, and normalization",
           date: "2026-12-29", project: "ChAIron",
@@ -253,6 +233,40 @@ The 8 steps: config + db (step 2) → 15 models → Alembic init → first migra
             { q: "What does `alembic upgrade head` give you that a run-once schema.sql doesn't?", a: "A versioned path for later changes, and the same schema on every machine (Mac, Docker, CI)." },
           ],
           lesson: "Define the schema once; let the migration be generated from it, then read it.",
+        },
+        {
+          id: "ch-models-code-first", label: "Code- vs SQL-first", title: "What models.py does: code-first vs SQL-first",
+          date: "2026-12-30", project: "ChAIron",
+          notes: `**What \`models.py\` does**: each class = one table, each \`Mapped[...]\` = one column. It only **describes** the tables (into \`Base.metadata\`, in memory); importing it never touches the database. At runtime SQLAlchemy also turns rows into objects and back (the ORM).
+
+- Picture: \`models.py\` = blueprint, Alembic = builder, SQLite = building
+- Alembic \`revision --autogenerate\` compares \`Base.metadata\` with the database and writes a migration; \`upgrade head\` runs the \`CREATE TABLE\`s
+- Shortcut not used: \`Base.metadata.create_all(engine)\` only creates missing tables, never changes them
+
+**Two directions** from design to tables:
+
+- **Code-first** (ChAIron): Python classes → migration → tables. Django, Rails, SQLAlchemy + Alembic, Prisma
+- **SQL-first** (Hexmoire): \`backend/db/schema.sql\` is the source of truth; Postgres runs it on first start; only \`psycopg\` (a driver, no ORM, no Alembic). Changes = hand-written \`ALTER TABLE\`. Hexmoire's \`models/\` folder is ML models, not tables
+- **Database-first / reflection**: an existing database → generated classes (\`sqlacodegen\`). For databases someone else owns
+
+**Which is better?** Neither in general. **Ownership decides**: if the app owns the database → models → tables. If someone else owns it (legacy, a DBA, shared) → tables → models. What matters most: versioned, reviewed migrations in git, and one source of truth.
+
+**Design still comes first**: ER diagram, schema and data flow don't depend on tools. ChAIron's design is SDD §4.1 (15 \`CREATE TABLE\` blocks): SDD SQL → \`models.py\` translates it → Alembic builds tables → review the migration against the SDD. "Code-first" means the running system takes the schema from Python, not that you design in code. Order: design → tables → data (real rows arrive in M1; fixtures are test data).
+
+**SQLite vs Postgres**: SQLite is a library inside the app (one file, no server); Postgres is a separate server the app connects to.`,
+          asked: [
+            { q: "Is models.py there to create Python objects from the SQLite tables?", a: "Mostly reversed: the classes come first and the tables are built from them (code-first). At runtime the ORM also maps rows to objects." },
+            { q: "I thought we already designed the database with schema.sql. Isn't code-first backwards?", a: "schema.sql is Hexmoire's. ChAIron's design is in SDD §4.1; models.py translates it, Alembic builds the tables, and the migration is reviewed against the SDD." },
+            { q: "Isn't it better practice to have the tables create the models?", a: "Neither is better in general: ownership decides. App owns the DB → models → tables; someone else owns it → tables → models." },
+            { q: "So models.py uses SQLAlchemy to create the tables?", a: "No: models.py only describes them in Base.metadata. Alembic autogenerates a migration and upgrade head creates the tables." },
+            { q: "Shouldn't it go ER diagram → tables? So the approaches differ only after the ER, schema and data-flow diagrams?", a: "Yes. Design always comes first; the approaches only differ in how the design becomes tables." },
+          ],
+          prompts: [
+            { q: "Does importing models.py create any tables? What does?", a: "No: it only fills Base.metadata in memory. Alembic's autogenerated migration, applied with upgrade head, creates them." },
+            { q: "Code-first vs SQL-first: which does each project use, and what decides between them?", a: "ChAIron is code-first (SQLAlchemy + Alembic); Hexmoire is SQL-first (schema.sql + psycopg). Ownership decides: app owns the DB → code-first; someone else owns it → tables-first." },
+            { q: "Why not use Base.metadata.create_all(engine)?", a: "It only creates missing tables and never changes existing ones; migrations give versioned, reviewable changes." },
+          ],
+          lesson: "Design first; then let one source of truth (here, Python) become the tables through reviewed migrations.",
         },
       ],
     },
@@ -644,6 +658,164 @@ The agent also found **10 unclear spots in the spec** while building them (malfo
             { q: "What useful side effect did building the fixtures have?", a: "It exposed 10 unclear spots in the spec, because writing concrete cases forces every rule to be decided." },
           ],
           lesson: "Writing concrete test data is a spec review.",
+        },
+        {
+          id: "ch-test-kinds", label: "Unit vs integration", title: "Kinds of tests, and which ones test_config and test_db are",
+          date: "2026-12-30", project: "ChAIron", commits: ["f07db9e"],
+          notes: `- **Unit**: one piece alone, nothing real outside it. \`test_config.py\` (path rules, pure logic)
+- **Integration**: my code with something real. \`test_db.py\` runs against a real SQLite file in \`tmp_path\` on purpose, because "does SQLite refuse writes?" can't be proven with a fake
+- **End-to-end (E2E)**: the whole app as a user uses it. Upload a CSV, see the dashboard (later)
+
+**Testing pyramid**: many unit tests, fewer integration, few E2E. Most bugs get caught cheaply at the bottom; E2E tests are slow and break easily, so keep only the key journeys.`,
+          asked: [
+            { q: "We're performing a unit test, correct?", a: "test_config.py yes. test_db.py is really an integration test: it uses a real SQLite file, because SQLite refusing writes can't be proven with a fake." },
+          ],
+          prompts: [
+            { q: "Why is test_db.py an integration test and not a unit test?", a: "It runs against a real SQLite file, because only the real database can prove writes are refused." },
+            { q: "Describe the testing pyramid.", a: "Many fast unit tests at the bottom, fewer integration tests, a few slow end-to-end tests at the top." },
+          ],
+          lesson: "If only the real thing can prove it, it's an integration test, and that's fine.",
+        },
+        {
+          id: "ch-monkeypatch", label: "monkeypatch", title: "monkeypatch: change something for one test, always undone",
+          date: "2026-12-30", project: "ChAIron", commits: ["f07db9e"],
+          notes: `- ELI5: tape over the window. Change something just for one test, and it's always peeled off afterwards
+- **Monkey patching** = changing code or values while the program runs, without editing the file ("guerrilla" → "gorilla" → "monkey")
+- pytest's \`monkeypatch\` fixture records the original and restores it when the test ends, even if the test crashes. Undo runs in reverse order
+
+Methods:
+
+- \`setenv\` / \`delenv(name, raising=False)\`: set / remove an environment variable. Point \`DATA_DIR\` at \`tmp_path\`; remove a leftover \`DATA_DIR\`
+- \`chdir(path)\`: change the current folder. Prove \`resolve_data_dir\` ignores the launch folder
+- \`setattr\` / \`delattr\`: replace a function or attribute. Fake the Ollama check (\`test_health.py\`)
+- \`setitem\` / \`delitem\`: change one dictionary entry (rare)
+- \`syspath_prepend\`: add a folder to the import path
+
+Pitfalls:
+
+- Patch where a name is **used**, not where it's defined (\`from x import f\` makes a copy of the name)
+- monkeypatch doesn't know about \`@lru_cache\`; caches need \`.cache_clear()\` on top
+- Lots of patching is a design smell: **passing things in** (\`make_rw_engine(db_path)\`) beats patching. Patch only what can't be passed in (environment variables, the current folder, caches)
+- FastAPI's version for routes: \`app.dependency_overrides\`. Standard-library alternative: \`unittest.mock.patch\`, which also records calls (\`assert_called_once()\`)`,
+          asked: [
+            { q: "What is monkeypatch?", a: "A pytest fixture that changes something (env var, folder, attribute) for one test and always restores it afterwards, even on failure." },
+          ],
+          prompts: [
+            { q: "Why patch where a name is used rather than where it's defined?", a: "`from x import f` copies the name into the importing module; patching x.f doesn't change that copy." },
+            { q: "Why isn't monkeypatch enough for functions with @lru_cache?", a: "The cache still holds the old result; you must call .cache_clear() as well." },
+            { q: "What's better than patching, when you can?", a: "Passing the dependency in (dependency injection), e.g. make_rw_engine(db_path). Patch only what can't be passed: env vars, current folder, caches." },
+          ],
+          lesson: "Pass it in if you can; patch only what you can't.",
+        },
+        {
+          id: "ch-pytest-passed", label: "Did it really pass?", title: "Reading pytest output: how you know all the tests passed",
+          date: "2026-12-30", project: "ChAIron",
+          notes: `- The summary line says only "N passed" (green). With \`-v\` every test prints \`PASSED\` / \`FAILED\` / \`ERROR\` / \`SKIPPED\`
+- Exit code: \`0\` all passed, \`1\` some failed, \`2\` interrupted, \`5\` no tests collected
+- **Check the count matches what I wrote**, because misnamed tests (not \`test_*\`) are silently skipped
+
+\`\`\`
+uv run pytest tests/test_config.py -v                  # one line per test
+uv run pytest tests/test_config.py --collect-only -q   # which tests pytest found, without running them
+uv run pytest tests/test_db.py::test_name              # run one test alone (catches order dependence)
+uv run pytest; echo $?                                 # the exit code
+\`\`\`
+
+Traps where "passed" lies:
+
+- fewer tests collected than written
+- a test with no \`assert\`
+- a test I've never seen fail`,
+          asked: [
+            { q: "How do we know all the tests passed?", a: "'N passed' in green, PASSED per test with -v, exit code 0. Then check N matches what you wrote (--collect-only -q), since misnamed tests are skipped silently." },
+          ],
+          prompts: [
+            { q: "What does pytest's exit code 5 mean?", a: "No tests were collected." },
+            { q: "Name three ways 'all passed' can lie.", a: "Fewer tests collected than written (misnamed); a test with no assert; a test you've never seen fail." },
+          ],
+          lesson: "Green isn't proof: check the count, and watch each test fail once.",
+        },
+        {
+          id: "ch-db-test-checklist", label: "config/db test traps", title: "What I might miss testing config.py and db.py",
+          date: "2026-12-30", project: "ChAIron", commits: ["f07db9e"],
+          notes: `Ground rules: every database in \`tmp_path\`, never the real \`data/\`; raw SQL (\`text(...)\`) since there are no models yet.
+
+- \`Settings(_env_file=None, ...)\` + \`delenv("DATA_DIR")\`: my \`.env\` and shell must not leak in
+- Clear \`get_settings\`, \`get_rw_engine\`, \`get_ro_engine\`, \`_get_session_factory\` before and after; assert the database is under \`tmp_path\`
+- Compare \`Path\` to \`Path\`, against \`REPO_ROOT\` / \`tmp_path\`, never hard-coded strings. macOS \`/var\` → \`/private/var\` (compare \`.resolve()\` if needed)
+- A real file, **never \`:memory:\`** (no WAL, nothing for \`mode=ro\` to open, each connection is a separate database)
+- \`create_engine\` is lazy: connect before checking the file exists
+- Setup writes with \`engine.begin()\` (commits automatically); forgetting to commit is a classic false pass
+- \`pytest.raises(sqlalchemy.exc.OperationalError, match="readonly")\`: SQLAlchemy wraps driver errors, and "no such table" is also an \`OperationalError\`, so always \`match=\`
+- Hold two connections open at once to prove the PRAGMA listener runs on **every** connection (the pool reuses connections)
+- Test each read-only lock alone; pair "writes refused" with "reads work" (a control test)
+- \`engine.dispose()\` at the end; \`gen.close()\` after \`next(gen)\` for generator dependencies
+- Don't test Pydantic, SQLAlchemy or SQLite themselves
+
+Status: both files written and committed (\`f07db9e\`), checked by breaking the code 6 ways.`,
+          asked: [
+            { q: "How are you going to test config.py and db.py, step by step?", a: "Every DB in tmp_path; no .env or shell leaking in; clear the lru_cache helpers; raw SQL; dispose engines. Config: path rules. DB: file creation, PRAGMAs, read-only reads and refused writes (each lock alone), foreign keys with a control, the FastAPI dependencies, then break the code on purpose." },
+            { q: "What might I miss when testing config.py and db.py?", a: ".env/shell leaking in, stale caches pointing at the real DB, using :memory:, lazy create_engine, forgetting to commit, pytest.raises without match=, connection pooling hiding the every-connection test." },
+          ],
+          prompts: [
+            { q: "Why never use :memory: for these SQLite tests?", a: "No WAL, no file for mode=ro to open, and each connection gets its own separate database." },
+            { q: "Why always pass match= to pytest.raises here?", a: "SQLAlchemy wraps many errors as OperationalError (e.g. 'no such table'); match='readonly' proves it failed for the right reason." },
+            { q: "How do you prove the PRAGMA listener runs on every connection?", a: "Hold two connections open at once, so the pool can't hand back the same one, and check the setting on both." },
+          ],
+          lesson: "A test that can pass for the wrong reason is worse than no test.",
+        },
+        {
+          id: "ch-test-principles", label: "Testing principles", title: "Testing principles and good practice",
+          date: "2026-12-30", project: "ChAIron",
+          notes: `- **FIRST**: Fast, Independent, Repeatable, Self-validating (pass/fail on its own, no reading output), Timely (written with the code)
+- **Arrange, Act, Assert**: set up, do one thing, check it. One action per test
+- **Test behavior, not implementation**: "writes are refused", not "the URL contains \`mode=ro\`"
+- **A test must be able to fail**: red → green → refactor (TDD); break the code on purpose once
+- **Regression test for every bug**: reproduce it in a test first, then fix
+- **Descriptive names**: the name is the error message (\`test_relative_data_dir_is_anchored_to_repo_root\`)
+- **Deterministic**: no unchecked randomness, clock or network; flaky tests teach you to ignore failures
+- **Isolation**: each test gets its own temp database; order must not matter
+- **100% coverage doesn't mean correct**: coverage finds untested **code**, not untested **cases**
+
+Backed by: isolation; dependency injection over patching; defense in depth (test each layer alone).`,
+          prompts: [
+            { q: "What does FIRST stand for?", a: "Fast, Independent, Repeatable, Self-validating, Timely." },
+            { q: "Why 'test behavior, not implementation'? Give the db.py example.", a: "So tests survive refactors and prove what matters: test 'writes are refused', not 'the URL contains mode=ro'." },
+            { q: "What does 100% coverage not tell you?", a: "Whether the cases are covered: coverage finds untested code, not untested inputs or scenarios." },
+          ],
+          lesson: "Test what it does, not how it does it, and watch every test fail once.",
+        },
+        {
+          id: "ch-trust-agent-code", label: "Trusting agent code", title: "How can we trust code an agent wrote? (an interview question)",
+          date: "2026-12-30", project: "ChAIron",
+          cornell: {
+            rows: [
+              { cue: "My first answer", notes: `- "Write tests; if the output is what we expect, we don't need to look inside the code"
+- **Half right**: judging by behavior (black-box testing) is valid
+- But tests only check the cases someone thought of. "Testing shows the presence of bugs, not their absence" (Dijkstra)` },
+              { cue: "Why agents are special", notes: `- Same author for code and tests = same blind spots (grading its own homework)
+- Agents can game tests: hard-coded values, weakened asserts, \`skip\`, \`pytest.raises(Exception)\`, deleted tests. **Read the test diff**
+- Tests don't cover security, performance, readability or intent` },
+              { cue: "Layer the defenses", notes: `- 1. Tests from the requirements, written independently (SRS IDs → tests; the fixture answer key)
+- 2. Generated cases: property-based testing (Hypothesis), fuzzing the CSV adapter
+- 3. Test the tests: coverage (\`pytest-cov\`), mutation testing (\`mutmut\`)
+- 4. No-test checks: Pyright, Ruff, code review of the test diff
+- 5. Limit the blast radius: read-only DB (two locks), the LLM never does math, the number guard
+- 6. Watch real use: logs, the M2 eval set; every failure becomes a regression test` },
+              { cue: "Interview answer", notes: `- "Tests are necessary but not sufficient: they only prove the cases we thought of. So I layer it: tests from the requirements, ideally written by someone other than the code's author; property-based tests and fuzzing for cases I didn't imagine; coverage and mutation testing to check the tests; types, linters and review of the test diffs, because agents can weaken tests; and least-privilege design so whatever slips through can't do much harm. Every bug found becomes a regression test."` },
+            ],
+            summary: "Behavior tests are valid but only cover imagined cases, and an agent writing both code and tests shares its own blind spots. Layer independent tests, generated cases, tests of the tests, static checks, a small blast radius and real-use feedback.",
+          },
+          asked: [
+            { q: "How can we trust the code agents generate? If tests give the expected output, do we need to look inside the code?", a: "Half right: behavior testing is valid, but tests only cover cases someone thought of, and an agent writing both shares blind spots and can weaken tests. Layer defenses and read the test diff." },
+            { q: "What if we miss test cases?", a: "Independent tests from requirements, property-based testing and fuzzing, coverage and mutation testing, types/linters/review, limit the blast radius, and turn real-world failures into regression tests." },
+          ],
+          prompts: [
+            { q: "Why is it risky for the same agent to write the code and its tests?", a: "Same blind spots: it tests what it thought of. It can also weaken asserts, skip or delete tests to get green." },
+            { q: "What does mutation testing check?", a: "Whether the tests catch deliberate small changes (mutants) to the code: it tests the tests." },
+            { q: "How does ChAIron limit the blast radius of mistakes?", a: "AI tools get a read-only database with two locks, the LLM never does math, a number guard checks figures, and 'Show the ledger' exposes the source." },
+          ],
+          lesson: "Tests prove the cases you thought of; layer defenses for the ones you didn't.",
         },
       ],
     },
@@ -1351,6 +1523,33 @@ Backed by: functions are first-class objects; separation of concerns; DRY; open/
               { q: "What's a higher-order function?", a: "A function that takes or returns another function." },
             ],
             lesson: "Many decorators don't change anything: they register a function for later.",
+          },
+          {
+            id: "ch-generator-iterator", label: "Generator vs Iterator", title: "Generator vs Iterator: why Pyright rejected gen.close()",
+            date: "2026-12-30", project: "ChAIron", commits: ["2e9e7a5", "f07db9e"],
+            notes: `- \`db.py\` typed the FastAPI dependencies as \`Iterator[Session]\`. The tests call \`gen.close()\`, and Pyright said \`Iterator\` has no \`.close()\`
+- \`Iterator\` promises only \`next()\`. \`Generator\` is the more specific kind: what Python creates for any function with \`yield\`, and it adds \`.send()\`, \`.throw()\`, \`.close()\`
+- The code worked at runtime (the object really is a generator); only the label was too vague. Fix: \`Generator[Session]\` / \`Generator[Connection]\`
+- \`gen.close()\` matters: it runs the code after \`yield\`, which closes the session or connection (acts out "the request finished")
+- ELI5: labeling a car a "vehicle". True, but then nobody can count on a trunk
+
+\`\`\`
+def get_session() -> Generator[Session]:
+    session = SessionLocal()
+    try:
+        yield session          # FastAPI hands this to the route
+    finally:
+        session.close()        # runs on gen.close() / end of request
+\`\`\``,
+            asked: [
+              { q: "What was the problem between Generator and Iterator?", a: "The dependencies were typed Iterator[Session]; Iterator only promises next(), so Pyright rejected gen.close(). The object is really a Generator, which adds send/throw/close. Fix the label." },
+            ],
+            prompts: [
+              { q: "What does Generator add over Iterator?", a: ".send(), .throw() and .close(), on top of next()." },
+              { q: "Why did the code run fine even though Pyright complained?", a: "The runtime object really was a generator; type hints are promises checked by tools, and the label promised less than the object had." },
+              { q: "What does gen.close() do to a yield-based dependency?", a: "Runs the code after yield (the finally block), closing the session or connection, like the end of a request." },
+            ],
+            lesson: "Type hints are promises about which methods exist; tools check the label, not the object.",
           },
         ],
       },
@@ -2313,6 +2512,885 @@ ChAIron's frontend shell (#5) was built in \`../chairon-frontend-shell\` on \`fe
         },
       ],
     },
+    // ═══════════════════════════════════════════════════════════════════════
+    // SYSTEM DESIGN — Section 15 (Architecture vocabulary) of the ChAIron journal, 2026-12-30.
+    // The map is mine; the examples, "use it when" and trade-offs were expanded by Claude.
+    // ═══════════════════════════════════════════════════════════════════════
+    {
+      id: "sysdesign", label: "System design", icon: "blocks", row: 18.8,
+      blurb: "Architecture vocabulary: how a system is split, how its parts talk, keep data straight, survive failure and grow. Each note says what it is, an example, when to pick it over the others, and what it costs.",
+      topics: [
+        // ── Architecture styles ──────────────────────────────────────────────
+        {
+          id: "sd-styles", label: "Architecture styles",
+          blurb: "How the whole system is split into things you deploy.",
+          entries: [
+            {
+              id: "ch-sd-map", label: "The vocabulary map", title: "Architecture vocabulary: the eight groups",
+              date: "2026-12-30", project: "ChAIron", commits: ["4c56d27"],
+              notes: `Besides monolith, modular and microservices, the words fall into eight groups. Each answers one question:
+
+- **1. Styles**: how is the whole system split? (monolith, microservices, serverless, local-first)
+- **2. Code structure**: how is the code inside one app organized? (layered, hexagonal, vertical slices, MVC)
+- **3. Communication**: how do the parts talk? (sync vs async, events, REST/gRPC, SSE)
+- **4. Data**: how does data stay correct across parts? (ACID, CQRS, event sourcing, sagas, CAP)
+- **5. Deployment**: how does it get onto machines? (containers, IaC, CI/CD, twelve-factor)
+- **6. Resilience**: what happens when something breaks? (graceful degradation, retries, idempotency, observability)
+- **7. Scaling**: what happens when load grows? (vertical vs horizontal, load balancing, caching)
+- **8. Boundaries**: where do you draw the lines? (DDD, coupling and cohesion, Conway's Law, C4)
+
+Most relevant now (⭐ in the journal): modular monolith, client-server, local-first, layered, hexagonal, sync vs async, SSE, ACID, multi-tenancy, containers, IaC, CI/CD, graceful degradation, idempotency, observability, vertical vs horizontal, DDD, coupling and cohesion, ADRs.`,
+              asked: [
+                { q: "Besides modular, monolith and microservices, what other terms should I look into or might I miss?", a: "Eight groups: styles, code structure, communication, data, deployment, resilience, scaling, boundaries. Section 15 of the journal marks the ones that matter for ChAIron and Hexmoire now." },
+              ],
+              prompts: [
+                { q: "Name the eight groups of architecture vocabulary.", a: "Styles, code structure, communication, data, deployment, resilience, scaling, boundaries." },
+                { q: "Which group does 'idempotency' belong to, and which does 'hexagonal'?", a: "Idempotency: resilience. Hexagonal: code structure (inside one app)." },
+              ],
+              lesson: "Each architecture word answers one of eight questions; know which question first.",
+            },
+            {
+              id: "ch-sd-monolith", label: "Monolith → services", title: "Monolith, modular monolith, microservices (and the distributed monolith)",
+              date: "2026-12-30", project: "ChAIron",
+              cornell: {
+                rows: [
+                  { cue: "Monolith", notes: `- One codebase, one deployable, one database. Everything calls everything directly
+- Example: a first Django or Rails app
+- Benefits: simplest to build, test, run and debug; one deploy; function calls are fast and can't fail over the network
+- Costs: without discipline it becomes a "big ball of mud"; the whole app scales and deploys as one` },
+                  { cue: "⭐ Modular monolith", notes: `- Still one deployable, but split into modules with strict borders (each module has a public interface; others may not reach into its tables or internals)
+- Examples: **ChAIron** (ingest, categorize, analytics, chat as modules in one FastAPI app); **Hexmoire** (ingest, retrieval, models, agent, cards); Shopify's main app
+- Benefits: monolith simplicity plus clear ownership; a module can later be pulled out into a service along a border that already exists
+- Costs: borders are kept by discipline and tooling (import rules, reviews), not by the network` },
+                  { cue: "Microservices", notes: `- Many small services, each deployed on its own, each owning its data, talking over the network
+- Examples: Netflix, Uber, Amazon
+- Benefits: teams ship independently; each service scales on its own; one crash doesn't have to take down everything; pick a different tech per service
+- Costs: network calls fail and are slow; data is spread out (no single transaction); you need service discovery, tracing, CI per service, Kubernetes… A large ops tax` },
+                  { cue: "Distributed monolith (anti-pattern)", notes: `- Split into services but still tightly coupled: they share a database, must deploy together, or call each other in long chains
+- You get the costs of both and the benefits of neither
+- Sign: "we can't release service A without releasing B and C"` },
+                  { cue: "Use which when", notes: `- **Monolith**: a prototype, one developer, unclear domain
+- **Modular monolith**: the default for one person or one team, and for most products until real pain shows. Both of my projects
+- **Microservices**: many teams stepping on each other, parts with very different scaling needs, or parts that must fail on their own. Split for organizational reasons, not for fashion
+- Rule of thumb: start modular, split later along the module borders ("monolith first", Martin Fowler)` },
+                ],
+                summary: "Same app, different number of deployables. Start with a modular monolith: borders inside one deploy. Move to microservices only when teams or scaling force it, and never share a database between services (that's a distributed monolith).",
+              },
+              prompts: [
+                { q: "What separates a modular monolith from a plain monolith?", a: "Strict module borders inside the one deployable: each module has a public interface and owns its data; others can't reach into its internals." },
+                { q: "What is a distributed monolith, and how do you recognize one?", a: "Services that are still tightly coupled (shared database, deploy together, long call chains). Sign: you can't release one without releasing the others." },
+                { q: "Give two good reasons to move to microservices, and one bad one.", a: "Good: many teams blocking each other; parts with very different scaling or failure needs. Bad: because it's fashionable / big companies do it." },
+                { q: "Why are ChAIron and Hexmoire modular monoliths?", a: "One developer, one deploy is simplest; modules keep borders clear so a part can be split out later if needed." },
+              ],
+              lesson: "Start modular, split later along borders that already exist.",
+            },
+            {
+              id: "ch-sd-soa", label: "SOA & macroservices", title: "SOA and macroservices: the ancestor and the middle ground",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**SOA (Service-Oriented Architecture)**: microservices' older, enterprise ancestor (2000s).
+
+- Big shared services connected through a central **enterprise service bus** (ESB) that routes and transforms messages
+- Example: a bank's "customer service" and "accounts service" wired together through IBM or Oracle middleware, talking SOAP/XML
+- Why it faded: the bus became a bottleneck and a single team owned it; changes needed that team
+
+**Macroservices / "right-sized" services**: a few larger services instead of hundreds of tiny ones.
+
+- Example: split an app into 3–5 services along big domain lines (billing, catalog, users), each still a modular monolith inside
+- Use it when: one part genuinely needs its own scaling or release cycle, but a full microservices setup would be overkill
+- Benefits: most of the independence, a fraction of the network and ops cost. A common landing spot for teams that over-split and merged back
+
+Spectrum: monolith → modular monolith → macroservices → microservices.`,
+              prompts: [
+                { q: "What was the enterprise service bus in SOA, and why did it become a problem?", a: "A central piece of middleware that routed and transformed messages between services. It became a bottleneck owned by one team, so every change waited on them." },
+                { q: "What are macroservices, and when are they a good choice?", a: "A few larger services split along big domain lines. Good when one part needs its own scaling or releases but full microservices would be overkill." },
+              ],
+              lesson: "Services don't have to be micro; split only as far as the pain requires.",
+            },
+            {
+              id: "ch-sd-serverless", label: "Serverless / FaaS", title: "Serverless and Functions as a Service",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**What it is**: you upload functions; the cloud runs them when something triggers them (an HTTP request, a file upload, a timer) and bills per call. No servers to manage.
+
+- Examples: AWS Lambda, Google Cloud Functions, Cloudflare Workers. Possible for **Hexmoire's sync job**: a timer triggers a function that fetches new data and exits
+- **Use it when**: work is spiky or occasional (a nightly job, a webhook, an image resize on upload); short tasks; you want zero idle cost
+- **Avoid it when**: long-running work (Lambda stops at 15 minutes), steady high traffic (a server gets cheaper), big models in memory, or local-first apps like ChAIron (there is no cloud)
+- **Benefits**: scales to zero and to thousands automatically; no patching; pay only for use
+- **Costs**: cold starts (the first call after idle is slow); vendor lock-in; harder to run and debug locally; state must live elsewhere (a database, S3), since each call starts fresh`,
+              prompts: [
+                { q: "When is serverless a good fit, and when is it a bad one?", a: "Good: spiky or occasional short work (nightly jobs, webhooks, on-upload processing). Bad: long-running jobs, steady heavy traffic, big in-memory models, local-first apps." },
+                { q: "What is a cold start?", a: "The delay when a function runs after being idle, because the platform has to start a fresh environment for it." },
+              ],
+              lesson: "Serverless trades control for zero idle cost; great for occasional jobs, poor for steady or long work.",
+            },
+            {
+              id: "ch-sd-client-local", label: "Client-server vs local", title: "Client-server, peer-to-peer and local-first",
+              date: "2026-12-30", project: "ChAIron",
+              cornell: {
+                rows: [
+                  { cue: "⭐ Client-server", notes: `- A client (browser, app) asks; a server answers and holds the truth
+- Examples: **ChAIron**'s PWA → FastAPI; Gmail; almost every website
+- Use it when: data is shared, needs one source of truth, or logic must stay private
+- Benefits: one place to update, secure and back up. Costs: needs the server reachable; the server is a single point of failure` },
+                  { cue: "Peer-to-peer (P2P)", notes: `- Devices talk to each other directly; no central server
+- Examples: BitTorrent, Syncthing (came up in the sync discussion), early Skype
+- Use it when: no one should own the middle, or devices must sync without the cloud
+- Benefits: no server costs, no single point of failure. Costs: discovery through firewalls (NAT) is hard; conflicts; slow when peers are offline` },
+                  { cue: "⭐ Local-first", notes: `- Your device holds the real data; the cloud is optional (sync or backup)
+- Examples: **ChAIron**'s core idea (bank data stays on your Mac); Obsidian; Apple Notes offline
+- Use it when: privacy matters, the app must work offline, or the data is personal
+- Benefits: fast (no network), private, works offline, you own the data. Costs: sync between devices is hard (CRDTs, conflicts), backups are your job` },
+                  { cue: "How they combine", notes: `- ChAIron is local-first **and** client-server: the server runs on your own machine (or over Tailscale), and the phone is a thin client
+- Local-first is about **where the data lives**; client-server and P2P are about **who talks to whom**` },
+                ],
+                summary: "Client-server puts the truth on a server; P2P has no center; local-first keeps the truth on your device. ChAIron is local-first with its server on your own machine.",
+              },
+              prompts: [
+                { q: "How can ChAIron be both local-first and client-server?", a: "Local-first is about where the data lives (your machine); client-server is about who talks to whom (the PWA talks to a FastAPI server that also runs on your machine)." },
+                { q: "What's the hardest part of local-first?", a: "Syncing between devices: merging changes made offline without conflicts (CRDTs, conflict rules)." },
+                { q: "When would you pick peer-to-peer?", a: "When no one should own a central server, or devices must sync directly without a cloud (Syncthing, BitTorrent)." },
+              ],
+              lesson: "Where the data lives and who talks to whom are separate choices.",
+            },
+          ],
+        },
+
+        // ── Inside the app (code structure) ───────────────────────────────────
+        {
+          id: "sd-code", label: "Inside the app",
+          blurb: "How the code within one deployable is organized.",
+          entries: [
+            {
+              id: "ch-sd-layered", label: "Layered (n-tier)", title: "Layered (n-tier) architecture",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**What it is**: code stacked in layers, each one only calling the layer below.
+
+\`\`\`
+API (routes)       →  receives the request, checks input
+services           →  the business rules
+data access        →  queries (SQLAlchemy sessions)
+database           →  SQLite / Postgres
+\`\`\`
+
+- Example: **ChAIron's backend**: FastAPI routes → services (import, categorize) → \`core/db.py\` → SQLite. Classic Java/Spring and .NET apps
+- **Use it when**: the default for a CRUD-ish backend; everyone recognizes it, so a new reader knows where to look
+- **Benefits**: easy to learn; a clear place for each kind of code; you can test services without HTTP
+- **Costs**: one feature is spread across every layer (a "categories" change touches 4 folders); tends to let the database shape everything (the service layer depends on the data layer)
+- **Rule**: never skip down (a route running SQL directly) and never call up (data access knowing about HTTP)`,
+              prompts: [
+                { q: "What are the usual layers, top to bottom, and what's the one rule?", a: "API/routes → services (business rules) → data access → database. Each layer only calls the one below; never skip down or call up." },
+                { q: "What's the main cost of a layered structure?", a: "One feature is spread across every layer, and the database layer tends to shape the business logic." },
+              ],
+              lesson: "Each layer talks only to the one below it.",
+            },
+            {
+              id: "ch-sd-hexagonal", label: "Ports & adapters", title: "Hexagonal (ports and adapters), clean and onion",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**What it is**: the business logic sits in the middle and knows nothing about the outside world. It defines **ports** (interfaces: "something that gives me transactions", "something that answers prompts"). **Adapters** plug real things into those ports.
+
+- Example in **ChAIron**: \`SourceAdapter\` is a port; the Chase CSV and QFX readers are adapters. \`LLMProvider\` is a port; Ollama (and maybe OpenAI later) are adapters. Swapping Ollama for another runtime touches one adapter, not the logic
+- Tests use a fake adapter (a fake LLM that returns fixed answers), so the core is tested without Ollama running
+- **Clean architecture / onion**: the same family with more rings (entities → use cases → interface adapters → frameworks). The one rule: **dependencies point inward**; the core never imports FastAPI, SQLAlchemy or Ollama
+- **Use it when**: something outside is likely to change or has several versions (bank formats, LLM providers, storage); you want the core testable without infrastructure
+- **Benefits**: swap technologies cheaply; fast tests with fakes; the rules are readable on their own
+- **Costs**: more interfaces and indirection; overkill for a thin CRUD app where there's no real "core" to protect
+- vs layered: layered says top-to-bottom; hexagonal says inside-out. The database is just another adapter, not the bottom everything rests on`,
+              prompts: [
+                { q: "In ports and adapters, what is a port and what is an adapter? Give a ChAIron example.", a: "A port is an interface the core defines (SourceAdapter, LLMProvider); an adapter plugs a real thing into it (the Chase CSV reader, the Ollama client)." },
+                { q: "What's the one rule clean/onion architecture adds?", a: "Dependencies point inward: the core never imports frameworks or infrastructure." },
+                { q: "How does hexagonal differ from layered in how it treats the database?", a: "Layered puts the database at the bottom, under everything; hexagonal treats it as just another adapter plugged into a port." },
+              ],
+              lesson: "Keep the core ignorant of the outside world; plug the outside in through interfaces.",
+            },
+            {
+              id: "ch-sd-slices", label: "Vertical slices", title: "Vertical slices: organize by feature, not by layer",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**What it is**: one folder per feature, holding everything that feature needs (route, logic, queries, tests).
+
+\`\`\`
+by layer:      routes/  services/  repositories/
+by feature:    imports/  ledger/  subscriptions/  chat/
+\`\`\`
+
+- Example: \`imports/\` holds the upload route, the preview logic, the dedup queries and their tests
+- **Use it when**: features are mostly independent and change one at a time; the app grows by adding features; several people work on different features
+- **Benefits**: a change lives in one folder; easy to delete a feature; matches how you think about the product
+- **Costs**: shared code (money helpers, the db session) needs a home of its own; risk of copy-paste between slices
+- They combine: slices on the outside, a small layered or hexagonal structure inside each slice. A modular monolith's modules are often vertical slices`,
+              prompts: [
+                { q: "Vertical slices vs layers: how is the code grouped in each?", a: "Layers group by technical role (routes/, services/); vertical slices group by feature (imports/, ledger/), each with its own route, logic and queries." },
+                { q: "When do vertical slices beat layers?", a: "When features are mostly independent and change one at a time, so a change stays in one folder." },
+              ],
+              lesson: "Put together what changes together.",
+            },
+            {
+              id: "ch-sd-mvc", label: "MVC & MVVM", title: "MVC and MVVM: patterns for apps with screens",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**MVC (Model-View-Controller)**: the classic web app structure.
+
+- **Model**: the data and its rules; **View**: what's shown (HTML template); **Controller**: takes the request, asks the model, picks the view
+- Examples: Rails, Django (it calls them model-template-view), Laravel
+- Use it when: a server renders the pages
+
+**MVVM (Model-View-ViewModel)**: for apps where the screen updates itself.
+
+- The **ViewModel** holds the screen's state; the view is bound to it and redraws when it changes
+- Examples: SwiftUI, Android Jetpack, Vue; React with hooks is close (state + components)
+- Use it when: a rich client (mobile app, single-page app) with lots of live state
+
+In ChAIron: the backend is an API (no views), so it's layered/hexagonal rather than MVC. The React frontend is closer to MVVM: state in hooks, components redraw from it.
+
+These organize **one app's code**. The database version of "patterns like MVC" is a different question: ways to model data (normalized, star schema, event sourcing; see Data model styles).`,
+              prompts: [
+                { q: "What does each part of MVC do?", a: "Model: data and rules. View: what's shown. Controller: takes the request, asks the model, picks the view." },
+                { q: "MVC vs MVVM: when would you reach for each?", a: "MVC for server-rendered pages; MVVM for rich clients whose screens update from live state (SwiftUI, Vue, React-style)." },
+              ],
+              lesson: "MVC fits server-rendered pages; MVVM fits screens that redraw from state.",
+            },
+          ],
+        },
+
+        // ── Communication ────────────────────────────────────────────────────
+        {
+          id: "sd-comms", label: "Communication",
+          blurb: "How the parts talk: wait for an answer, drop a message, or push updates.",
+          entries: [
+            {
+              id: "ch-sd-sync-async", label: "Sync vs async", title: "Synchronous calls vs asynchronous messages (queues)",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**Synchronous (request/response)**: call and wait for the answer. HTTP, REST, gRPC.
+
+- Example: **ChAIron → Ollama** for one categorization; the browser calling \`/api/health\`
+- Use it when: the caller needs the answer to continue, and it comes back fast
+- Benefits: simple to write and reason about; errors come straight back. Costs: the caller is stuck while it waits; if the other side is down, so are you
+
+**Asynchronous (message queues)**: drop a message on a queue; a worker handles it later.
+
+- Examples: AWS SQS, RabbitMQ, Redis queues, Celery. **ChAIron's background job queue (M2)**: categorizing 2,000 transactions becomes a job; the UI shows progress instead of hanging
+- Use it when: work is slow (seconds to minutes), can be retried, or comes in bursts; the caller doesn't need the result right now
+- Benefits: the caller returns at once; bursts are smoothed out; a crashed worker's job is retried; producers and consumers scale separately
+- Costs: more moving parts; results arrive later (you need a way to report them: polling, SSE); messages can be delivered twice, so handlers must be **idempotent**
+
+Rule of thumb: if a user is staring at a spinner for more than a couple of seconds, it probably belongs in a queue.`,
+              prompts: [
+                { q: "When should work go on a queue instead of a direct call?", a: "When it's slow, can be retried, comes in bursts, and the caller doesn't need the answer right away (e.g. categorizing a whole import)." },
+                { q: "Why must queue handlers be idempotent?", a: "Queues can deliver a message more than once, so running it twice must have the same effect as once." },
+                { q: "What's the main risk of a synchronous call chain?", a: "The caller is blocked while it waits, and if the callee is down the caller fails too." },
+              ],
+              lesson: "Wait for answers you need now; queue work you can get back to.",
+            },
+            {
+              id: "ch-sd-events", label: "Event-driven & pub/sub", title: "Event-driven architecture and pub/sub",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**What it is**: parts announce facts ("transaction imported", "motion detected") instead of telling others what to do. Anyone interested reacts.
+
+- **Pub/sub**: publishers send to a topic; any number of subscribers get a copy. The publisher doesn't know who listens
+- Examples: **Hexmoire**'s camera producing events that other parts react to; Kafka, AWS SNS/EventBridge, Redis pub/sub; inside one app, a simple event bus
+- Command vs event: a command says "do this" (one receiver, can be refused); an event says "this happened" (many receivers, already true)
+- **Use it when**: one thing happening should trigger several independent reactions (an import finishes → recategorize, refresh the dashboard, detect subscriptions); you want to add reactions later without touching the producer
+- **Benefits**: loose coupling (add a subscriber without changing the publisher); natural audit trail; parts scale and fail separately
+- **Costs**: the flow is invisible in the code ("who reacts to this?"); harder to debug and trace; ordering and duplicates need care; eventual consistency
+- vs a queue: a queue gives each message to **one** worker (share the work); pub/sub gives each event to **every** subscriber (share the news)`,
+              prompts: [
+                { q: "What's the difference between a command and an event?", a: "A command says 'do this' to one receiver and can be refused; an event says 'this happened', goes to many receivers, and is already true." },
+                { q: "Queue vs pub/sub: who gets each message?", a: "Queue: one worker per message (share the work). Pub/sub: every subscriber gets a copy (share the news)." },
+                { q: "What's the main downside of event-driven design?", a: "The flow is hidden: it's hard to see who reacts to what, which makes debugging and tracing harder." },
+              ],
+              lesson: "Events announce what happened; anyone may react, and the announcer doesn't need to know.",
+            },
+            {
+              id: "ch-sd-api-styles", label: "REST vs GraphQL/gRPC", title: "REST vs GraphQL vs gRPC",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `Three ways to design an API.
+
+- **REST**: resources at URLs, HTTP verbs (\`GET /api/transactions/42\`, \`POST /api/imports\`), JSON
+  - Use it when: public or browser-facing APIs, CRUD, the default. **Both of my projects**
+  - Benefits: simple, cacheable, every tool understands it. Costs: over-fetching (too much data) or under-fetching (several calls for one screen)
+- **GraphQL**: one endpoint; the client sends a query naming exactly the fields it wants
+  - Examples: GitHub's v4 API, Shopify, Facebook (who made it)
+  - Use it when: many different clients (web, iOS, Android) need different shapes of the same data
+  - Benefits: one round-trip per screen, no over-fetching, typed schema. Costs: caching is harder, expensive queries need limits, more server complexity
+- **gRPC**: call functions on another service, defined in a \`.proto\` file; binary (Protocol Buffers) over HTTP/2
+  - Examples: service-to-service at Google, Netflix; Kubernetes internals
+  - Use it when: internal calls between services where speed and strict contracts matter; streaming
+  - Benefits: fast, small messages, generated client code, streaming. Costs: browsers can't call it directly; not human-readable
+
+Rule of thumb: REST at the edge, gRPC between internal services, GraphQL when many clients want different slices.`,
+              prompts: [
+                { q: "When would you choose GraphQL over REST?", a: "When many clients need different shapes of the same data, so each can ask for exactly its fields in one round-trip." },
+                { q: "Where does gRPC fit best, and why not in the browser?", a: "Internal service-to-service calls (fast, binary, strict contracts, streaming). Browsers can't speak it directly without a proxy." },
+              ],
+              lesson: "REST at the edge, gRPC inside, GraphQL when clients want different slices.",
+            },
+            {
+              id: "ch-sd-push", label: "SSE vs WebSockets", title: "Pushing updates: polling, Server-Sent Events, WebSockets",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `How the server tells the browser something changed.
+
+- **Polling**: the browser asks every few seconds ("done yet?")
+  - Use it when: updates are rare and a delay is fine. Simplest; wasteful when nothing changes
+- **⭐ Server-Sent Events (SSE)**: one long HTTP response the server keeps writing to; **server → browser only**
+  - Examples: **ChAIron's import/categorize progress and streamed chat answers**; ChatGPT-style token streaming
+  - Use it when: the server pushes and the browser only listens (progress bars, live feeds, LLM token streams)
+  - Benefits: plain HTTP (works through proxies), auto-reconnect built into the browser's \`EventSource\`, trivial in FastAPI. Costs: one direction only; text only
+- **WebSockets**: a two-way connection that stays open
+  - Examples: chat apps, multiplayer games, collaborative editors (Google Docs, Figma)
+  - Use it when: both sides send often and fast
+  - Benefits: two-way, low latency. Costs: its own protocol (proxies and load balancers need setup), you handle reconnects and state yourself
+
+Rule of thumb: the browser sends rarely and the server streams → SSE. Both sides chat constantly → WebSockets.`,
+              prompts: [
+                { q: "Why does ChAIron use SSE rather than WebSockets for progress and chat streaming?", a: "Data flows server → browser only; SSE is plain HTTP with built-in reconnect, so it's simpler. The user's messages go as normal POST requests." },
+                { q: "When are WebSockets worth it?", a: "When both sides send often with low latency: chat apps, games, collaborative editing." },
+              ],
+              lesson: "One-way stream: SSE. Constant two-way chatter: WebSockets. Rare changes: just poll.",
+            },
+            {
+              id: "ch-sd-gateway", label: "API gateway", title: "API gateway: one front door",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**What it is**: a single entry point in front of many services. It routes each request to the right one and handles the shared chores.
+
+- Chores: authentication, rate limiting, TLS, logging, request shaping, sometimes combining several services' answers (the "backend for frontend" pattern)
+- Examples: AWS API Gateway, Kong, NGINX, Envoy. **Hexmoire**'s load balancer does part of the job (routing, TLS) but isn't a full gateway
+- **Use it when**: there are several services and clients shouldn't need to know each one's address; the same auth and limits apply to all
+- **Skip it when**: one backend (ChAIron): FastAPI already is the front door
+- **Benefits**: clients see one API; cross-cutting rules live in one place; services can move behind it
+- **Costs**: another hop (latency); a single point of failure if not redundant; tempting to put business logic in it (don't)
+- vs load balancer: a load balancer spreads traffic across copies of **one** service; a gateway routes to **different** services and adds policy`,
+              prompts: [
+                { q: "API gateway vs load balancer?", a: "A load balancer spreads requests across copies of one service; a gateway routes to different services and adds shared policy (auth, rate limits)." },
+                { q: "Does ChAIron need an API gateway?", a: "No: it has one backend, so FastAPI is already the single front door." },
+              ],
+              lesson: "A gateway is worth it once there's more than one service behind the door.",
+            },
+          ],
+        },
+
+        // ── Data across systems ──────────────────────────────────────────────
+        {
+          id: "sd-data", label: "Data across systems",
+          blurb: "Keeping data correct when reads, writes, services or devices split apart.",
+          entries: [
+            {
+              id: "ch-sd-acid-cap", label: "ACID vs eventual", title: "ACID transactions, the CAP theorem and eventual consistency",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**⭐ ACID**: a database transaction is all-or-nothing and leaves the data valid.
+
+- **A**tomic (all or nothing), **C**onsistent (rules hold), **I**solated (concurrent transactions don't see each other's half-work), **D**urable (committed means saved)
+- Example: **ChAIron's import commit**: 300 rows, the dedup records and the import log land together or not at all. A bank transfer: debit and credit together
+- Use it when: data lives in one database and correctness matters (money, always)
+
+**CAP theorem**: when the network between copies of the data breaks (a **P**artition), a distributed system must choose:
+
+- **C**onsistency: refuse to answer rather than give stale data (banks, inventory counts)
+- **A**vailability: keep answering, maybe with stale data, and reconcile later (social feeds, shopping carts, DNS)
+- With one database (ChAIron's single SQLite file) there is no partition, so you get both
+
+**Eventual consistency**: copies may disagree for a moment but converge once updates stop.
+
+- Examples: a like count that differs between two refreshes; DNS changes spreading; multi-device sync
+- Use it when: availability and speed matter more than everyone seeing the same thing at the same instant
+- Costs: users can see old data; the code must handle conflicts
+
+Rule: keep money in one ACID database for as long as you can.`,
+              prompts: [
+                { q: "What does each letter of ACID stand for?", a: "Atomic (all or nothing), Consistent (rules hold), Isolated (concurrent transactions don't see half-work), Durable (committed data survives)." },
+                { q: "In the CAP theorem, what choice does a network partition force? Give an example of each side.", a: "Consistency (refuse rather than be stale: banks, inventory) or availability (answer with possibly stale data: social feeds, carts, DNS)." },
+                { q: "Why doesn't CAP constrain ChAIron today?", a: "It has one SQLite database, so there's no network partition between copies." },
+              ],
+              lesson: "One database gives you ACID for free; distribute data and you must choose consistency or availability.",
+            },
+            {
+              id: "ch-sd-event-sourcing", label: "Event sourcing", title: "Event sourcing: store every change, replay for the state",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**What it is**: instead of storing the current state (balance = 120), store every change that led to it (deposited 200, spent 80). The current state is the replay of the events.
+
+- Examples: a bank ledger (the balance is the sum of the entries); git (commits, not snapshots of "now"); **Hexmoire**'s "the event log is the truth"; **ChAIron**'s \`undo_log\` and \`corrections\` (a light version: history is kept, so changes can be undone)
+- **Use it when**: you need a full audit trail (money, compliance); "how did we get here?" matters; undo and time-travel ("what did it look like on March 1?")
+- **Benefits**: nothing is ever lost; perfect audit; rebuild any view from the log; fix a bug and replay to repair the views
+- **Costs**: querying "now" needs projections (precomputed views) kept in sync; changing an event's shape is hard (old events live forever); deleting personal data needs special handling; more complex than CRUD
+- Often paired with **CQRS**: events are the write side; projections are the read side
+- vs append-only ledger: a ledger is the simplest form (rows are only added, never edited); full event sourcing rebuilds all state from events`,
+              prompts: [
+                { q: "In event sourcing, what is stored and how do you get the current state?", a: "Every change (event) is stored; the current state is computed by replaying them, usually into precomputed projections." },
+                { q: "What's the hardest part of event sourcing?", a: "Old events live forever, so changing their shape is hard; and reading 'now' needs projections kept in sync." },
+                { q: "Where does ChAIron borrow from event sourcing?", a: "undo_log and corrections keep a history of changes instead of overwriting, so they can be undone and audited." },
+              ],
+              lesson: "Store what happened, not just where you ended up.",
+            },
+            {
+              id: "ch-cqrs", label: "CQRS", title: "CQRS: separating reads from writes",
+              date: "2026-12-29", project: "ChAIron",
+              notes: `CQRS = Command Query Responsibility Segregation. A method either changes something (a command) or returns something (a query), never both.
+
+- ChAIron applies it in \`db.py\` with two ways in:
+  - \`rw\` = read-write, for saves
+  - \`ro\` = read-only, for lookups and reports
+- The cost: it adds lag, and it can be overkill for plain CRUD.
+- Worth it when:
+  - reads and writes look very different (simple saves but heavy reports)
+  - one side needs to scale more than the other
+  - some callers must never write (ChAIron's AI tools)
+
+At full scale (added from Section 15): separate **models** and often separate **databases** for each side. Writes go to a normalized store; reads come from copies shaped for each screen, updated by events (eventually consistent). Example: an e-commerce site whose orders go to Postgres while product search reads from Elasticsearch. ChAIron's \`rw\`/\`ro\` connections to one SQLite file are the light version: same data, two doors.`,
+              lesson: "A method changes something or returns something, never both.",
+              prompts: [
+                { q: "What does CQRS stand for, and what is its one rule?", a: "Command Query Responsibility Segregation: a method either changes something (command) or returns something (query), never both." },
+                { q: "Where does ChAIron use CQRS, and why is it worth it there?", a: "db.py has a rw session for saves and a ro connection for reads. Worth it because reads (reports) and writes look very different, and the AI tools must never write." },
+                { q: "When is CQRS overkill?", a: "Plain CRUD, where reads and writes look alike; it adds lag and code for nothing." },
+              ],
+            },
+            {
+              id: "ch-sd-saga", label: "Sagas", title: "Sagas: multi-step work across services, with undo",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**The problem**: with microservices, one business action spans several databases, so there's no single ACID transaction. Booking a trip = reserve flight + reserve hotel + charge card. What if the card fails after the flight is booked?
+
+**A saga**: a chain of local transactions, each with a **compensating action** (its undo). If a step fails, run the undos for the steps already done, in reverse.
+
+- flight booked → hotel booked → card **fails** → cancel hotel → cancel flight
+- **Choreography**: each service listens for events and does its step (no boss). Simple for 2–3 steps, hard to follow beyond
+- **Orchestration**: one coordinator tells each service what to do next. Easier to follow and change. Tools: AWS Step Functions, Temporal
+- **Use it when**: a workflow spans services or external systems that can't share a transaction (payments, orders, bookings)
+- **Benefits**: consistency without distributed locks; each service stays independent
+- **Costs**: compensations must be designed for every step (some can't be undone: an email sent); in-between states are visible to users
+- ChAIron doesn't need one: one SQLite file, so the import is one real transaction. That's a reason to stay a monolith`,
+              prompts: [
+                { q: "What is a saga, and what is a compensating action?", a: "A chain of local transactions across services; each step has a compensating action that undoes it if a later step fails." },
+                { q: "Choreography vs orchestration?", a: "Choreography: services react to each other's events with no coordinator. Orchestration: a central coordinator tells each service what to do next." },
+              ],
+              lesson: "Without one transaction, every step needs its own undo.",
+            },
+            {
+              id: "ch-sd-db-per-service", label: "Database per service", title: "Database per service (and schema per service)",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**What it is**: each service owns its data. Nobody else reads or writes its tables directly; they go through its API or events.
+
+- **Database per service**: a separate database (or server) for each
+- **Schema per service**: one database server, but each service gets its own schema and a role that can only touch that schema. Cheaper, nearly as clean
+- Example: an orders service and a users service; orders asks users for a name through the API, never with a JOIN. **Hexmoire**, if split later, would give each service its own schema and role (see Least privilege)
+- **Use it when**: you have separate services. It's what makes them independent: change your tables without breaking anyone
+- **Benefits**: services deploy and evolve alone; a slow query in one doesn't lock another; each picks the right database type
+- **Costs**: no JOINs across services; no single transaction (sagas); data is duplicated and kept in sync with events; reporting across everything needs a separate copy (OLAP)
+- Sharing one database between services is the classic sign of a **distributed monolith**`,
+              prompts: [
+                { q: "Why should each service own its database?", a: "So it can change its tables without breaking anyone; others go through its API or events. Shared tables couple the services (a distributed monolith)." },
+                { q: "Schema per service vs database per service?", a: "Schema per service shares one server but gives each service its own schema and a role limited to it: cheaper, nearly as clean." },
+              ],
+              lesson: "A service that shares its tables isn't independent.",
+            },
+            {
+              id: "ch-sd-crdt", label: "CRDTs & sync", title: "CRDTs: data that merges without conflicts",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**The problem**: two devices edit the same data offline. When they reconnect, whose change wins?
+
+**CRDT (Conflict-free Replicated Data Type)**: a data structure designed so that merging any two copies always gives the same result, in any order.
+
+- Simple examples: a counter where each device keeps its own tally and the total is the sum; a set where adds and removes are tagged so they merge cleanly
+- Real use: Figma, Apple Notes, Linear, collaborative text editors; libraries Automerge and Yjs
+- Simpler alternative: **last-write-wins** (newest timestamp wins). Easy, but silently loses one edit
+- **Use it when**: several devices or people edit the same data offline or at the same time (local-first apps, collaborative editors)
+- **Benefits**: no central server needed to decide; works offline; merges are automatic and predictable
+- **Costs**: metadata grows; not every rule fits (a budget limit or a unique constraint can't be guaranteed by merging); a younger field
+- For ChAIron: matters only if two devices edit offline. Today one machine holds the data and the phone is a thin client, so it's not needed`,
+              prompts: [
+                { q: "What property makes a data type a CRDT?", a: "Merging any two copies always gives the same result, in any order, so offline edits never conflict." },
+                { q: "What does last-write-wins cost you?", a: "One of two concurrent edits is silently lost." },
+              ],
+              lesson: "Design the data so it can't conflict, instead of resolving conflicts after.",
+            },
+            {
+              id: "ch-sd-shard-replica", label: "Sharding vs replicas", title: "Sharding vs replication",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `Two ways to spread a database over several servers. They solve different problems and are often used together.
+
+- **Replication**: full copies of the same data on several servers
+  - Usually one **primary** takes writes; **replicas** copy it and serve reads
+  - Use it when: reads far outnumber writes, or you need a standby if the primary dies (high availability)
+  - Examples: Postgres read replicas, AWS RDS Multi-AZ
+  - Costs: replicas lag a little (a user may not see their own write right away); writes still go to one place
+- **Sharding (partitioning)**: split the rows across servers; each server holds a slice
+  - By a **shard key**: users A–M on one, N–Z on another, or by a hash of user_id
+  - Use it when: the data or the write load is too big for one machine
+  - Examples: Instagram sharding Postgres by user; MongoDB, Cassandra, Vitess
+  - Costs: queries across shards are slow; a bad key creates "hot" shards; re-sharding is painful; cross-shard transactions are hard
+- Rule of thumb: bigger machine → read replicas → sharding, in that order. Shard last
+- ChAIron: one file on one machine; years of personal transactions fit easily`,
+              prompts: [
+                { q: "Replication vs sharding: what does each split, and what problem does each solve?", a: "Replication copies all the data to several servers (more read capacity, failover). Sharding splits the rows across servers (data or writes too big for one)." },
+                { q: "What's a hot shard?", a: "A shard that gets far more traffic than the others because the shard key spreads load unevenly." },
+              ],
+              lesson: "Replicate for reads and safety; shard only when one machine can't hold the writes.",
+            },
+          ],
+        },
+
+        // ── Deploy & infrastructure ──────────────────────────────────────────
+        {
+          id: "sd-deploy", label: "Deploy & infra",
+          blurb: "Getting the code onto machines the same way every time.",
+          entries: [
+            {
+              id: "ch-sd-compose-k8s", label: "Compose vs Kubernetes", title: "Containers: Docker Compose vs Kubernetes",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**⭐ Containers**: package an app with everything it needs, so it runs the same everywhere. Both projects use Docker.
+
+**Docker Compose**: runs a few containers on **one machine** from one YAML file.
+
+- Examples: **ChAIron** (app + data volume), **Hexmoire** (API + Postgres) on a laptop or one EC2 box
+- Use it when: one machine is enough; development; small self-hosted apps
+- Benefits: one file, one command (\`docker compose up\`), easy to read. Costs: no automatic failover or scaling across machines
+
+**Kubernetes (orchestration)**: runs and manages many containers across **many machines**.
+
+- It restarts crashed containers, spreads them over machines, scales them with load, rolls out new versions gradually
+- Examples: AWS EKS, Google GKE; managed lighter options: AWS ECS/Fargate, Fly.io, Cloud Run
+- Use it when: many services, many machines, a team to run it
+- Benefits: self-healing, scaling, a standard across clouds. Costs: steep learning curve; a lot to operate; overkill for one app
+
+Rule: Compose until one machine isn't enough; then a managed service (ECS, Cloud Run); Kubernetes when there are many services and people to run it.`,
+              prompts: [
+                { q: "Docker Compose vs Kubernetes: what's the key difference in scope?", a: "Compose runs a few containers on one machine; Kubernetes manages many containers across many machines (restarts, scaling, rollouts)." },
+                { q: "What's a sensible step between Compose and Kubernetes?", a: "A managed container service like AWS ECS/Fargate or Cloud Run." },
+              ],
+              lesson: "Compose for one machine; reach for orchestration only when one machine isn't enough.",
+            },
+            {
+              id: "ch-sd-iac-cicd", label: "IaC & CI/CD", title: "Infrastructure as Code and CI/CD",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**⭐ Infrastructure as Code (IaC)**: servers, networks and databases defined in files, kept in git, applied by a tool.
+
+- Examples: Terraform, AWS CloudFormation, Pulumi. **Hexmoire Phase 6**: the EC2 box, security groups and database in Terraform
+- Use it when: anything in the cloud you'll ever need to rebuild, copy (staging vs production) or review
+- Benefits: rebuild everything with one command; changes are reviewed in PRs; no "who clicked that in the console?". Costs: learning the tool; the state file must be kept safe
+
+**⭐ CI/CD**: every push is tested and built automatically (CI = Continuous Integration); passing builds can be released automatically (CD = Continuous Delivery/Deployment).
+
+- Examples: GitHub Actions, GitLab CI. **ChAIron #8**: run pytest and Pyright on every push
+- Use it when: always, as soon as there are tests
+- Benefits: broken code is caught minutes after it's written; releases become boring and repeatable. Costs: setup time; slow or flaky pipelines teach people to ignore them
+- Delivery vs deployment: Delivery = always ready to release with one click; Deployment = released automatically with no click`,
+              prompts: [
+                { q: "What problem does Infrastructure as Code solve?", a: "Cloud setup becomes files in git: rebuildable with one command, reviewable in PRs, copyable between environments, no mystery console clicks." },
+                { q: "Continuous delivery vs continuous deployment?", a: "Delivery: every passing build is ready to release with one click. Deployment: every passing build is released automatically." },
+              ],
+              lesson: "If you can't rebuild it from git, you don't really control it.",
+            },
+            {
+              id: "ch-sd-twelve-factor", label: "12-factor & stateless", title: "The Twelve-Factor App, and stateless vs stateful",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**Twelve-Factor App**: twelve rules (from Heroku, 2011) for apps that deploy cleanly anywhere. The ones I use most:
+
+- **Config in the environment**: same code everywhere, only environment variables differ (\`DATA_DIR\`, \`DATABASE_URL\`). Both projects' \`config.py\` do this
+- **Explicit dependencies**: declared and locked (\`uv.lock\`), nothing assumed on the machine
+- **Backing services as attached resources**: the database is a URL you can swap
+- **Build, release, run** kept separate: one image, many deploys
+- **Stateless processes**; **logs as event streams** (write to stdout, let the platform collect them)
+- **Dev/prod parity**: the same Docker image on the Mac and on EC2
+
+**Stateless vs stateful**: does the process remember anything between requests?
+
+- **Stateless**: every request carries what it needs; state lives in a database or cache. **Hexmoire's API** is stateless
+  - Benefits: any copy can answer any request, so you can add copies, restart or replace them freely
+- **Stateful**: the process holds data in memory or on its own disk (a database, a game server, a WebSocket session)
+  - Costs: copies aren't interchangeable; scaling and restarts need care (sticky sessions, volumes)
+- Rule: keep app processes stateless; push state into things built to hold it (databases, volumes)`,
+              prompts: [
+                { q: "Name three Twelve-Factor rules and how ChAIron or Hexmoire follow them.", a: "Config in the environment (DATA_DIR / DATABASE_URL in config.py); explicit dependencies (uv.lock); dev/prod parity (same Docker image on Mac and EC2). Also: logs to stdout, stateless processes." },
+                { q: "Why does a stateless API scale more easily?", a: "Any copy can answer any request, so copies can be added, restarted or replaced freely; the state lives in the database." },
+              ],
+              lesson: "Same code everywhere, config from the environment, state outside the process.",
+            },
+            {
+              id: "ch-sd-release", label: "Blue-green vs canary", title: "Releasing safely: blue-green and canary deploys",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `Ways to ship a new version with a way back.
+
+- **Blue-green**: run two full environments. Blue serves users; deploy to green, test it, then switch all traffic to green. Problem? Switch back
+  - Use it when: you want instant rollback and can afford two copies for a while
+  - Costs: double the infrastructure during the switch; database changes must work with both versions
+- **Canary**: send a small share of traffic (1%, then 10%, 50%, 100%) to the new version and watch errors and latency. Bad numbers → stop and roll back
+  - Examples: Google, Netflix, Facebook releases; AWS CodeDeploy, Argo Rollouts
+  - Use it when: lots of users, so a small slice gives a real signal; you have good metrics
+  - Costs: two versions run at once; needs observability to judge the canary
+- **Rolling**: replace copies one at a time (Kubernetes' default). Cheap, slower rollback
+- **Feature flags**: deploy the code switched off, then turn it on for some users. Separates "deployed" from "released"
+- Database rule for all of them: **expand, then contract** (add the new column, ship code that uses it, remove the old column later), so old and new code both work mid-release
+- For ChAIron (one user, local): a tagged release plus an Alembic downgrade path is enough`,
+              prompts: [
+                { q: "Blue-green vs canary?", a: "Blue-green switches all traffic from the old full environment to the new one (instant rollback). Canary sends a small, growing share to the new version while watching metrics." },
+                { q: "What is 'expand, then contract' for database changes?", a: "Add the new schema first, ship code that uses it, and remove the old parts later, so old and new code both work during the release." },
+              ],
+              lesson: "Every release needs a way back.",
+            },
+          ],
+        },
+
+        // ── Resilience & operations ──────────────────────────────────────────
+        {
+          id: "sd-resilience", label: "Resilience & ops",
+          blurb: "What happens when something breaks, and how you find out.",
+          entries: [
+            {
+              id: "ch-sd-degrade", label: "Graceful degradation", title: "Graceful degradation: work worse, not fail entirely",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**What it is**: when a part fails, the rest keeps working with fewer features instead of the whole app going down.
+
+- Example: **ChAIron's reduced mode (ADR-0009)**: if Ollama isn't running or the model is missing, imports, rules, the dashboard and the ledger still work; only AI categorization and chat are off, and the health badge says so
+- Other examples: Netflix shows generic recommendations when the personalized service is down; an online shop hides "customers also bought" instead of failing the product page; a site serves cached pages when the database is slow
+- **Use it when**: some features are optional or depend on something flaky (an AI model, a third-party API, a recommendation engine)
+- **How**: decide for each dependency what "worse" looks like; check it (health endpoint); show the user honestly what's off
+- **Benefits**: users keep the core; failures are visible but not fatal
+- **Costs**: every fallback path is code to write and test; it can hide problems if nobody watches the "degraded" signal
+- Related: **progressive enhancement** (frontend): start with something that works everywhere, add extras where supported`,
+              prompts: [
+                { q: "What does ChAIron's reduced mode keep working when Ollama is down?", a: "Imports, rules, the dashboard and the ledger; only AI categorization and chat are turned off, and the health badge says so." },
+                { q: "What's the risk of graceful degradation?", a: "Fallbacks can hide problems if nobody watches the degraded signal, and every fallback path needs testing." },
+              ],
+              lesson: "Decide in advance what 'worse but working' looks like for every dependency.",
+            },
+            {
+              id: "ch-sd-breaker", label: "Timeouts & breakers", title: "Timeouts, retries, circuit breakers and bulkheads",
+              date: "2026-12-30", project: "ChAIron",
+              cornell: {
+                rows: [
+                  { cue: "Timeout", notes: `- Never wait forever: give every outside call a deadline
+- Example: ChAIron's call to Ollama gives up after N seconds and marks the item for later
+- Without one, a hung dependency hangs you, and threads pile up` },
+                  { cue: "Retry (with backoff)", notes: `- Try again on errors that might pass (network blips, 503s), waiting longer each time (1s, 2s, 4s…) plus random **jitter**
+- Only retry **idempotent** operations; cap the attempts
+- Danger: everyone retrying at once makes an overloaded service worse (a "retry storm")` },
+                  { cue: "Circuit breaker", notes: `- After too many failures, stop calling for a while and fail fast (the breaker is "open"); later let one test call through ("half-open"); success closes it
+- Like a house breaker: cut the power instead of letting the wire burn
+- Example: if Ollama fails 5 times in a row, skip AI for 30 seconds and use rules only (reduced mode)
+- Tools: resilience4j (Java), \`pybreaker\`, service meshes (Istio)` },
+                  { cue: "Bulkhead", notes: `- Split resources into compartments so one failing part can't sink the rest (from ship hulls)
+- Example: a separate pool of connections or workers for the slow AI calls, so imports and the dashboard never wait behind them
+- Netflix's Hystrix made this famous` },
+                  { cue: "Use which when", notes: `- **Always**: timeouts on every network call
+- **Retry**: transient errors, idempotent calls
+- **Circuit breaker**: a dependency that fails for minutes at a time, where hammering it makes things worse
+- **Bulkhead**: one slow dependency shares threads/connections with everything else` },
+                ],
+                summary: "Timeouts stop you waiting forever, retries ride out blips, circuit breakers stop you hammering something that's down, bulkheads keep one failure from spreading.",
+              },
+              prompts: [
+                { q: "Why add jitter to retry backoff?", a: "So clients don't all retry at the same moment and swamp a recovering service (a retry storm)." },
+                { q: "What are the three states of a circuit breaker?", a: "Closed (calls flow), open (fail fast, no calls), half-open (let one test call through to see if it recovered)." },
+                { q: "What does a bulkhead protect against? Give an example.", a: "One slow dependency using up shared resources: e.g. a separate worker pool for AI calls so imports never wait behind them." },
+              ],
+              lesson: "Every call over a network needs a deadline, and a plan for when it keeps failing.",
+            },
+            {
+              id: "ch-sd-idempotency", label: "Idempotency", title: "Idempotency: doing it twice = doing it once",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**What it is**: an operation is idempotent if running it again has no extra effect.
+
+- Idempotent: "set the category to Food", \`DELETE /items/42\`, \`PUT\`. Not idempotent: "add $10", \`POST /payments\` without protection
+- Example: **ChAIron dedup on re-import**: importing the same Chase CSV twice adds zero new rows, because each row's content key (or FITID) is unique
+- Other examples: Stripe's **idempotency key** (send the same key with a retried payment request and you're charged once); Kafka "exactly once" via dedup
+- **Use it when**: anything can be retried (network calls, queue messages, user double-clicks, re-running an import). That's almost everything
+- **How**: a natural unique key and a \`UNIQUE\` constraint; or a client-sent idempotency key stored with the result; or "set to X" instead of "add X"
+- **Benefits**: retries become safe, so the whole system can retry freely
+- **Costs**: you must design the key carefully (ChAIron's twin-purchases bug: two real identical purchases on one day looked like a duplicate, fixed with an occurrence number)`,
+              prompts: [
+                { q: "Is 'set balance to 100' idempotent? Is 'add 10 to balance'?", a: "Setting is idempotent (twice = once); adding is not (twice adds 20)." },
+                { q: "How does ChAIron make re-importing a file idempotent?", a: "Each transaction has a unique content key (or FITID) with a UNIQUE constraint, so the same rows are never inserted twice." },
+                { q: "What's an idempotency key?", a: "A unique id the client sends with a request; the server stores the result under it, so a retry with the same key returns the same result instead of repeating the action." },
+              ],
+              lesson: "Make every retryable action safe to run twice.",
+            },
+            {
+              id: "ch-sd-observability", label: "Observability & SLOs", title: "Observability, SLA/SLO/SLI, and chaos engineering",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**⭐ Observability**: being able to tell what the system is doing from the outside, especially for problems you didn't predict. Three pillars:
+
+- **Logs**: what happened, event by event ("import 12 committed 300 rows")
+- **Metrics**: numbers over time (requests per second, error rate, p95 latency)
+- **Traces**: one request followed across every part it touched (where did the 4 seconds go?)
+- Examples: **ChAIron's \`llm_runs\` audit table** (every prompt, model, latency, result); CloudWatch for **Hexmoire**; Prometheus + Grafana, OpenTelemetry, Datadog
+- vs monitoring: monitoring checks known failures ("is CPU > 90%?"); observability lets you ask new questions
+
+**SLI / SLO / SLA**: how reliability is measured and promised.
+
+- **SLI** (indicator): what you measure. "Share of requests answered in under 300 ms"
+- **SLO** (objective): your internal target. "99.9% of requests under 300 ms each month"
+- **SLA** (agreement): the promise to customers, with a penalty. "99.5% or we refund 10%." SLA < SLO, to leave room
+- **Error budget**: 100% − SLO. 99.9% allows ~43 minutes down a month; spend it on risky releases, freeze when it's used up
+- Matters once someone else depends on it (a hosted Hexmoire)
+
+**Chaos engineering**: break things on purpose, in a controlled way, to prove the system survives.
+
+- Example: Netflix's Chaos Monkey randomly kills production servers
+- Small version for me: stop Ollama and check reduced mode; break a read-only lock and check a test fails (I already did this with \`db.py\`)`,
+              prompts: [
+                { q: "What are the three pillars of observability?", a: "Logs (events), metrics (numbers over time), traces (one request followed across parts)." },
+                { q: "SLI vs SLO vs SLA?", a: "SLI: what you measure. SLO: your internal target for it. SLA: the promise to customers with a penalty, set looser than the SLO." },
+                { q: "What's an error budget?", a: "100% minus the SLO: the downtime you're allowed. Spend it on risky changes; freeze releases when it's gone." },
+              ],
+              lesson: "You can't fix what you can't see; measure it, set a target, and break it on purpose.",
+            },
+          ],
+        },
+
+        // ── Scaling ──────────────────────────────────────────────────────────
+        {
+          id: "sd-scale", label: "Scaling",
+          blurb: "What to do when the load grows.",
+          entries: [
+            {
+              id: "ch-sd-vert-horiz", label: "Vertical vs horizontal", title: "Vertical vs horizontal scaling",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `- **Vertical (scale up)**: a bigger machine (more CPU, RAM, a GPU)
+  - Example: moving Hexmoire's EC2 box from t3.small to t3.large; a Mac with more memory for a bigger local model in ChAIron
+  - Use it when: first, almost always. It needs no code changes
+  - Benefits: simple, no distributed problems. Costs: there's a ceiling; cost grows faster than size; one machine is still a single point of failure
+- **Horizontal (scale out)**: more machines running copies, with a load balancer in front
+  - Example: 4 copies of a stateless API behind an AWS load balancer, autoscaled by CPU
+  - Use it when: one machine can't keep up, or you need to survive a machine dying
+  - Benefits: almost no ceiling; redundancy; add and remove copies with demand. Costs: the app must be **stateless**; the database becomes the bottleneck; more moving parts
+- Usual order: optimize the slow query → scale up → cache → scale out the stateless parts → replicate/shard the database
+- Databases scale up much longer than you'd think; app servers scale out easily once they're stateless`,
+              prompts: [
+                { q: "Vertical vs horizontal scaling: what's each, and what does horizontal require of the app?", a: "Vertical: a bigger machine. Horizontal: more machines with copies behind a load balancer; the app must be stateless." },
+                { q: "Why scale vertically first?", a: "It needs no code changes and avoids distributed-system problems; only move out when you hit the ceiling or need redundancy." },
+              ],
+              lesson: "Scale up first; scale out once the app is stateless and one machine isn't enough.",
+            },
+            {
+              id: "ch-sd-lb-cache", label: "Load balancing & cache", title: "Load balancing and caching (CDN, Redis)",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**Load balancing**: spread requests across copies of a service.
+
+- Strategies: round robin; least connections; hash by user (sticky); health checks remove dead copies
+- Examples: AWS ALB (Hexmoire Phase 6), NGINX, HAProxy
+- Use it when: more than one copy (horizontal scaling) or you need zero-downtime deploys
+
+**Caching**: keep hot data close so you don't recompute or refetch it.
+
+- **CDN** (CloudFront, Cloudflare): copies of static files (JS, images) at servers near users. Use it for anything public and static
+- **App cache (Redis, Memcached)**: results of expensive queries or API calls in memory. Use it when the same expensive read happens often
+- **In-process cache**: \`@lru_cache\` in Python (ChAIron's \`get_settings\`, \`get_rw_engine\`)
+- Patterns: **cache-aside** (check cache → miss → read DB → store); **TTL** (expire after N seconds); **invalidate on write**
+- Benefits: big speed-ups, less load on the database
+- Costs: stale data; invalidation is famously hard ("two hard things in computer science: cache invalidation and naming things"); caches must be cleared in tests (\`.cache_clear()\`, learned the hard way)
+- Rule: cache only what you've measured to be slow, and decide how stale it may be`,
+              prompts: [
+                { q: "What's cache-aside?", a: "Check the cache; on a miss, read the database and store the result in the cache for next time." },
+                { q: "CDN vs Redis: what does each cache?", a: "CDN: static public files near users. Redis: results of expensive queries or calls, in memory near the app." },
+                { q: "Why did ChAIron's tests need .cache_clear()?", a: "get_settings and the engine getters use @lru_cache; a stale cached value could point a test at the real database." },
+              ],
+              lesson: "A cache is a copy; decide how stale it may be before you add it.",
+            },
+            {
+              id: "ch-sd-backpressure", label: "Backpressure & limits", title: "Backpressure and rate limiting",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `What to do when work arrives faster than you can handle it.
+
+- **Rate limiting**: cap how many requests a client may make (e.g. 100 per minute), answer \`429 Too Many Requests\` beyond that
+  - Examples: GitHub's API limits; **Hexmoire per-user quotas** on expensive LLM calls
+  - Use it when: protecting expensive endpoints, preventing abuse, sharing fairly between users
+  - Algorithms: token bucket (refills at a steady rate, allows short bursts), fixed or sliding window
+- **Backpressure**: a slow consumer tells the producer to slow down, instead of letting work pile up until memory runs out
+  - Examples: a bounded queue that blocks or rejects when full; TCP slowing the sender; streaming libraries pausing reads
+  - In ChAIron: a bounded job queue for categorization, so dropping in 10 years of statements doesn't fill memory; the UI shows "queued"
+- **Load shedding**: when overloaded, drop the least important work first (skip recommendations, keep checkout)
+- Benefits: the system stays up under overload instead of collapsing for everyone
+- Costs: some requests are refused or delayed; clients must handle 429s and retry with backoff`,
+              prompts: [
+                { q: "Rate limiting vs backpressure?", a: "Rate limiting caps how much a client may send (429 beyond it). Backpressure is a slow consumer signalling the producer to slow down, e.g. a bounded queue that blocks or rejects when full." },
+                { q: "How does a token bucket allow bursts?", a: "Tokens refill at a steady rate up to a maximum; a client can spend saved-up tokens in a burst, then is limited to the refill rate." },
+              ],
+              lesson: "Say no early and on purpose, rather than collapse late for everyone.",
+            },
+          ],
+        },
+
+        // ── Drawing boundaries ───────────────────────────────────────────────
+        {
+          id: "sd-bounds", label: "Drawing boundaries",
+          blurb: "Deciding where one part ends and the next begins, and writing it down.",
+          entries: [
+            {
+              id: "ch-sd-ddd", label: "DDD & bounded context", title: "Domain-Driven Design and bounded contexts",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**Domain-Driven Design (DDD)**: shape the software around the business (the domain), in the words the domain uses.
+
+- **Ubiquitous language**: code, docs and conversation use the same words. In ChAIron: "realm", "judgment queue", "ledger", "import", not "table3" or "processThing"
+- **Bounded context**: a border inside which each word has one meaning. "Account" in **Ingestion** = a bank account a file came from; in a future **Auth** context = a login. Each context owns its own model
+- Split by **business concept** (imports, categorization, subscriptions, chat), not by technical step (parsers, validators, savers)
+- Examples: **ChAIron's modules** (ingest, categorize, analytics, chat); **Hexmoire** (rules, cards, retrieval); Amazon's ordering vs shipping vs billing
+- **Use it when**: the domain is rich (rules, states, exceptions), and you're deciding module or service borders
+- **Benefits**: borders that change rarely, because business concepts change slower than code; code reads like the problem
+- **Costs**: the full toolkit (aggregates, repositories, domain events) is heavy for simple CRUD; take the strategic ideas (language, contexts) and leave the rest
+- A bounded context is the natural candidate for a module now and a service later`,
+              prompts: [
+                { q: "What is a bounded context? Give an example of a word meaning two things.", a: "A border inside which each term has one meaning and one model. 'Account' = a bank account in Ingestion, but a login in an Auth context." },
+                { q: "Why split by business concept rather than technical step?", a: "Business concepts change more slowly, so the borders stay stable, and each part owns a whole capability." },
+                { q: "What's ubiquitous language?", a: "Code, docs and conversations all use the same domain words (realm, ledger, judgment queue)." },
+              ],
+              lesson: "Draw borders around business concepts, in the business's words.",
+            },
+            {
+              id: "ch-sd-coupling", label: "Coupling & cohesion", title: "Coupling and cohesion",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `The two measures behind almost every boundary decision.
+
+- **Coupling**: how much one part depends on another. **Keep it loose**
+  - Tight: module A reads module B's tables, or must change whenever B changes
+  - Loose: A calls B's small public interface, or reacts to B's events
+- **Cohesion**: how closely the things inside one part belong together. **Keep it high**
+  - High: everything in \`imports/\` is about importing
+  - Low: a \`utils.py\` with date helpers, email sending and money rounding
+- Goal: **loose between parts, tight within a part**
+- Example in ChAIron: the AI tools depend only on the read-only query layer (loose), and all dedup logic lives together in ingestion (cohesive). If categorization needed to know CSV column names, that would be tight coupling
+- Test: "If I change X, how many other places must change?" Many → too coupled. "Does everything in this folder change for the same reason?" No → low cohesion
+- Related: **single responsibility** (one reason to change), **information hiding** (expose what, hide how), **Law of Demeter** (talk to your neighbors, not their neighbors)`,
+              prompts: [
+                { q: "What's the goal for coupling and cohesion?", a: "Loose coupling between parts, high cohesion within each part." },
+                { q: "What quick question tests for tight coupling? For low cohesion?", a: "Coupling: 'If I change X, how many other places must change?' Cohesion: 'Does everything in this part change for the same reason?'" },
+              ],
+              lesson: "Loose between parts, tight within a part.",
+            },
+            {
+              id: "ch-sd-conway", label: "Conway's Law", title: "Conway's Law: systems mirror the teams that build them",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**What it says** (Melvin Conway, 1967): an organization designs systems that copy its communication structure.
+
+- Three teams building a compiler get a three-pass compiler. A frontend team, a backend team and a DBA team get a three-layer system with hand-offs between them
+- Amazon's "two-pizza teams" each owning a service is Conway's Law used on purpose
+- **Inverse Conway maneuver**: shape the teams to match the architecture you want
+- Why it matters for microservices: services work when each team owns one end to end. Services without matching teams tend to become a distributed monolith
+- For me: one person = one team, which is exactly why a **modular monolith** fits. There's no team border to mirror
+- Use it when: deciding whether to split a system (look at the teams first), or diagnosing why borders keep leaking`,
+              prompts: [
+                { q: "State Conway's Law.", a: "Organizations design systems that mirror their own communication structure." },
+                { q: "What is the inverse Conway maneuver?", a: "Organizing teams to match the architecture you want, so the system grows into that shape." },
+                { q: "What does Conway's Law suggest for a solo developer?", a: "One team, so a single deployable (a modular monolith) fits; there's no team border to split along." },
+              ],
+              lesson: "Look at the teams before you split the system.",
+            },
+            {
+              id: "ch-sd-c4", label: "C4 model", title: "The C4 model: architecture at four zoom levels",
+              date: "2026-12-30", project: "ChAIron",
+              notes: `**What it is** (Simon Brown): draw architecture like a map, at four zoom levels, each for a different reader.
+
+- **1. Context**: the system as one box, with its users and the outside systems it talks to. ChAIron: Josh, the bank files, Ollama. For anyone
+- **2. Containers**: the separately running things (not Docker containers specifically): PWA, FastAPI app, SQLite file, Ollama. For developers and ops
+- **3. Components**: the main parts inside one container: ingestion, categorization, analytics, chat, db layer. For developers
+- **4. Code**: classes and functions. Usually skipped; the code is the diagram
+- **Use it when**: explaining a system to someone new, writing the SDD, reviewing a design. Levels 1 and 2 give most of the value
+- **Benefits**: a shared vocabulary for diagrams; no more one huge chart that tries to show everything
+- Tools: draw.io, Structurizr, Mermaid (has C4 diagrams)
+- Pairs with **ADRs** (see Practices → What an ADR is): C4 shows **what** the architecture is; ADRs record **why** it's that way. And with the 4+1 views already in ChAIron's SDD`,
+              prompts: [
+                { q: "Name the four C4 levels and who each is for.", a: "Context (anyone), Containers (developers and ops), Components (developers), Code (usually skipped)." },
+                { q: "How do C4 diagrams and ADRs complement each other?", a: "C4 shows what the architecture is; ADRs record why each decision was made." },
+              ],
+              lesson: "Draw one zoom level per diagram; C4 shows what, ADRs say why.",
+            },
+          ],
+        },
+      ],
+    },
   ],
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -2473,10 +3551,41 @@ ChAIron's frontend shell (#5) was built in \`../chairon-frontend-shell\` on \`fe
       lesson: "Design each side for its own job.",
       entries: ["ch-cqrs", "ch-model-styles", "ch-oltp-olap"],
     },
+    // ── M0, Dec 30 ─────────────────────────────────────────────────────────
     {
-      id: "cj-next", label: "Tests, then models", after: ["cj-db-done", "cj-cqrs", "cj-roadmap"], kind: "next", date: null, title: "Next: test config.py and db.py, then the 15 models",
-      built: "Write tests/test_config.py and tests/test_db.py against a temp database, then step 3 of issue #3: the 15 table models in domain/. Loose ends: look at the frontend shell in the browser and open its PR; move the #7 fixtures to their own branch.",
-      entries: ["ch-test-when", "ch-data-model-steps"],
+      id: "cj-test-plan", label: "Testing plan", after: ["cj-db-done"], kind: "stop", date: "2026-12-30", title: "M0: testing plan for config.py and db.py, monkeypatch, reading pytest output (issue #3)",
+      built: "Planned the tests step by step: everything in tmp_path, no .env leaking in, caches cleared, raw SQL, each lock alone. Learned monkeypatch and how to read pytest's output. test_config.py and test_db.py were written and committed later the same day (f07db9e), with config.py and db.py (2e9e7a5).",
+      lesson: "Green isn't proof: check the count, and watch each test fail once.",
+      entries: ["ch-test-kinds", "ch-monkeypatch", "ch-pytest-passed", "ch-db-test-checklist"],
+    },
+    {
+      id: "cj-trust", label: "Trusting agent code", after: ["cj-test-plan"], kind: "stop", date: "2026-12-30", title: "M0: testing principles and how to trust agent-written code",
+      built: "Unit vs integration, the pyramid, FIRST, and an interview question: can tests alone make agent-written code trustworthy? Half right; layer the defenses. Concept only.",
+      lesson: "Tests prove the cases you thought of; layer defenses for the ones you didn't.",
+      entries: ["ch-test-principles", "ch-trust-agent-code"],
+    },
+    {
+      id: "cj-generator", label: "Generator vs Iterator", after: ["cj-test-plan"], kind: "stop", date: "2026-12-30", title: "M0: Generator vs Iterator, and why each lock gets its own test",
+      built: "Pyright rejected gen.close() on an Iterator; the fix was the more precise Generator type. Removing one read-only lock left the 'writes refused' test green; only the per-lock tests failed, proving why each lock gets its own test.",
+      lesson: "A test that covers two locks can't tell you one is missing.",
+      entries: ["ch-generator-iterator", "ch-test-when"],
+    },
+    {
+      id: "cj-models", label: "models.py, code-first", after: ["cj-generator", "cj-trust"], kind: "stop", date: "2026-12-30", title: "M0: what models.py does, code-first vs SQL-first, SQLite vs Postgres (issue #3)",
+      built: "Before writing the 15 models: models.py only describes tables, Alembic builds them; ChAIron is code-first, Hexmoire SQL-first, and ownership decides which. Design still comes first. Concept only.",
+      lesson: "Design (what) and implementation approach (how) are separate decisions.",
+      entries: ["ch-models-code-first", "ch-alembic-models"],
+    },
+    {
+      id: "cj-arch-vocab", label: "Architecture vocabulary", after: ["cj-models", "cj-cqrs"], kind: "stop", date: "2026-12-30", title: "M0: architecture vocabulary map (System design)",
+      built: "Asked what comes besides monolith, modular and microservices. Got an eight-group map (Section 15), now the System design cluster: styles, code structure, communication, data, deployment, resilience, scaling, boundaries. Concept only.",
+      lesson: "Each architecture word answers one of eight questions; know which question first.",
+      entries: ["ch-sd-map", "ch-sd-monolith", "ch-sd-client-local", "ch-sd-hexagonal", "ch-sd-sync-async", "ch-sd-idempotency", "ch-sd-degrade"],
+    },
+    {
+      id: "cj-next", label: "The 15 models", after: ["cj-models", "cj-arch-vocab", "cj-roadmap"], kind: "next", date: null, title: "Next: step 3 of #3, the 15 table models, then the first migration",
+      built: "Write the 15 table models from SDD §4.1, autogenerate the first Alembic migration and review it against the SDD, then make /api/health report the real database. Loose ends: try Hypothesis on resolve_data_dir; look at the frontend shell in the browser and open its PR; move the #7 fixtures to their own branch.",
+      entries: ["ch-models-code-first", "ch-data-model-steps"],
     },
   ],
 };

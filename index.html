@@ -1085,9 +1085,11 @@
         q.vx += (p.x + ux * len - q.x) * 0.06 * a; q.vy += (p.y + uy * len - q.y) * 0.06 * a;
       });
       const gap = cnRowGap(S.small);
+      const side = (S.width - 160) / 1140;  // same spread as cnSeed
       P.forEach((p, i) => {
-        p.vx += (cx - p.x) * 0.035 * a;
         const n = G.nodes[i];
+        // clusters lean to alternating sides (nx), so the chain zigzags down the page in order
+        p.vx += (cx + (n.kind === "topic" ? n.nx * side : 0) - p.x) * 0.035 * a;
         if (n.kind === "topic") p.vy += (n.row * gap - p.y) * 0.35 * a;
         else {
           const floor = P[G.byId[n.topic].i].y - 10, ceil = cnCeiling(n, gap);
@@ -1576,6 +1578,15 @@
           {[[-8, -13], [-8, 13], [8, -10]].map(([x, y]) => (
             <g key={x + "," + y}><circle cx={x} cy={y} r="5" fill={ink} /><circle cx={x} cy={y} r="2" fill={hole} /></g>
           ))}
+        </>
+      ),
+      blocks: (ink, hole) => (
+        <>
+          <rect x="-7" y="-18" width="14" height="10" rx="1.5" fill={ink} />
+          <rect x="-19" y="8" width="14" height="10" rx="1.5" fill={ink} />
+          <rect x="5" y="8" width="14" height="10" rx="1.5" fill={ink} />
+          <path d="M0 -8V0M-12 8V0H12V8" fill="none" stroke={ink} strokeWidth="2.4" strokeLinejoin="round" />
+          <path d="M-3 -13H3M-15 13H-9M9 13H15" fill="none" stroke={hole} strokeWidth="1.6" strokeLinecap="round" />
         </>
       ),
       question: (ink) => <text y="13" textAnchor="middle" fontFamily="'Cinzel', serif" fontSize="40" fontWeight="700" fill={ink}>?</text>,
