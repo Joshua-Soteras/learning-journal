@@ -1,27 +1,42 @@
-# Learning Journal
+# Codex
 
 What I've learned, by topic, drawn as a star chart in the style of the DSA notes' Constellation tab.
-Hexmoire is the first source. It's meant for daily review, and as notes to come back to later.
+Two projects share one sky so far: Hexmoire (the first) and ChAIron. Every note says which project taught it.
+It's meant for daily review, and as notes to come back to later.
 
-- **Journal tab:** the full notes. Click a star to read what I learned, the questions I asked, my missteps, and the commits.
-  - The **View** switch sits on the right above the chart, and the choice is remembered:
+- **Title bar:** the original slim bar: the crossed-arms crest from soteras.dev and CODEX in glowing blue, then the tabs as on soteras.dev's menu (the open tab's name glows with a light streak under it, and the sword pointer slides in beside the tab under the mouse), and soteras.dev ↗ on the right. Each tab's heading reads "Codex — …", and so does the browser tab.
+- **Journal tab:** the full notes. Click a star to read what I learned, the questions I asked, my missteps, and the commits. The chart's counts (clusters, topics, notes, open questions, and notes per project) sit under the heading.
+  - A **side window** stands beside the chart and stays in view as it scrolls (on a phone it sits above the chart). Styled like soteras.dev's arms windows (filigree corners, woven texture), it holds three sections in one column: **Options**, one setting a row like a game's options menu (**Project ‹ All ›**, **View ‹ Constellation ›**, **Drift ‹ On ›** for the stars' slow sway, and **Moved · Reset** once you've dragged a star; click the arrows or the choice, or focus a row and use ← →); the **Key** (cluster, topic, note, open question); and **Focus**, the star you're pointing at, with its path, projects and blurb, right beside you however far down the chart you are. **Hide** in its header (or the **O** key) folds it into a small **Options** tab in the chart's corner and gives the chart the whole width; the choice is remembered.
+  - **Tips:** the chart teaches itself one step at a time, like a game's tutorial (fan out a topic, open a note, drag a star). Each tip goes once you've done it, for good; **Skip tips** drops them all. **?** (the button, or the key) opens a small help window at the side, and its **Show the tips again** brings them back.
+  - The **View** switch is remembered:
     - **View: Constellation** (default) is the star chart of clusters and topics. Hover or tap a topic and its entries fan out around it. **View: Tree** lays out every cluster, topic and entry from top to bottom: a spine through the clusters, topics branching left and right, entries hanging below each topic. A narrow page gets one indented column.
     - Constellation keeps its clusters close together, for less scrolling; Tree uses more room.
-- **Study tab:** the same stars, question first. Answer from memory, reveal the answer, then grade it:
+  - The **Project** switch (All / Hexmoire / ChAIron) sits beside it, and is remembered too. On the Constellation, other projects' stars fade; on the Tree and in the Index they're left out. A cluster or topic with nothing from the chosen project dims.
+  - **Project badges** show where a note came from. A topic or cluster shows every project under it: a SQL cluster with notes from both shows both badges; a topic only ChAIron taught shows only ChAIron.
+- **Study tab:** the same stars, question first, with the same Project switch: today's queue and the due counts include only the chosen project. Answer from memory, reveal the answer, then grade it:
   - **Good** moves the note up a box: next review in 1, 2, 4, 8, 16, then 32 days.
   - **Again** brings it back today.
   - New notes are capped at 8 a day.
   - Progress lives in this browser only (localStorage). Use **Export progress** to back it up, since Safari can clear site data after 7 days away. **Anki export** writes a tab-separated file for Anki (File → Import).
-- **Journey tab:** what happened, as a top-down tree in the style of neetcode.io's roadmap: cards joined by curves that branch and merge (`after` in `journal.js`). Dashed arrows mark the places I went back to an earlier stop. Click a card for what I built, the lesson, and the notes it taught.
-- **Stats tab:** how I'm leveling up. Each skill has a level out of 100, earned by milestones from Hexmoire's master plan, and each milestone counts only with proof (a commit or a journal entry). XP is counted from the journal and the Study progress, so every note and review moves the bars. Also: XP over time, an activity heatmap, the Hexmoire phase track (Milestones A to E), and XP by cluster.
+- **Journey tab:** what happened on one project (switch between Hexmoire and ChAIron at the top), as a top-down tree in the style of neetcode.io's roadmap: cards joined by curves that branch and merge (`after` in `journal.js`). Dashed arrows mark the places I went back to an earlier stop. Click a card for what I built, the lesson, and the notes it taught.
+- **Stats tab:** how I'm leveling up, with a **Hexmoire | ChAIron | Combined** switch. Each skill has a level out of 100, earned by milestones from that project's plan, and each milestone counts only with proof (a commit or a journal entry). XP is counted from the journal and the Study progress, so every note and review moves the bars; a project's view counts only that project's notes. Also: XP over time, an activity heatmap, the project's milestone track (Hexmoire's A to E, ChAIron's M0 to M5), and XP by cluster.
+  - **Combined** adds up XP from every note, merges the skills by their `key`, and shows each project's track in turn. A skill both plans share gets points earned ÷ points possible across both × 100.
 - **Index:** every entry as a searchable list under the chart.
-- Drag a star and it stays where you drop it. The position is saved in this browser, and **Reset positions** under the chart puts every star back.
+- Drag a star and it stays where you drop it. The position is saved in this browser, and **Reset** in the toolbar puts every star back.
+- A new layout is worked out in the background, a few milliseconds at a time, so the page never freezes: while you resize, the chart stays up, dimmed, behind a "Charting the stars…" note, and the new one fades in. Layouts already worked out (per width and view) come back at once.
 
 ## Adding what you learned
 
-Edit `journal.js` (and `stats.js` when you earn a milestone). Copy an entry under the right cluster and topic, and fill in its fields; the comment at the top of the file explains each one.
+Hexmoire's notes live in `journal.js` and `stats.js`; ChAIron's in `journal-chairon.js` and `stats-chairon.js`. Copy an entry under the right cluster and topic, and fill in its fields; the comment at the top of each file explains each one. Every entry needs `project` ("Hexmoire" or "ChAIron"): the filter and the badges come from it.
 
-- **Cluster icons:** give a cluster an `icon` for the emblem in its medallion (database, containers, terminal, network, compass, signpost, lamp, keyhole, question, book). The list is in the comment at the top of `journal.js`; anything else falls back to the book.
+- **The data files**, loaded in this order:
+  - `journal.js`: the clusters, Hexmoire's notes and Hexmoire's journey (`window.JOURNAL`).
+  - `journal-chairon.js`: ChAIron's notes and journey (`window.JOURNAL_CHAIRON`): `add` (entries for an existing cluster or topic), `newTopics`, `newClusters`, and `journey`.
+  - `merge.js`: folds ChAIron's notes into the clusters, so both projects share one sky, and sets `JOURNAL.journeys = { Hexmoire, ChAIron }` for the Journey switch.
+  - `stats.js` (`window.STATS`) and `stats-chairon.js` (`window.STATS_CHAIRON`): each project's skills, milestones and track. Shared skills use the same `key`, so Combined can merge them.
+  - If the ChAIron files are missing, the page still works: the Project switches and Combined simply don't appear.
+
+- **Cluster icons:** give a cluster an `icon` for the emblem in its medallion (database, containers, terminal, network, compass, signpost, lamp, keyhole, coin, spark, branch, question, book). The list is in the comment at the top of `journal.js`; anything else falls back to the book.
 - Ids must stay the same once you've reviewed an entry, because progress is saved against the id.
 - Review questions marked **draft** were written by Claude from your notes. Rewrite them in your own words, then set `mine: true`.
 - **Journey:** when you finish a step, add a stop to `journey` in `journal.js`: a short `label` for its card, `after` (the stops it grew out of), and the entries it taught. Mark a turning point with `kind: "misstep"`, and a return to an earlier topic with `kind: "revisit"` plus `loop: { to, label }`.
@@ -35,10 +50,11 @@ python3 -I -m http.server 8010 --bind 127.0.0.1
 open -a "Google Chrome" http://127.0.0.1:8010/
 ```
 
-Deep links: `#journal/<entry-id>`, `#study/<entry-id>`, `#journey` or `#stats`.
+Deep links: `#journal/<entry-id>`, `#study/<entry-id>`, `#journey`, `#journey/chairon`, `#journey/<stop-id>`, `#stats`, `#stats/chairon` or `#stats/combined`.
 
 ## Notes
 
 - One HTML file, React 18 and Babel from unpkg, no build step. Same approach as the DSA site.
 - `assets/sky/` is copied from the DSA site (soteras.dev's night sky).
-- Commit hashes are shown as plain text, because the Hexmoire repo is private.
+- Commit hashes are shown as plain text, because the project repos are private.
+- Saved progress, star positions and the view still use the `learning-journal:*` keys in localStorage (renaming them would lose them); the Project switch is `learning-journal:project`.

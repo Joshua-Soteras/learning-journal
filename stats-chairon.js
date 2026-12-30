@@ -1,0 +1,356 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// THE STATS: ChAIron — the Stats tab for my second project, a local-first personal
+// finance analyzer. Same shape as stats.js (window.STATS); read that file's header for
+// every field. What's different here:
+//
+//   proof      a ChAIron commit hash (from its git log) or a journal entry id. No proof,
+//              no points. Work that is written but not committed doesn't count yet.
+//   phase      the ChAIron roadmap milestone it belongs to: 0 = M0 Foundation … 5 = M5
+//              Setup & v1.0 (ROADMAP.md), or null if it's general.
+//   key        skills that are the same as in stats.js keep the same key and name (SQL, PY,
+//              TST, DOC, ING, WEB, AGT, OPS) so a combined view can merge them by key.
+//              New keys are ChAIron's own: LLM, FIN, GIT, DES.
+//   xpFrom     cluster / topic / entry ids in the shared star chart (journal.js plus
+//              journal-chairon.js via merge.js). Only ChAIron-tagged entries count here.
+//
+// ChAIron's roadmap has six milestones and no smaller phases, so each milestone is one
+// phase: phases[n].milestone === milestones[n].id ("M0" … "M5").
+// ─────────────────────────────────────────────────────────────────────────────
+
+window.STATS_CHAIRON = {
+  asOf: "2026-12-29",
+  who: "JOSH SOTERAS",
+  job: "Building ChAIron",
+  source: "ChAIron ROADMAP.md (milestones M0–M5), docs/SDD.md, and its git log",
+
+  xp: {
+    perEntry: 10,
+    perPrompt: 2,
+    perCommit: 5,
+    perMisstep: 5,
+    perReview: 1,
+    perBox: 2,
+    levelBase: 100,
+    levelStep: 50,
+  },
+
+  ranks: [
+    { at: 0, name: "NOVICE" },
+    { at: 25, name: "APPRENTICE" },
+    { at: 50, name: "ADEPT" },
+    { at: 75, name: "EXPERT" },
+    { at: 90, name: "MASTER" },
+  ],
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // SKILLS — shared with Hexmoire first (same keys), then ChAIron's own
+  // ═══════════════════════════════════════════════════════════════════════
+  skills: [
+    {
+      key: "SQL", name: "Databases & SQL",
+      blurb: "A 15-table SQLite model, SQLAlchemy engines with the right PRAGMAs, Alembic migrations, and the queries behind every number.",
+      xpFrom: ["sql"],
+      milestones: [
+        { title: "Design the data model: ER diagram, 15 tables, merchant grouping (ADR-0010)", pts: 8, phase: 0, proof: "e8d19d5", date: "2026-12-29" },
+        { title: "A connection layer: rw and read-only engines with foreign_keys, WAL and query_only", pts: 10, phase: 0 },
+        { title: "Table models for all 15 tables (SDD §4.1)", pts: 10, phase: 0 },
+        { title: "First Alembic migration, reviewed against the design, applied with upgrade head", pts: 10, phase: 0 },
+        { title: "Seed the default category taxonomy", pts: 4, phase: 0 },
+        { title: "Dedup keys and unique constraints; an import rolls back as one transaction", pts: 14, phase: 1 },
+        { title: "An analytics layer with standard filters, exact to the cent", pts: 18, phase: 3 },
+        { title: "The AI's tools query through a read-only connection that can't write", pts: 12, phase: 4 },
+        { title: "Data export and wipe", pts: 6, phase: 5 },
+        { title: "Indexes and query plans that keep 24 months of data fast", pts: 8, phase: null },
+      ],
+    },
+    {
+      key: "PY", name: "Python & tooling",
+      blurb: "The FastAPI backend: uv, a Settings class, validators, adapters, background jobs and a setup CLI.",
+      xpFrom: ["python"],
+      milestones: [
+        { title: "Manage the backend with uv: dependencies and a lockfile", pts: 5, phase: 0, proof: "633939c", date: "2026-12-28" },
+        { title: "A Settings class (pydantic-settings) that reads the environment once", pts: 6, phase: 0, proof: "30c8746", date: "2026-12-28" },
+        { title: "The editor finds the venv and type-checks imports (pyrightconfig.json)", pts: 3, phase: 0, proof: "b34b93c", date: "2026-12-28" },
+        { title: "Validators and properties: resolve DATA_DIR, one db_path", pts: 4, phase: 0 },
+        { title: "Money helpers: Decimal to integer cents, with tests", pts: 8, phase: 1 },
+        { title: "A SourceAdapter interface with Chase CSV and QFX adapters behind it", pts: 12, phase: 1 },
+        { title: "Pydantic models for structured LLM output and tool arguments", pts: 12, phase: 2 },
+        { title: "A background job queue with progress over SSE", pts: 16, phase: 2 },
+        { title: "The chairon setup command", pts: 14, phase: 5 },
+        { title: "Lint, format and type-check in the loop (ruff, Pyright)", pts: 12, phase: null },
+        { title: "Profile and speed up a real hot path", pts: 8, phase: null },
+      ],
+    },
+    {
+      key: "TST", name: "Testing & evaluation",
+      blurb: "Synthetic data with an answer key, tests without the network, and an eval set for the categorizer.",
+      xpFrom: ["py-pytest", "sql-testing"],
+      milestones: [
+        { title: "Health endpoint tests with Ollama's HTTP mocked: no network needed", pts: 8, phase: 0, proof: "30c8746", date: "2026-12-28" },
+        { title: "Synthetic Chase fixtures: 24 months, 34 edge cases and an answer key", pts: 10, phase: 0, proof: "da49258", date: "2026-12-29" },
+        { title: "Frontend smoke tests with Vitest and React Testing Library", pts: 5, phase: 0, proof: "2435236", date: "2026-12-29" },
+        { title: "Config and db tests on a temporary database (PRAGMAs, read-only refuses writes)", pts: 8, phase: 0 },
+        { title: "Tests run on every push (CI)", pts: 10, phase: 0 },
+        { title: "Import tests: zero dupes on re-import, overlapping files, transfers", pts: 14, phase: 1 },
+        { title: "A labelled eval set and eval script for categorization", pts: 15, phase: 2 },
+        { title: "Analytics checked to the cent against the fixture answer key", pts: 12, phase: 3 },
+        { title: "Agent tests: number guard, invalid tool calls, bounded rounds", pts: 10, phase: 4 },
+        { title: "A model self-test at setup", pts: 8, phase: 5 },
+      ],
+    },
+    {
+      key: "DOC", name: "Docker & Compose",
+      blurb: "One docker compose up that serves the app, talks to Ollama on the host, and installs the same everywhere.",
+      xpFrom: ["docker"],
+      milestones: [
+        { title: "Keep secrets out of git: .env.example, data/ ignored", pts: 4, phase: 0, proof: "783895e", date: "2026-12-27" },
+        { title: "A multi-stage Dockerfile: build the frontend, serve it from FastAPI", pts: 20, phase: 0 },
+        { title: "docker compose up serves the app with data in a volume", pts: 16, phase: 0 },
+        { title: "A healthcheck on the app container", pts: 8, phase: 0 },
+        { title: "Reach Ollama on the host from inside the container", pts: 14, phase: 2 },
+        { title: "Lean, safe images: slim base, non-root", pts: 14, phase: 5 },
+        { title: "The install works on macOS, Windows and Linux", pts: 16, phase: 5 },
+        { title: "Debug a container from its logs", pts: 8, phase: null },
+      ],
+    },
+    {
+      key: "ING", name: "Ingestion & parsing",
+      blurb: "Getting bank data in correctly: Chase CSV and QFX, dedup, transfers, preview and rollback.",
+      xpFrom: ["money"],
+      milestones: [
+        { title: "Research Chase export formats: CSV and QFX structure, lookback, row cap", pts: 6, phase: 1, proof: "501981e", date: "2026-12-27" },
+        { title: "A Chase checking and savings CSV adapter", pts: 14, phase: 1 },
+        { title: "A QFX/OFX adapter with FITIDs", pts: 12, phase: 1 },
+        { title: "Dedup by content key: zero dupes on re-import", pts: 16, phase: 1 },
+        { title: "Pair transfers between checking and savings", pts: 10, phase: 1 },
+        { title: "Import preview, commit and rollback", pts: 14, phase: 1 },
+        { title: "Coverage, truncation and balance-continuity checks", pts: 12, phase: 1 },
+        { title: "An inbox folder watcher", pts: 8, phase: 1 },
+        { title: "Merchant normalization and aliases (Tier 0)", pts: 8, phase: 2 },
+      ],
+    },
+    {
+      key: "WEB", name: "Web backend & frontend",
+      blurb: "FastAPI plus a React, TypeScript and Tailwind app: import hub, Judgment queue, dashboard and chat.",
+      xpFrom: ["py-http"],
+      milestones: [
+        { title: "A FastAPI app with /api/health", pts: 8, phase: 0, proof: "30c8746", date: "2026-12-28" },
+        { title: "An app shell: Vite, React, TS, Tailwind, 5 routes, plain mode, health badge", pts: 10, phase: 0, proof: "2435236", date: "2026-12-29" },
+        { title: "FastAPI serves the built frontend", pts: 6, phase: 0 },
+        { title: "The import API and Ingestion Hub (drag and drop, preview)", pts: 12, phase: 1 },
+        { title: "The Judgment queue: one-tap decisions", pts: 10, phase: 2 },
+        { title: "The dashboard: KPIs, the Styx Sankey, trends, a ledger with inline edits", pts: 20, phase: 3 },
+        { title: "Streaming chat drawer with A2UI chart components", pts: 18, phase: 4 },
+        { title: "An installable PWA for the phone", pts: 8, phase: 5 },
+        { title: "A responsive, accessible UI", pts: 8, phase: null },
+      ],
+    },
+    {
+      key: "AGT", name: "LLM agents & tool use",
+      blurb: "Ask ChAIron: a model that picks tools, never does the math, and shows the ledger behind every number.",
+      xpFrom: ["llm"],
+      milestones: [
+        { title: "Audit every model call: tokens and latency in llm_runs", pts: 10, phase: 2 },
+        { title: "A tool catalog with Pydantic argument models", pts: 14, phase: 4 },
+        { title: "An agent loop with bounded rounds and retries on invalid calls", pts: 18, phase: 4 },
+        { title: "The persona prompt, SKILL.md and plain mode", pts: 8, phase: 4 },
+        { title: "An A2UI builder: charts from query specs, never from model-written data", pts: 16, phase: 4 },
+        { title: "The \"Show the ledger\" trace", pts: 12, phase: 4 },
+        { title: "A number guard: every number traces back to a tool result", pts: 16, phase: 4 },
+        { title: "One-click prompts (Monthly Close Review, Audit Subscriptions)", pts: 6, phase: 4 },
+      ],
+    },
+    {
+      key: "OPS", name: "Cloud & DevOps",
+      blurb: "CI, releases and running it at home: hardware detection, model downloads, private phone access, backups.",
+      xpFrom: ["net-aws", "docker-aws"],
+      milestones: [
+        { title: "CI: lint and tests on every push (GitHub Actions)", pts: 20, phase: 0 },
+        { title: "Choose a license", pts: 4, phase: 0 },
+        { title: "Pin runtime versions (Ollama, the A2UI renderer)", pts: 6, phase: 4 },
+        { title: "Detect the hardware (NVIDIA, AMD, Apple, CPU) and pick a model", pts: 16, phase: 5 },
+        { title: "Download a model with progress and a digest check", pts: 16, phase: 5 },
+        { title: "Private phone access over Tailscale", pts: 10, phase: 5 },
+        { title: "Release v1.0 with release notes", pts: 12, phase: 5 },
+        { title: "Encrypted backups (restic) and a tested restore", pts: 16, phase: null },
+      ],
+    },
+    {
+      key: "LLM", name: "Local AI models",
+      blurb: "Running models on my own machine: Ollama, structured output, confidence, and working without a model at all.",
+      xpFrom: ["llm"],
+      milestones: [
+        { title: "Research local models and runtimes: Qwen3.5 tiers, Ollama, models.yaml", pts: 6, phase: 2, proof: "db34be9", date: "2026-12-27" },
+        { title: "Tell whether Ollama and the model are ready, and report reduced mode", pts: 6, phase: 0, proof: "30c8746", date: "2026-12-28" },
+        { title: "An LLMProvider interface with Ollama and OpenAI-compatible adapters", pts: 14, phase: 2 },
+        { title: "Structured output against a JSON schema, validated with Pydantic", pts: 16, phase: 2 },
+        { title: "Combined confidence and review routing, with a calibrated threshold", pts: 14, phase: 2 },
+        { title: "Correction memory (RapidFuzz) and a rule advisor", pts: 10, phase: 2 },
+        { title: "Measure accuracy against model size on the eval set", pts: 12, phase: 2 },
+        { title: "Reduced mode: everything but Tier 2 and chat works without a model", pts: 10, phase: 5 },
+        { title: "A hardware-aware model choice with a self-test", pts: 12, phase: 5 },
+      ],
+    },
+    {
+      key: "FIN", name: "Money & analytics",
+      blurb: "Integer cents, categories and realms, rules, subscriptions, anomalies: turning transactions into answers.",
+      xpFrom: ["money"],
+      milestones: [
+        { title: "Money as integer cents, negative = money out (ADR-0006)", pts: 4, phase: 0, proof: "db34be9", date: "2026-12-27" },
+        { title: "Group merchants under a parent (ADR-0010)", pts: 6, phase: 0, proof: "e8d19d5", date: "2026-12-29" },
+        { title: "An answer key: the 24 questions the test data must answer", pts: 10, phase: 0, proof: "da49258", date: "2026-12-29" },
+        { title: "A category taxonomy with the three realms", pts: 6, phase: 0 },
+        { title: "A rules engine (Tier 1), with rules learned from corrections", pts: 14, phase: 2 },
+        { title: "KPI formulas and an analytics layer exact to the cent", pts: 16, phase: 3 },
+        { title: "A recurring detector: subscriptions, price creep, renewals", pts: 16, phase: 3 },
+        { title: "Anomaly detection: over 20% above the 3-month average", pts: 10, phase: 3 },
+        { title: "Reimbursement suggestions and linking", pts: 10, phase: 3 },
+        { title: "Amortization with an amortized/cash toggle", pts: 8, phase: 3 },
+      ],
+    },
+    {
+      key: "GIT", name: "Git & GitHub",
+      blurb: "Branches, pull requests and issues: a develop/main flow I can run alone and others could join.",
+      xpFrom: ["git", "git-pull"],
+      milestones: [
+        { title: "Feature branches merged into develop through pull requests", pts: 8, phase: 0, proof: "6f2f0c7", date: "2026-12-27" },
+        { title: "A written workflow: branch names, conventional commits", pts: 4, phase: 0, proof: "972e0bc", date: "2026-12-27" },
+        { title: "Track work as GitHub Issues referenced from commits", pts: 4, phase: 0, proof: "30c8746", date: "2026-12-28" },
+        { title: "Work on two branches at once with worktrees", pts: 6, phase: 0 },
+        { title: "Move a commit to its own branch (cherry-pick, rebase)", pts: 8, phase: 0 },
+        { title: "Branch protection with required CI checks", pts: 12, phase: 0 },
+        { title: "Resolve a real merge conflict", pts: 10, phase: null },
+        { title: "Review a pull request: read the diff, ask for changes", pts: 12, phase: null },
+        { title: "Undo safely: revert, reset, reflog", pts: 10, phase: null },
+        { title: "A milestone release: develop into main, tag v1.0", pts: 12, phase: 5 },
+        { title: "Open-source hygiene: license, CONTRIBUTING, issue templates", pts: 14, phase: 5 },
+      ],
+    },
+    {
+      key: "DES", name: "Design & planning",
+      blurb: "Deciding before coding: requirements, design docs, ADRs, and keeping them true as the code lands.",
+      xpFrom: ["practices-planning", "sql-design"],
+      milestones: [
+        { title: "Requirements with IDs, scope and non-goals (SRS)", pts: 8, phase: 0, proof: "db34be9", date: "2026-12-27" },
+        { title: "A design doc and 4+1 architecture views (SDD)", pts: 8, phase: 0, proof: "db34be9", date: "2026-12-27" },
+        { title: "An ADR for each big decision", pts: 6, phase: 0, proof: "db34be9", date: "2026-12-27" },
+        { title: "Revise the design from research (SDD revision table)", pts: 4, phase: 0, proof: "972e0bc", date: "2026-12-27" },
+        { title: "Spec what the test data must prove (SDD §9.1)", pts: 4, phase: 0, proof: "e8d19d5", date: "2026-12-29" },
+        { title: "Answer the 10 spec questions the fixtures raised", pts: 6, phase: 0 },
+        { title: "Design the tool catalog and API before building them", pts: 12, phase: 4 },
+        { title: "A README install guide for every platform", pts: 12, phase: 5 },
+        { title: "Keep the docs true as the code changes", pts: 12, phase: null },
+        { title: "A threat model of where the data goes", pts: 14, phase: null },
+        { title: "A retrospective at the end of each milestone", pts: 14, phase: null },
+      ],
+    },
+  ],
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // THE PROJECT TRACK — ChAIron's 6 roadmap milestones, one phase each (ROADMAP.md)
+  // ═══════════════════════════════════════════════════════════════════════
+  milestones: [
+    { id: "M0", name: "Foundation", goal: "A runnable skeleton." },
+    { id: "M1", name: "Ingestion", goal: "Get Chase data in correctly." },
+    { id: "M2", name: "Categorization", goal: "Every transaction gets a category." },
+    { id: "M3", name: "Dashboard", goal: "See where the money goes." },
+    { id: "M4", name: "Ask ChAIron", goal: "Talk to your finances." },
+    { id: "M5", name: "Setup & v1.0", goal: "Anyone can install it." },
+  ],
+  phases: [
+    {
+      n: 0, name: "Foundation", milestone: "M0", status: "progress",
+      doneWhen: "docker compose up serves an empty app; the database migrates; synthetic fixtures exist; CI runs tests.",
+      build: [
+        { item: "Monorepo scaffold (#1)", done: true, proof: "783895e" },
+        { item: "FastAPI app, config, health endpoint, uv project (#2)", done: true, proof: "30c8746" },
+        { item: "SQLAlchemy and Alembic added (#3)", done: true, proof: "8bacf80" },
+        { item: "config.py and db.py: PRAGMAs, rw and read-only engines (#3; written, not committed)", done: false },
+        { item: "Tests for config and db (#3)", done: false },
+        { item: "15 table models and the first migration (#3)", done: false },
+        { item: "/api/health reports the real database status (#3)", done: false },
+        { item: "Seed the category taxonomy (#4)", done: false },
+        { item: "Frontend app shell with smoke tests (#5)", done: true, proof: "2435236" },
+        { item: "Frontend shell checked in a browser and merged (#5)", done: false },
+        { item: "Synthetic Chase CSV fixtures and answer key (#7)", done: true, proof: "da49258" },
+        { item: "QFX fixtures and the 10 open spec questions (#7)", done: false },
+        { item: "FastAPI serves the frontend; Dockerfile and docker-compose.yml (#6)", done: false },
+        { item: "CI: lint and tests on push (#8)", done: false },
+        { item: "Choose a license (#9)", done: false },
+      ],
+    },
+    {
+      n: 1, name: "Ingestion", milestone: "M1", status: "todo",
+      doneWhen: "Import checking and savings CSV/QFX with a preview; zero dupes on re-import; transfers detected; rollback works.",
+      build: [
+        { item: "Money helpers (Decimal to cents)", done: false },
+        { item: "SourceAdapter interface and Chase CSV adapter", done: false },
+        { item: "Chase QFX/OFX adapter (FITID)", done: false },
+        { item: "Dedup by content key, FITID as a supporting signal", done: false },
+        { item: "Transfer pairing, checking and savings", done: false },
+        { item: "Import preview, commit, rollback API", done: false },
+        { item: "Ingestion Hub UI", done: false },
+        { item: "Inbox folder watcher", done: false },
+        { item: "Coverage and truncation checks", done: false },
+        { item: "FITID stability check", done: false },
+        { item: "Confirm Chase details and decide external card payments", done: false },
+      ],
+    },
+    {
+      n: 2, name: "Categorization", milestone: "M2", status: "todo",
+      doneWhen: "Tiers 0, 1 and 1.5 work; Tier 2 via Ollama with schema output; the Judgment queue; rules from corrections; an eval script.",
+      build: [
+        { item: "Tier 0 merchant normalization and aliases", done: false },
+        { item: "Tier 1 rules engine with API and UI", done: false },
+        { item: "Tier 1.5 correction memory (RapidFuzz)", done: false },
+        { item: "LLMProvider interface, Ollama and OpenAI-compatible adapters", done: false },
+        { item: "Tier 2 structured categorization and llm_runs audit", done: false },
+        { item: "Combined confidence and review routing", done: false },
+        { item: "Background job queue with progress over SSE", done: false },
+        { item: "Judgment queue UI", done: false },
+        { item: "Rule advisor", done: false },
+        { item: "Labelled eval set and eval script", done: false },
+      ],
+    },
+    {
+      n: 3, name: "Dashboard", milestone: "M3", status: "todo",
+      doneWhen: "KPIs, the Styx Sankey, trends, realms, the ledger, the subscriptions radar, anomalies and reimbursements.",
+      build: [
+        { item: "Analytics layer with standard filters and exact-value tests", done: false },
+        { item: "KPI cards, Styx Sankey, trend, realms, top merchants", done: false },
+        { item: "Anomaly detection", done: false },
+        { item: "Ledger view with filters and inline edits", done: false },
+        { item: "Recurring detector and Subscriptions view", done: false },
+        { item: "Reimbursement suggestions and linking", done: false },
+        { item: "Amortization and the amortized/cash toggle", done: false },
+      ],
+    },
+    {
+      n: 4, name: "Ask ChAIron", milestone: "M4", status: "todo",
+      doneWhen: "A tool catalog, an agent loop, A2UI charts, the \"Show the ledger\" trace, the persona and plain mode.",
+      build: [
+        { item: "Tool catalog with Pydantic argument models", done: false },
+        { item: "Agent loop with bounded rounds and retries", done: false },
+        { item: "SKILL.md, persona prompt, plain mode", done: false },
+        { item: "A2UI builder and frontend components", done: false },
+        { item: "Chat streaming over SSE and the drawer UI", done: false },
+        { item: "\"Show the ledger\" trace", done: false },
+        { item: "Number guard", done: false },
+        { item: "One-click prompts", done: false },
+      ],
+    },
+    {
+      n: 5, name: "Setup & v1.0", milestone: "M5", status: "todo",
+      doneWhen: "Hardware detection, model download and self-test, reduced-mode polish, a PWA, the README, a demo dataset and a license.",
+      build: [
+        { item: "chairon setup: hardware detection, models.yaml, download, digest check, self-test", done: false },
+        { item: "Reduced-mode UX and model detection", done: false },
+        { item: "PWA manifest and service worker", done: false },
+        { item: "Demo dataset mode", done: false },
+        { item: "Data export and wipe", done: false },
+        { item: "README install guide (macOS, Windows, Linux, Tailscale)", done: false },
+        { item: "v1.0 release", done: false },
+      ],
+    },
+  ],
+};

@@ -7,7 +7,7 @@
 //
 //   cluster   → a big medallion (SQL tables, Docker, …)
 //               icon: the emblem drawn inside it. One of: database, containers, terminal,
-//               network, compass, signpost, lamp, keyhole, question, book (missing or unknown → book;
+//               network, compass, signpost, lamp, keyhole, coin, spark, branch, question, book (missing or unknown → book;
 //               a sealed cluster with no icon shows question)
 //   topic     → a small sigil inside a cluster (optional: a cluster can hold entries directly)
 //   entry     → a four-pointed star: one thing you learned
@@ -35,7 +35,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 window.JOURNAL = {
-  title: "Learning Journal",
+  title: "Codex",
   asOf: "2026-12-27",
 
   // how the clusters connect, top to bottom
@@ -1661,7 +1661,7 @@ Tips I noted:
           entries: [
             {
               id: "rule-mastery", label: "Understand, use, break", title: "Understand the rule, use the rule, break the rule",
-              date: "2026-12-26", project: "Hayyoth: \"Going low-level doesn't make you safe from AI\"",
+              date: "2026-12-26", source: "Hayyoth: \"Going low-level doesn't make you safe from AI\"",
               notes: `From Hayyoth's video "Going low-level doesn't make you safe from AI" (2026-12-26, http://www.youtube.com/watch?v=9zVnGz-Sj4E). He doesn't speak: he types into a spreadsheet and sticky notes, and ends on:
 
 \`\`\`

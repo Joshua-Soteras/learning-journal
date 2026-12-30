@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Learning Journal</title>
+  <title>Codex — Everything I've learned</title>
   <meta name="description" content="What I've learned, by topic: a star chart of notes, with a study mode for daily review." />
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
@@ -71,31 +71,69 @@
     button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
     a { color: var(--glow); }
 
-    /* ── nav ── */
-    .lj-nav {
-      display: flex; align-items: center; gap: 4px; padding: 10px 20px; position: sticky; top: 0; z-index: 20;
-      background: rgba(10, 18, 22, 0.78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--line); overflow-x: auto;
+    /* ── the title bar, after soteras.dev's main menu (components/MenuShell.tsx): the crest and name on the left, the
+       entries as game-menu items with a Latin line under each, the sword as the pointer and a light streak under the
+       open one, and a rule that is bright in the middle. Static: no backdrop blur, nothing animating every frame. ── */
+    :root { --bar-h: 49px; --arcane: #5f98ee; --blade-tip: #ffffff; }
+    .lj-bar { position: sticky; top: 0; z-index: 20; height: var(--bar-h); transform: translateZ(0);
+      background: linear-gradient(180deg, rgba(10, 18, 22, 0.97), rgba(10, 18, 22, 0.9)); }
+    .lj-bar-row { height: 100%; display: flex; align-items: center; gap: 12px; padding: 0 20px; overflow-x: auto; scrollbar-width: none; }
+    .lj-bar-row::-webkit-scrollbar { display: none; }
+    .lj-bar-rule { position: absolute; inset: auto 0 0 0; height: 1px; pointer-events: none;
+      background: linear-gradient(90deg, transparent, rgba(220, 230, 238, 0.4) 25%, rgba(168, 208, 255, 0.7) 50%, rgba(220, 230, 238, 0.4) 75%, transparent); }
+    .lj-brand { display: flex; align-items: center; gap: 9px; flex: none; text-decoration: none; margin-right: 18px; }
+    .lj-brand svg { width: 20px; height: 20px; color: var(--glow); flex: none; }
+    .lj-brand-name { font-family: 'Cinzel', serif; font-weight: 700; font-size: 14px; letter-spacing: 0.16em; color: var(--glow); text-shadow: 0 0 10px rgba(95, 152, 238, 0.6); }
+    /* the tabs, as on soteras.dev's menu: the open one's name glows with a light streak under it, the sword points
+       at the one under the mouse */
+    .lj-menu { display: flex; align-items: center; gap: 6px; flex: none; }
+    .lj-mi { position: relative; display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px 0 34px; background: none; border: none; cursor: pointer; outline: none; }
+    .lj-mi-label { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(220, 230, 238, 0.6); transition: color 0.2s, text-shadow 0.2s; }
+    .lj-mi-due { font-size: 10px; padding: 1px 7px; border-radius: 99px; background: rgba(232, 196, 126, 0.12); color: var(--gold); }
+    .lj-mi.is-active .lj-mi-label { color: var(--foreground); text-shadow: 0 0 10px rgba(168, 208, 255, 0.7), 0 0 22px rgba(168, 208, 255, 0.3); }
+    .lj-mi:focus-visible .lj-mi-label { color: var(--foreground); }
+    .lj-mi-streak { position: absolute; left: 30px; right: 8px; bottom: 3px; height: 2px; opacity: 0; transition: opacity 0.2s;
+      background: linear-gradient(90deg, transparent, var(--arcane) 30%, var(--glow) 60%, transparent); box-shadow: 0 0 8px var(--arcane); }
+    .lj-mi.is-active .lj-mi-streak { opacity: 1; }
+    .lj-mi-sword { position: absolute; left: 4px; top: 50%; margin-top: -4.5px; width: 26px; height: 9px; opacity: 0; transition: opacity 0.15s; }
+    .lj-mi-sword svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 0 4px var(--glow)); }
+    .lj-mi:focus-visible .lj-mi-sword { opacity: 1; }
+    .lj-mi:focus-visible .lj-mi-sword svg { animation: lj-nudge 1.2s ease-in-out infinite; }
+    @media (hover: hover) {
+      .lj-mi:hover .lj-mi-label { color: var(--foreground); }
+      .lj-mi:hover .lj-mi-sword { opacity: 1; }
+      .lj-mi:hover .lj-mi-sword svg { animation: lj-nudge 1.2s ease-in-out infinite; }
+      .lj-menu:hover .lj-mi:not(:hover) .lj-mi-sword { opacity: 0; }
     }
-    .lj-wordmark { font-family: 'Cinzel', serif; font-size: 14px; font-weight: 700; letter-spacing: 0.16em; color: var(--glow); text-shadow: 0 0 10px rgba(95,152,238,0.6); margin-right: 16px; white-space: nowrap; }
-    .lj-tab {
-      font-size: 12px; padding: 5px 14px; border-radius: 6px; border: 1px solid var(--line); background: transparent;
-      color: #6f8697; cursor: pointer; white-space: nowrap; display: flex; align-items: center; gap: 6px; transition: all .15s;
-    }
-    .lj-tab[aria-selected="true"] { border-color: #2c4f7a; background: #13243a; color: #5f98ee; }
-    .lj-tab-tag { font-size: 10px; padding: 1px 6px; border-radius: 99px; background: #0f1c22; color: #6f8697; }
-    .lj-tab[aria-selected="true"] .lj-tab-tag { background: #2c4f7a; color: var(--glow); }
-    .lj-tab-tag.due { color: var(--gold); }
-    .lj-home { margin-left: auto; padding-left: 16px; font-size: 12px; white-space: nowrap; color: var(--muted); text-decoration: none; }
+    @keyframes lj-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(3px); } }
+    @media (prefers-reduced-motion: reduce) { .lj-mi-sword svg { animation: none !important; } }
+    .lj-home { margin-left: auto; padding-left: 16px; font-size: 12px; white-space: nowrap; color: var(--muted); text-decoration: none; flex: none; }
     .lj-home:hover { color: var(--glow); }
-    @media (max-width: 520px) { .lj-wordmark, .lj-tab-tag:not(.due) { display: none; } .lj-nav { padding: 10px 12px; } .lj-home { padding-left: 8px; } }
+    @media (max-width: 620px) {
+      .lj-bar-row { padding: 0 10px; gap: 4px; }
+      .lj-brand { margin-right: 4px; }
+      .lj-brand-name { display: none; }
+      .lj-menu { gap: 0; }
+      .lj-mi { padding: 0 7px; }
+      .lj-mi-label { font-size: 11px; letter-spacing: 0.1em; }
+      .lj-mi-sword { display: none; }
+      .lj-mi-streak { left: 6px; right: 6px; }
+      .lj-home { padding-left: 6px; font-size: 10.5px; }
+    }
 
     /* ── page ── */
     .lj-page { padding: 2rem 1rem 4rem; }
     .lj-wrap { max-width: 1180px; margin: 0 auto; }
+    .lj-wrap-wide { max-width: 1400px; }   /* the Journal's heading lines up with the chart and its side window */
     .lj-head { border-bottom: 1px solid var(--line); padding-bottom: 1.2rem; margin-bottom: 1rem; }
-    .lj-badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: #5f98ee; background: #13243a; border: 1px solid #2c4f7a; border-radius: 4px; padding: 3px 10px; margin-bottom: 12px; }
     .lj-head h1 { font-size: clamp(1.4rem, 4vw, 2rem); color: #f2f6fa; margin-bottom: 8px; }
+    .lj-head h1 .lj-h1-more { font-size: 0.62em; letter-spacing: 0.06em; color: #b9cbe0; font-weight: 700; }
+    .lj-head h1 .lj-h1-dash { color: var(--glow); opacity: 0.6; margin: 0 0.35em; font-weight: 400; }
+    /* the chart's facts, under the title: counts, and per project when there's more than one */
+    .lj-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 10px; font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+    .lj-facts b { color: #eef4ff; font-weight: 600; letter-spacing: 0.04em; margin-right: 5px; font-size: 13px; }
+    .lj-facts .lj-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+    .lj-facts .sep { width: 1px; height: 12px; background: var(--line); }
     .lj-sub { font-size: 13px; color: var(--muted); line-height: 1.6; max-width: 760px; }
 
     /* ── study bar ── */
@@ -136,15 +174,33 @@
     .rm-motion .rm-march { animation: rm-march 0.9s linear infinite; }
     @keyframes rm-march { to { stroke-dashoffset: -22; } }
     .cn-graph { max-width: 1400px; margin: 0 auto; }
-    .cn-info { max-width: 1180px; margin: 0 auto 4px; height: 70px; overflow: hidden; font-size: 12.5px; line-height: 1.7; color: #c0ced8; }
-    @media (max-width: 640px) { .cn-info { height: 120px; } }
-    .cn-info-title { font-family: 'Cinzel', serif; font-size: 16px; font-weight: 700; letter-spacing: 0.08em; color: var(--glow); margin-right: 12px; }
-    .cn-info-kind { font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
-    .cn-box { width: 100%; }
+    .cn-box { width: 100%; position: relative; }
+    .cn-box.cn-empty { min-height: 60vh; }
+    .cn-box.cn-charting { overflow: clip; }   /* clip, not hidden: hidden would stop the veil from sticking */
+    /* while the next layout is worked out in the background, the current chart stays up, dimmed and still */
+    .cn-box > svg { transition: opacity 0.25s; animation: cn-arrive 0.5s ease-out; }
+    .cn-box.cn-charting > svg { opacity: 0.35; pointer-events: none; }
+    @keyframes cn-arrive { from { opacity: 0; } to { opacity: 1; } }
+    /* the loading veil: sticky so it stays in view on a tall chart; the spinner only animates transform, which the
+       compositor keeps running while the page is busy working out the layout */
+    .cn-loading { position: sticky; top: 40vh; height: 0; z-index: 2; display: flex; justify-content: center; align-items: flex-start; pointer-events: none; }
+    .cn-loading-pill { flex: none; display: flex; gap: 12px; align-items: center; margin-top: 28px; padding: 9px 20px 9px 12px; line-height: 1; border-radius: 999px;
+      background: rgba(8, 16, 24, 0.82); border: 1px solid rgba(169, 200, 251, 0.18); box-shadow: 0 0 30px rgba(8, 16, 24, 0.9); }
+    .cn-loading { font: 11px/1 "Fira Code", ui-monospace, monospace; letter-spacing: 0.18em; text-transform: uppercase; color: #a9c8fb; }
+    /* the spinner animates only transform and opacity, so the compositor runs it on its own thread: no layout,
+       no repaint, and it keeps turning even while the page is busy. The glow is a still gradient behind it, not a filter */
+    .cn-loading-orb { position: relative; width: 26px; height: 26px; flex: none; }
+    .cn-loading-orb::before { content: ""; position: absolute; inset: -9px; border-radius: 50%;
+      background: radial-gradient(closest-side, rgba(169, 200, 251, 0.45), rgba(169, 200, 251, 0) 70%);
+      animation: cn-breathe 2.4s ease-in-out infinite; will-change: opacity; }
+    .cn-loading-star { position: absolute; inset: 0; animation: cn-spin 2.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; will-change: transform; }
+    @keyframes cn-spin { to { transform: rotate(360deg); } }
+    @keyframes cn-breathe { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .cn-loading-star { animation-duration: 12s; } .cn-loading-orb::before { animation: none; } .cn-box > svg { animation: none; } }
     .cn-box > svg { display: block; overflow: visible; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
     .cn-node { cursor: pointer; transition: opacity 0.2s; }
     .cn-node:active { cursor: grabbing; }
-    .cn-key { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 22px; margin-top: 8px; font-size: 11px; color: var(--muted); list-style: none; }
+    .cn-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; padding-top: 6px; font-size: 11px; color: var(--muted); list-style: none; }
     .cn-key li { display: flex; align-items: center; gap: 6px; }
     .cn-link { background: none; border: none; padding: 0 8px 0 0; cursor: pointer; color: var(--glow); text-decoration: underline; text-decoration-color: rgba(168, 208, 255, 0.35); text-underline-offset: 3px; }
     .cn-link:hover { color: #fff; text-decoration-color: #fff; }
@@ -157,8 +213,122 @@
     .cn-label-topic { font-size: 14.5px; font-weight: 600; fill: #eef3fb; }
     .cn-label-sealed { font-weight: 500; fill: #a9bac6; }
     .cn-label-lesson { font-size: 14.5px; font-weight: 700; fill: #cfe0ff; }
-    .cn-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 12px; margin: 0 auto 10px; max-width: 1180px; }
-    @media (max-width: 640px) { .cn-controls { justify-content: center; } }
+    /* the chart beside its side window: the window stays in view (sticky) while the tall chart scrolls by */
+    .cn-layout { display: grid; grid-template-columns: 336px minmax(0, 1fr); gap: 24px; align-items: start; }
+    .cn-side { position: sticky; top: calc(var(--bar-h) + 14px); z-index: 3; max-height: calc(100vh - var(--bar-h) - 28px); overflow-y: auto; scrollbar-width: thin; }
+    .cn-main { min-width: 0; }
+    .cn-layout.is-folded { grid-template-columns: minmax(0, 1fr); }
+    .cn-side { animation: cn-side-in 0.25s ease-out; }
+    @keyframes cn-side-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+    /* the folded window: a tab pinned to the chart's corner (no height of its own, so the chart doesn't move down) */
+    .cn-side-tab-wrap { position: sticky; top: calc(var(--bar-h) + 14px); height: 0; z-index: 3; }
+    .cn-side-tab { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px 0 11px; cursor: pointer;
+      border: 1px solid rgba(220, 230, 238, 0.24); background: linear-gradient(180deg, rgba(102, 116, 143, 0.3), rgba(10, 18, 22, 0.85));
+      box-shadow: inset 0 0 0 3px rgba(10, 18, 22, 0.4), inset 0 0 0 4px rgba(220, 230, 238, 0.14), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+      font: 700 11px/1 'Cinzel', serif; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(220, 230, 238, 0.85); transition: border-color 0.2s, color 0.2s; }
+    .cn-side-tab:hover { border-color: rgba(168, 208, 255, 0.6); color: #fff; }
+    .cn-side-tab svg { color: var(--glow); }
+    .cn-options-acts { display: inline-flex; align-items: center; gap: 12px; }
+    .cn-options-fold svg { color: var(--glow); }
+    @media (prefers-reduced-motion: reduce) { .cn-side { animation: none; } }
+    @media (max-width: 900px) {
+      .cn-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .cn-side { position: static; max-height: none; }
+      .cn-side .cn-focus, .cn-side .cn-focus-head { display: none; }   /* above the chart it would be out of reach */
+    }
+    .cn-sub-head { margin-top: 12px; }
+    .cn-side .cn-key { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; padding: 4px 6px 2px 10px; }
+    .cn-focus { min-height: 112px; padding: 6px 6px 2px 10px; font-size: 12px; line-height: 1.6; color: #c0ced8; }
+    .cn-focus-none { color: var(--muted); font-style: italic; padding-top: 6px; }
+    .cn-focus-title { font-family: 'Cinzel', serif; font-size: 15px; font-weight: 700; letter-spacing: 0.06em; line-height: 1.35; color: var(--glow); }
+    .cn-focus-kind { margin: 3px 0 6px; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.12em; line-height: 1.5; color: var(--muted); }
+    .cn-focus .lj-projs { margin: 0 0 6px; }
+    .cn-focus-text { color: #9fb2bf; }
+    /* after soteras.dev's arms window: a slate panel, a second line set inside its edge, a faint woven texture,
+       filigree in the corners */
+    .cn-options { position: relative; padding: 12px 14px 14px; border: 1px solid rgba(220, 230, 238, 0.24);
+      background: radial-gradient(circle, rgba(220, 230, 238, 0.055) 0.8px, transparent 1.3px) 0 0 / 7px 7px,
+        linear-gradient(180deg, rgba(102, 116, 143, 0.24), rgba(10, 18, 22, 0.62));
+      box-shadow: inset 0 0 0 4px rgba(10, 18, 22, 0.4), inset 0 0 0 5px rgba(220, 230, 238, 0.17), 0 10px 30px -16px rgba(0, 0, 0, 0.55); }
+    .cn-corner { position: absolute; width: 22px; height: 22px; pointer-events: none; stroke: currentColor; color: rgba(220, 230, 238, 0.5); }
+    .cn-corner-tl { top: 0; left: 0; } .cn-corner-tr { top: 0; right: 0; transform: scaleX(-1); }
+    .cn-corner-bl { bottom: 0; left: 0; transform: scaleY(-1); } .cn-corner-br { bottom: 0; right: 0; transform: scale(-1); }
+    .cn-options-head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 8px 10px; margin-bottom: 4px;
+      font-family: 'Cinzel', serif; font-size: 12px; font-weight: 700; letter-spacing: 0.24em; text-transform: uppercase; color: rgba(220, 230, 238, 0.85);
+      border-bottom: 1px solid; border-image: linear-gradient(90deg, rgba(220, 230, 238, 0.35), rgba(168, 208, 255, 0.5) 40%, transparent) 1; }
+    .cn-options-help { display: inline-flex; align-items: center; gap: 6px; background: none; border: none; cursor: pointer; font: 10px/1 'Fira Code', monospace;
+      letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); padding: 4px 2px; }
+    .cn-options-help b { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; font: 700 10px/1 'Cinzel', serif; color: var(--glow); }
+    .cn-options-help b::before { content: ""; position: absolute; inset: 2px; border: 1px solid rgba(168, 208, 255, 0.45); transform: rotate(45deg); }
+    .cn-options-help:hover, .cn-options-help[aria-expanded="true"] { color: #fff; }
+    .cn-opts { list-style: none; }
+    /* a row: the sword points at it on hover or focus, like the menu */
+    .cn-opt { position: relative; display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 8px; min-height: 34px; padding: 0 4px 0 34px; outline: none; border-radius: 3px; }
+    .cn-opt::after { content: ""; position: absolute; left: 30px; right: 4px; bottom: 2px; height: 1px; opacity: 0; transition: opacity 0.2s;
+      background: linear-gradient(90deg, transparent, var(--arcane) 30%, var(--glow) 60%, transparent); }
+    .cn-opt-sword { position: absolute; left: 2px; top: 50%; margin-top: -4.5px; width: 26px; height: 9px; opacity: 0; transition: opacity 0.15s; }
+    .cn-opt-sword svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 0 4px var(--glow)); }
+    .cn-opt:focus-visible .cn-opt-sword, .cn-opt:focus-visible::after { opacity: 1; }
+    .cn-opt:focus-visible .cn-opt-sword svg { animation: lj-nudge 1.2s ease-in-out infinite; }
+    @media (hover: hover) {
+      .cn-opt:hover .cn-opt-sword, .cn-opt:hover::after { opacity: 1; }
+      .cn-opt:hover .cn-opt-sword svg { animation: lj-nudge 1.2s ease-in-out infinite; }
+      .cn-opts:hover .cn-opt:not(:hover) .cn-opt-sword, .cn-opts:hover .cn-opt:not(:hover)::after { opacity: 0; }
+      .cn-opt:hover .cn-opt-label { color: var(--foreground); }
+    }
+    .cn-opt-label { font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: rgba(220, 230, 238, 0.6); transition: color 0.2s; }
+    .cn-opt-pick { display: flex; align-items: center; justify-content: space-between; min-width: 0; }
+    .cn-opt-arrow { width: 24px; height: 26px; background: none; border: none; cursor: pointer; font-size: 18px; line-height: 1; color: rgba(168, 208, 255, 0.55); transition: color 0.15s, transform 0.15s; }
+    .cn-opt-arrow:hover { color: #fff; text-shadow: 0 0 8px var(--glow); }
+    .cn-opt-arrow:first-child:active { transform: translateX(-2px); } .cn-opt-arrow:last-child:active { transform: translateX(2px); }
+    .cn-opt-value { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; background: none; border: none; cursor: pointer;
+      font-size: 12.5px; letter-spacing: 0.06em; color: #f2f6fa; text-shadow: 0 0 10px rgba(168, 208, 255, 0.5); white-space: nowrap; }
+    .cn-opt-value .lj-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+    .cn-opt-pips { display: flex; gap: 4px; width: 28px; justify-content: flex-end; }
+    .cn-opt-pips i { width: 5px; height: 5px; transform: rotate(45deg); border: 1px solid rgba(168, 208, 255, 0.4); }
+    .cn-opt-pips i.on { background: var(--glow); border-color: var(--glow); box-shadow: 0 0 6px var(--glow); }
+    .cn-opt-moved { grid-column: 2 / 4; display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #c0ced8; padding-left: 24px; }
+    .cn-opt-reset { background: none; border: 1px solid rgba(220, 230, 238, 0.24); border-radius: 3px; padding: 3px 10px; cursor: pointer; font-size: 10.5px; letter-spacing: 0.14em;
+      text-transform: uppercase; color: var(--foreground); }
+    .cn-opt-reset:hover { border-color: rgba(168, 208, 255, 0.6); background: rgba(168, 208, 255, 0.06); }
+
+    /* the tip of the moment: a game's tutorial prompt, low and centred; it slides in, and ticks off once done */
+    .cn-tip { position: fixed; left: 0; right: 0; bottom: 28px; margin: 0 auto; width: max-content; z-index: 14; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px);
+      padding: 10px 12px 10px 16px; border-radius: 10px; border: 1px solid rgba(168, 208, 255, 0.35);
+      background: linear-gradient(180deg, rgba(19, 36, 58, 0.95), rgba(8, 16, 24, 0.95)); box-shadow: 0 0 24px rgba(8, 16, 24, 0.9), inset 0 0 0 1px rgba(8, 16, 24, 0.6);
+      font-size: 12.5px; color: #dce6ee; animation: cn-tip-in 0.35s ease-out; }
+    @keyframes cn-tip-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    .cn-tip-text { min-width: 0; }
+    @media (max-width: 520px) { .cn-tip { bottom: 16px; gap: 10px; font-size: 12px; } .cn-tip-step { display: none; } }
+    .cn-tip-mark { display: inline-flex; width: 26px; height: 10px; align-items: center; justify-content: center; flex: none; }
+    .cn-tip-mark svg { width: 26px; height: 9px; filter: drop-shadow(0 0 4px var(--glow)); animation: lj-nudge 1.2s ease-in-out infinite; }
+    .cn-tip-step { font-size: 10px; letter-spacing: 0.14em; color: var(--muted); white-space: nowrap; }
+    .cn-tip-skip { background: none; border: none; border-left: 1px solid var(--line); padding: 2px 0 2px 12px; cursor: pointer; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+    .cn-tip-skip:hover { color: #fff; }
+    .cn-tip.is-done { border-color: rgba(232, 196, 126, 0.6); }
+    .cn-tip.is-done .cn-tip-mark { color: var(--gold); font-size: 16px; height: auto; text-shadow: 0 0 10px rgba(232, 196, 126, 0.8); }
+    .cn-tip.is-done .cn-tip-text { color: #f2f6fa; }
+    @media (prefers-reduced-motion: reduce) { .cn-tip, .cn-tip-mark svg { animation: none; } }
+
+    /* the help window: small, at the side, under the toolbar */
+    .cn-help { position: fixed; right: 16px; top: calc(var(--bar-h) + 16px); z-index: 16; width: min(330px, calc(100vw - 32px)); max-height: calc(100vh - var(--bar-h) - 80px); overflow-y: auto;
+      padding: 16px 18px 18px; border-radius: 12px; border: 1px solid rgba(168, 208, 255, 0.3);
+      background: linear-gradient(180deg, rgba(15, 28, 38, 0.97), rgba(8, 16, 24, 0.97)); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+      font-size: 12px; line-height: 1.6; color: #c0ced8; animation: cn-help-in 0.2s ease-out; }
+    @keyframes cn-help-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+    .cn-help-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .cn-help h2 { font-size: 15px; color: var(--glow); letter-spacing: 0.08em; }
+    .cn-help h3 { margin: 12px 0 4px; font-size: 9.5px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+    .cn-help ul { list-style: none; display: grid; gap: 4px; }
+    .cn-help li { padding-left: 14px; position: relative; }
+    .cn-help li::before { content: ""; position: absolute; left: 2px; top: 0.72em; width: 5px; height: 5px; transform: rotate(45deg); background: rgba(168, 208, 255, 0.5); }
+    .cn-help b { color: #eef4ff; font-weight: 600; }
+    .cn-help kbd { display: inline-block; min-width: 20px; margin: 0 2px; padding: 0 5px; border: 1px solid rgba(169, 200, 251, 0.3); border-bottom-width: 2px; border-radius: 4px; font: 11px/1.5 inherit; text-align: center; color: #eef4ff; background: rgba(169, 200, 251, 0.06); }
+    .cn-help-x { background: none; border: none; cursor: pointer; font-size: 20px; line-height: 1; color: var(--muted); padding: 2px 6px; }
+    .cn-help-x:hover { color: #fff; }
+    .cn-help-replay { margin-top: 14px; width: 100%; height: 32px; background: none; border: 1px solid rgba(220, 230, 238, 0.24); border-radius: 3px; cursor: pointer;
+      font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--foreground); }
+    .cn-help-replay:hover { border-color: rgba(168, 208, 255, 0.6); background: rgba(168, 208, 255, 0.06); }
     .cn-seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid rgba(169, 200, 251, 0.2); border-radius: 9px; background: rgba(10, 20, 24, 0.7); font-size: 11.5px; }
     .cn-seg-label { padding: 0 8px 0 7px; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
     .cn-seg button { display: inline-flex; align-items: center; gap: 6px; background: none; border: none; border-radius: 6px; padding: 5px 11px; cursor: pointer; color: #8fa5b5; font: inherit; transition: color 0.15s, background 0.15s; }
@@ -174,7 +344,7 @@
 
     /* ── the note drawer ── */
     .lj-drawer {
-      position: fixed; top: 49px; right: 0; bottom: 0; width: min(480px, 100vw); z-index: 15; overflow-y: auto;
+      position: fixed; top: var(--bar-h); right: 0; bottom: 0; width: min(480px, 100vw); z-index: 15; overflow-y: auto;
       background: linear-gradient(180deg, #13212a, #0c161c); border-left: 1px solid rgba(220, 230, 238, 0.2);
       box-shadow: -18px 0 40px -20px rgba(0, 0, 0, 0.7); padding: 18px 22px 40px; font-size: 13px; line-height: 1.7; color: #c9d6df;
     }
@@ -226,6 +396,12 @@
     .lj-linkbtn { background: none; border: none; padding: 0; cursor: pointer; color: var(--glow); text-align: left; }
     .lj-linkbtn:hover { color: #fff; text-decoration: underline; }
     .lj-guess { border: 1px dashed #56697a; border-radius: 8px; padding: 10px 12px; color: #b6c5cf; }
+    /* project badges: which project a note came from (a topic or cluster shows every project under it) */
+    .lj-projs { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; vertical-align: middle; }
+    .lj-proj { font-size: 9.5px; letter-spacing: 0.08em; border-radius: 99px; padding: 0 7px; border: 1px solid; white-space: nowrap; line-height: 1.6; text-transform: none; }
+    .lj-projs.block { display: flex; margin: 0 0 10px; }
+    .lj-index .lj-projs { margin-left: 8px; }
+    .cn-seg button .lj-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 
     /* prompts: question first, answer behind a click */
     .lj-prompt { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 8px; background: rgba(15, 28, 34, 0.7); }
@@ -485,14 +661,19 @@
     })();
   </script>
 
-  <!-- the journal's content: edit journal.js to add what you learn -->
+  <!-- the journal's content: edit journal.js (Hexmoire) or journal-chairon.js (ChAIron) to add what you learn;
+       merge.js folds ChAIron's notes into the one sky and collects each project's journey -->
   <script src="journal.js"></script>
-  <!-- the Stats tab: skills, milestones and their proof. Edit stats.js to level up -->
+  <script src="journal-chairon.js"></script>
+  <script src="merge.js"></script>
+  <!-- the Stats tab: skills, milestones and their proof. Edit stats.js (Hexmoire) or stats-chairon.js (ChAIron) to level up -->
   <script src="stats.js"></script>
+  <script src="stats-chairon.js"></script>
 
   <script type="text/babel">
     const { useState, useEffect, useMemo, useRef, useCallback } = React;
     const J = window.JOURNAL;
+    const TITLE = J.title || "Codex";
     const RM_CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     // ─────────────────────────────────────────────────────────────────────────────
@@ -500,21 +681,72 @@
     // Internally the kinds keep the DSA chart's names: topic = cluster, lesson = topic, section = entry.
     // ─────────────────────────────────────────────────────────────────────────────
 
+    // ─────────────────────────────────────────────────────────────────────────────
+    // PROJECTS — every entry names the project that taught it (entry.project). The list comes from the
+    // data: the projects entries name, plus any project with a journey (merge.js's J.journeys). A value
+    // that isn't a plain name (a video title, say) still shows in the note, but isn't a project to filter by.
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    const PROJECT_KEY = "learning-journal:project";   // the Project filter: "all" or a project name
+    const PROJECT_ORDER = ["Hexmoire", "ChAIron"];    // listed first, in this order; any others follow by name
+    const PROJECT_TINT = { Hexmoire: "185, 173, 255", ChAIron: "127, 216, 204" };  // violet, moonlit teal
+    const PROJECT_SPARE = ["232, 196, 126", "143, 180, 230", "240, 169, 136"];
+    const isProjectName = (p) => typeof p === "string" && /^[A-Za-z0-9][\w .-]{0,23}$/.test(p);
+    const projectOf = (e) => (e && isProjectName(e.project) ? e.project : null);
+    const projSort = (a, b) => {
+      const ra = PROJECT_ORDER.indexOf(a), rb = PROJECT_ORDER.indexOf(b);
+      return (ra < 0 ? 99 : ra) - (rb < 0 ? 99 : rb) || a.localeCompare(b);
+    };
+    /** The projects behind some entries, in the usual order. */
+    const projectsIn = (entries) => [...new Set(entries.map(projectOf).filter(Boolean))].sort(projSort);
+    const clusterEntries = (c) => [...(c.topics || []).flatMap(t => t.entries), ...(c.entries || [])];
+    // each project's journey: J.journeys from merge.js, else journal.js's own journey (Hexmoire's)
+    const JOURNEYS = (() => {
+      const out = {};
+      Object.entries(J.journeys || {}).forEach(([p, stops]) => { if (Array.isArray(stops) && stops.length) out[p] = stops; });
+      if (!Object.keys(out).length && (J.journey || []).length) out.Hexmoire = J.journey;
+      return out;
+    })();
+    const JOURNEY_NAMES = Object.keys(JOURNEYS).sort(projSort);
+    const PROJECTS = [...new Set([...J.clusters.flatMap(c => clusterEntries(c).map(projectOf)).filter(Boolean), ...JOURNEY_NAMES])].sort(projSort);
+    const MULTI = PROJECTS.length > 1;   // the filter and the badges only matter once there's more than one
+    const projTint = (p) => PROJECT_TINT[p] || PROJECT_SPARE[Math.max(0, PROJECTS.indexOf(p)) % PROJECT_SPARE.length];
+    const projSlug = (p) => p.toLowerCase();
+    const inProject = (n, project) => project === "all" || (n.projects || []).includes(project);
+    function loadProject() {
+      try { const p = localStorage.getItem(PROJECT_KEY); return p && PROJECTS.includes(p) ? p : "all"; } catch (e) { return "all"; }
+    }
+    /** Project badges: one per project, each in its own accent. */
+    function ProjBadges({ list, block = false }) {
+      if (!list || !list.length) return null;
+      return (
+        <span className={`lj-projs${block ? " block" : ""}`}>
+          {list.map(p => <span key={p} className="lj-proj" title={`From ${p}`}
+            style={{ color: `rgb(${projTint(p)})`, borderColor: `rgba(${projTint(p)}, 0.45)`, background: `rgba(${projTint(p)}, 0.07)` }}>{p}</span>)}
+        </span>
+      );
+    }
+
     const CN_CORE = { topic: 19, sealed: 14, lesson: 15, section: 10 }; // drawn radius of each kind
     const CN_CHAR = { topic: 8.7, lesson: 8.7, section: 8.4 };          // label width per character
 
-    /** Builds the graph. `withEntries: false` gives the compact chart for narrow pages: clusters and topics only. */
-    function makeGraph(withEntries) {
+    /**
+     * Builds the graph. `withEntries: false` gives the compact chart for narrow pages: clusters and topics only.
+     * `project` (the Tree view's filter) leaves out entries from other projects; clusters and topics always stay.
+     * Every node gets `projects`: its own project, or the union of the projects under it.
+     */
+    function makeGraph(withEntries, project = "all") {
       const nodes = [], links = [];
       const addEntry = (e, c, parent, lesson) => {
         if (!withEntries && lesson) return; // focused chart: an entry under a topic appears when the topic is hovered
-        nodes.push({ id: e.id, kind: "section", label: e.label, topic: c.id, lesson, parent, entry: e, open: !!c.sealed });
+        if (project !== "all" && projectOf(e) !== project) return;
+        nodes.push({ id: e.id, kind: "section", label: e.label, topic: c.id, lesson, parent, entry: e, open: !!c.sealed, projects: projectsIn([e]) });
         links.push({ a: parent, b: e.id, kind: lesson ? "section" : "lesson" });
       };
       J.clusters.forEach((c, ci) => {
-        nodes.push({ id: c.id, kind: "topic", label: c.label, lit: !c.sealed, topic: c.id, row: c.row ?? ci, nx: ci % 2 ? 130 : -130, cluster: c });
+        nodes.push({ id: c.id, kind: "topic", label: c.label, lit: !c.sealed, topic: c.id, row: c.row ?? ci, nx: ci % 2 ? 130 : -130, cluster: c, projects: projectsIn(clusterEntries(c)) });
         (c.topics || []).forEach(t => {
-          nodes.push({ id: t.id, kind: "lesson", label: t.label, topic: c.id, lesson: t.id, parent: c.id, sub: t });
+          nodes.push({ id: t.id, kind: "lesson", label: t.label, topic: c.id, lesson: t.id, parent: c.id, sub: t, projects: projectsIn(t.entries) });
           links.push({ a: c.id, b: t.id, kind: "lesson" });
           t.entries.forEach(e => addEntry(e, c, t.id, t.id));
         });
@@ -530,8 +762,10 @@
         n.core = n.kind === "topic" ? (n.lit ? CN_CORE.topic : CN_CORE.sealed) : CN_CORE[n.kind];
         n.w = n.label.length * CN_CHAR[n.kind];
       });
+      nodes.forEach(n => { n.deg = 0; });
       links.forEach((l, i) => {
         l.i = i; l.A = byId[l.a]; l.B = byId[l.b];
+        l.A.deg++; l.B.deg++;
         l.lit = !(l.A.kind === "topic" && !l.A.lit) && !(l.B.kind === "topic" && !l.B.lit) && !l.B.open;
       });
       // the clusters in top-to-bottom order, and each one's parent cluster
@@ -544,6 +778,10 @@
     const CN_COMPACT = makeGraph(false);        // parents and children only: the focused chart (the default)
     const VIEW_KEY = "learning-journal:view";    // "tree" when the reader chose the Tree view
     let CN_LAY = CN_GRAPH;                      // the graph the layout is working on
+    // the Tree view hides other projects' entries, so each project filter gets its own graph (built when first needed)
+    const CN_TREES = { all: CN_GRAPH };
+    const cnTreeGraph = (project) => CN_TREES[project] || (CN_TREES[project] = makeGraph(true, project));
+    let CN_PROJECT = "all";                     // the Project filter the Tree view was laid out for
 
     function lineage(id) {
       const seen = new Set([id]), todo = [id];
@@ -621,9 +859,9 @@
       const box = c ? Math.min(c.box + 1, INTERVALS.length - 1) : 0;
       return `next ${nextLabel(INTERVALS[Math.max(0, box)])}`;
     }
-    /** Today's queue: everything due, oldest first, then new cards up to the daily cap. */
-    function buildQueue(p, now = today()) {
-      const all = CN_GRAPH.nodes.filter(reviewable);
+    /** Today's queue: everything due, oldest first, then new cards up to the daily cap (only the chosen project's). */
+    function buildQueue(p, now = today(), project = "all") {
+      const all = CN_GRAPH.nodes.filter(n => reviewable(n) && inProject(n, project));
       const due = all.filter(n => cardState(p, n.id, now) === "due").sort((a, b) => p.cards[a.id].due.localeCompare(p.cards[b.id].due));
       const left = Math.max(0, NEW_PER_DAY - (p.days[now]?.new || 0));
       const fresh = all.filter(n => cardState(p, n.id, now) === "new").slice(0, left);
@@ -762,9 +1000,10 @@
     let CN_TIGHT = true;
     const cnRowGap = (small) => (small ? 200 : 175) * (CN_TIGHT ? 0.6 : 1);
     // saved star positions depend on the chart and the spacing, so each combination keeps its own
-    const cnPinKey = (G) => (CN_TREE ? "tree" : G.compact ? "compact" : "full") + (CN_TIGHT ? "-tight" : "");
+    const cnPinKey = (G) => (CN_TREE ? "tree" : G.compact ? "compact" : "full") + (CN_TIGHT ? "-tight" : "") + (CN_TREE && CN_PROJECT !== "all" ? `-${projSlug(CN_PROJECT)}` : "");
     const CN_LINK = { prereq: [160, 0.22], lesson: [105, 0.55], section: [80, 0.6] };
     const CN_CHARGE = { topic: 900, lesson: 520, section: 300 };
+    const CN_HUB = 12;  // links a star can take in full; past this each pull on it is scaled down
 
     function cnSeed(width, seed = 2026, forceSmall = false) {
       const G = CN_LAY, rnd = rmRng(seed), pos = {}, small = forceSmall || width < CN_NARROW;
@@ -801,10 +1040,14 @@
         const fi = CN_CHARGE[G.nodes[j].kind] * a / d2, fj = CN_CHARGE[G.nodes[i].kind] * a / d2;
         p.vx -= dx * fi; p.vy -= dy * fi; q.vx += dx * fj; q.vy += dy * fj;
       }
+      // a star held by many links (a cluster with dozens of loose entries) takes a share of each pull, not all of it:
+      // the full sum overshoots every tick and the star flies off the chart
+      const share = (n) => Math.min(1, CN_HUB / n.deg);
       G.links.forEach(l => {
         const p = P[l.A.i], q = P[l.B.i], [len, k] = CN_LINK[l.kind];
         const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, f = (d - len) / d * a * k * 0.5;
-        p.vx += dx * f; p.vy += dy * f; q.vx -= dx * f; q.vy -= dy * f;
+        const fa = f * share(l.A), fb = f * share(l.B);
+        p.vx += dx * fa; p.vy += dy * fa; q.vx -= dx * fb; q.vy -= dy * fb;
       });
       G.links.forEach(l => {
         if (l.kind === "prereq") return;
@@ -853,7 +1096,17 @@
     }
     const cnFlat = (segs) => segs.map(s => s && [s[0][0], s[0][1], s[1][0], s[1][1]]);
 
-    function cnRelax(S, rounds, top = -Infinity, bottom = Infinity) {
+    // the layout search runs as generators that yield every step, so it can be worked through a few
+    // milliseconds at a time between frames (cnRun) instead of holding up the page; the plain versions run them through
+    const cnRun = (g) => { let r; do r = g.next(); while (!r.done); return r.value; };
+    const cnRelax = (S, rounds, top, bottom) => cnRun(cnRelaxSteps(S, rounds, top, bottom));
+    /** Label widths depend on the chart's size; put them back for whichever layout is showing. */
+    function cnWidths(small) {
+      CN_SMALL_NOW = small;
+      CN_LAY.nodes.forEach(n => { n.w = n.label.length * (small ? CN_CHAR_SMALL : CN_CHAR)[n.kind]; });
+    }
+
+    function* cnRelaxSteps(S, rounds, top = -Infinity, bottom = Infinity) {
       const G = CN_LAY, P = S.sim, bounds = [2, top, S.width - 2, bottom];
       const nudge = (k, x, y) => { if (!P[k].fixed) { P[k].x += x; P[k].y += y; } };
       const rnd = rmRng(77);
@@ -919,18 +1172,20 @@
         S.spots = prev;
         S.bad = bad;
         if (!bad) return true;
+        yield;
       }
       return false;
     }
 
-    function cnSettle(width, seed, forceSmall) {
+    function* cnSettleSteps(width, seed, forceSmall) {
       const S = cnSeed(width, seed, forceSmall);
       for (let i = 0; i < 420; i++) {
         cnTick(S);
         if (i > 200 && i % 4 === 0) cnRelax(S, 1);
+        if (i % 20 === 19) yield;
       }
       S.alpha = 0;
-      S.clear = cnRelax(S, S.small ? 700 : 300);
+      S.clear = yield* cnRelaxSteps(S, S.small ? 700 : 300);
       const pts = S.sim.map(p => [p.x, p.y]);
       const spots = cnPlaceLabels(pts, cnFlat(cnSegments(pts)).filter(Boolean), [2, -Infinity, width - 2, Infinity], S.spots);
       let lo = Infinity, hi = -Infinity;
@@ -1188,7 +1443,7 @@
         </defs>
       );
     }
-    /** Cluster emblems, picked by a cluster's `icon` in journal.js. Each draws in a ~40x40 box
+    /** Cluster emblems, picked by a cluster's `icon` in journal.js (or journal-chairon.js). Each draws in a ~40x40 box
         centred on 0,0: a solid `ink` silhouette with a few `hole` detail strokes. Unknown or
         missing icons fall back to "book". */
     const CN_EMBLEMS = {
@@ -1272,6 +1527,30 @@
         <>
           <circle cy="-6" r="8.5" fill={ink} />
           <path d="M-4.2 -1L-8.5 16H8.5L4.2 -1Z" fill={ink} />
+        </>
+      ),
+      coin: (ink, hole) => (
+        <>
+          {[13, 8, 3].map(y => <ellipse key={y} cx="-8" cy={y} rx="10" ry="4" fill={ink} stroke={hole} strokeWidth="1.3" />)}
+          <circle cx="7" cy="-5" r="12.5" fill={ink} stroke={hole} strokeWidth="1.3" />
+          <circle cx="7" cy="-5" r="8.5" fill="none" stroke={hole} strokeWidth="1.4" />
+          <path d="M7 -10.5Q7.8 -5.8 12.5 -5Q7.8 -4.2 7 0.5Q6.2 -4.2 1.5 -5Q6.2 -5.8 7 -10.5Z" fill={hole} />
+        </>
+      ),
+      spark: (ink, hole) => (
+        <>
+          <path d="M-3 -18Q-1 -4 13 -2Q-1 0 -3 16Q-5 0 -19 -2Q-5 -4 -3 -18Z" fill={ink} />
+          <path d="M12 -19Q12.8 -14.8 17 -14Q12.8 -13.2 12 -9Q11.2 -13.2 7 -14Q11.2 -14.8 12 -19Z" fill={ink} />
+          <path d="M13 7Q13.6 10.4 17 11Q13.6 11.6 13 15Q12.4 11.6 9 11Q12.4 10.4 13 7Z" fill={ink} />
+          <circle cx="-3" cy="-2" r="2" fill={hole} />
+        </>
+      ),
+      branch: (ink, hole) => (
+        <>
+          <path d="M-8 -13V13M-8 8C-8 -1 8 2 8 -10" fill="none" stroke={ink} strokeWidth="3" strokeLinecap="round" />
+          {[[-8, -13], [-8, 13], [8, -10]].map(([x, y]) => (
+            <g key={x + "," + y}><circle cx={x} cy={y} r="5" fill={ink} /><circle cx={x} cy={y} r="2" fill={hole} /></g>
+          ))}
         </>
       ),
       question: (ink) => <text y="13" textAnchor="middle" fontFamily="'Cinzel', serif" fontSize="40" fontWeight="700" fill={ink}>?</text>,
@@ -1390,6 +1669,10 @@
     });
 
     const CN_DRIFT_PX = 3, CN_WAVE = 2 * Math.PI / 2200;
+    const CN_DRIFT_MS = 80;   // time between drift-only redraws (about 12 a second)
+    const CN_RESIZE_WAIT = 250;
+    const CN_SLICE_MS = 8;   // how long the layout search works before letting the browser paint again   // how long the width must hold still before the chart is laid out again
+    const cnLayoutCache = new Map();   // "view|width" → a finished layout, so going back to a width is instant
     const cnDrift = (x, y, t) => [
       CN_DRIFT_PX * Math.sin(t * 0.35 + x * CN_WAVE + y * CN_WAVE * 0.6),
       CN_DRIFT_PX * Math.cos(t * 0.29 + y * CN_WAVE - x * CN_WAVE * 0.4),
@@ -1404,8 +1687,61 @@
     /**
      * The star chart. `mode` is "journal" or "study"; in study mode `states` maps an entry id to
      * "new", "due" or "ok", and the stars show it. `onOpen` opens a star's note.
+     * `project` is the Project filter ("all" or a name): other projects' stars fade (Constellation) or
+     * leave the chart (Tree), and clusters and topics with nothing from it dim. `onProject` changes it.
      */
-    function Constellation({ mode, states, selected, onOpen }) {
+    /** The filigree in a window's corners, after soteras.dev's (components/ArmsWindow.tsx). */
+    const Filigree = ({ at }) => (
+      <svg viewBox="0 0 48 48" className={`cn-corner cn-corner-${at}`} aria-hidden="true" focusable="false">
+        <path d="M9 9 H19 V19 H9 Z M11.5 11.5 H16.5 V16.5 H11.5 Z" fill="none" strokeWidth="0.8" />
+        <path d="M3 3 C13 0 21 2 24 7 C26 11 22 14 19.5 12 C18 10.5 19 8 21.5 9" fill="none" strokeWidth="1.1" />
+        <path d="M3 3 C0 13 2 21 7 24 C11 26 14 22 12 19.5 C10.5 18 8 19 9 21.5" fill="none" strokeWidth="1.1" />
+        <path d="M3 3 C9 5 10.5 9 8.5 12 C6 10 3.5 7 3 3 Z M3 3 C5 9 9 10.5 12 8.5 C10 6 7 3.5 3 3 Z" fill="currentColor" stroke="none" />
+      </svg>
+    );
+    const WindowCorners = () => <>{["tl", "tr", "bl", "br"].map(at => <Filigree key={at} at={at} />)}</>;
+
+    /** One setting: its name, then the choice between arrows (‹ All ›) with a pip per choice, like a game's options.
+     *  The arrows, a click on the choice, or ← → on the focused row step through the choices. */
+    function OptionRow({ label, value, choices, onChange }) {
+      const i = Math.max(0, choices.findIndex(c => c.id === value)), cur = choices[i];
+      const step = (d) => onChange(choices[(i + d + choices.length) % choices.length].id);
+      return (
+        <li className="cn-opt" tabIndex={0} role="group" aria-label={`${label}: ${cur.text}. Left and right arrows change it.`}
+          onKeyDown={(e) => { if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); } else if (e.key === "ArrowRight") { e.preventDefault(); step(1); } }}>
+          <span className="cn-opt-sword" aria-hidden="true"><SwordPointer /></span>
+          <span className="cn-opt-label">{label}</span>
+          <span className="cn-opt-pick">
+            <button className="cn-opt-arrow" tabIndex={-1} aria-label={`Previous ${label.toLowerCase()}`} onClick={() => step(-1)}>‹</button>
+            <button className="cn-opt-value" tabIndex={-1} onClick={() => step(1)} title={`Change ${label.toLowerCase()}`}>
+              {cur.dot && <i className="lj-dot" style={{ background: cur.dot }} aria-hidden="true" />}{cur.text}
+            </button>
+            <button className="cn-opt-arrow" tabIndex={-1} aria-label={`Next ${label.toLowerCase()}`} onClick={() => step(1)}>›</button>
+          </span>
+          <span className="cn-opt-pips" aria-hidden="true">{choices.map((c, k) => <i key={c.id} className={k === i ? "on" : ""} />)}</span>
+        </li>
+      );
+    }
+
+    // the tips that teach the chart, one at a time, like a game's tutorial: each goes once you've done it, for good
+    const TIPS_KEY = "learning-journal:tips:v1";
+    const TOUCH = matchMedia("(hover: none)").matches;
+    const TIPS = {
+      constellation: [
+        { id: "fan", text: TOUCH ? "Tap a topic to fan out its notes" : "Hover a topic to fan out its notes" },
+        { id: "open", text: TOUCH ? "Tap a note's star twice to read it" : "Click a star to read its note" },
+        { id: "drag", text: "Drag a star to move it. It stays where you drop it" },
+      ],
+      tree: [
+        { id: "trace", text: TOUCH ? "Tap a star to trace it back to its cluster" : "Hover a star to trace it back to its cluster" },
+        { id: "open", text: TOUCH ? "Tap a star twice to read its note" : "Click a star to read its note" },
+        { id: "drag", text: "Drag a star to move it. It stays where you drop it" },
+      ],
+    };
+    const SIDE_KEY = "learning-journal:side";
+    const loadTips = () => { try { return JSON.parse(localStorage.getItem(TIPS_KEY)) || {}; } catch (e) { return {}; } };
+
+    function Constellation({ mode, states, selected, onOpen: openNote, project = "all", onProject }) {
       const G = CN_LAY;
       const box = useRef(null), svg = useRef(null), els = useRef({});
       const S = useRef(null), labels = useRef(null), drag = useRef(null), pointer = useRef("mouse");
@@ -1415,10 +1751,30 @@
       const [paused, setPaused] = useState(false);
       const [dragging, setDragging] = useState(false);
       const [pinCount, setPinCount] = useState(0);
+      const [tips, setTips] = useState(loadTips);         // the tips already learned
+      const [cheer, setCheer] = useState(null);           // the tip just learned, ticked off for a moment
+      const [help, setHelp] = useState(false);            // the help window
+      // the side window can fold away to give the chart the whole width; remembered in this browser
+      const [side, setSideState] = useState(() => { try { return localStorage.getItem(SIDE_KEY) !== "closed"; } catch (e) { return true; } });
+      const setSide = (v) => { setSideState(v); try { localStorage.setItem(SIDE_KEY, v ? "open" : "closed"); } catch (e) { /* storage blocked */ } };
+      const learn = (id) => {
+        if (tips[id] || mode === "study") return;
+        const next = { ...tips, [id]: 1 };
+        setTips(next);
+        try { localStorage.setItem(TIPS_KEY, JSON.stringify(next)); } catch (e) { /* storage blocked */ }
+        setCheer(id);
+        setTimeout(() => setCheer(c => (c === id ? null : c)), 1100);
+      };
+      const onOpen = (n) => { learn("open"); openNote(n); };
+      const [charting, setCharting] = useState(true);   // a layout is being worked out: show the loading veil
+      const chartingRef = useRef(true);
+      const markCharting = (v) => { chartingRef.current = v; setCharting(v); };
+      const [arrival, setArrival] = useState(0);   // counts finished layouts: each new one fades in
       const refit = useRef(null);
       // two views: Constellation (clusters and topics; a topic's entries fan out on hover) or Tree (every star, top to bottom)
       const [view, setViewState] = useState(() => { try { return localStorage.getItem(VIEW_KEY) === "tree" ? "tree" : "constellation"; } catch (e) { return "constellation"; } });
       const viewRef = useRef(view);
+      const projectRef = useRef(project);
       const [reveal, setReveal] = useState(null);  // the topic whose entries are fanned out
       const t = useRef(0);
       const moving = !paused && !RM_CALM;
@@ -1435,9 +1791,10 @@
       /** Aim at a star; in focused mode, a topic fans out its entries and anything else folds them away. */
       const hoverAt = (id) => {
         setHover(id);
-        if (!G.compact) return;
+        if (!G.compact) { if (id) learn("trace"); return; }
         const n = G.byId[id];
         if (n) setReveal(n.kind === "lesson" ? id : null);
+        if (n && n.kind === "lesson") learn("fan");
       };
       const setView = (v) => {
         viewRef.current = v; setViewState(v);
@@ -1448,23 +1805,37 @@
       const study = mode === "study";
 
       useEffect(() => {
-        let last = 0;
-        const fit = (force) => {
-          const w = Math.round(box.current.clientWidth);
-          if (!w || (!force && Math.abs(w - last) < 8)) return;
-          last = w;
-          CN_TREE = viewRef.current === "tree";
-          CN_TIGHT = !CN_TREE;
-          CN_LAY = CN_TREE ? CN_GRAPH : CN_COMPACT;
-          let best = CN_TREE ? cnTreeLayout(w) : null;
-          const until = performance.now() + 1500;
-          if (!CN_TREE) search: for (const small of [false, true]) for (const seed of [31337, 2026, 7, 99, 1, 4242, 1234]) {
-            const s = cnSettle(w, seed, small);
+        let last = 0, timer = 0, job = 0, alive = true, pending = null;
+        // the next slice runs as its own task, right after the browser has had its turn to paint and scroll
+        const mc = new MessageChannel();
+        mc.port1.onmessage = () => { const f = pending; pending = null; f && f(); };
+        const later = (f) => { pending = f; mc.port2.postMessage(0); };
+        // the settings the drawing reads; a layout being worked out has its own, swapped in only while one of its
+        // slices runs, so the chart on screen never sees a half-made layout's settings
+        const grab = () => ({ tree: CN_TREE, tight: CN_TIGHT, project: CN_PROJECT, lay: CN_LAY, small: CN_SMALL_NOW });
+        const put = (g) => { CN_TREE = g.tree; CN_TIGHT = g.tight; CN_PROJECT = g.project; CN_LAY = g.lay; if (g.lay) cnWidths(g.small); };
+
+        /** Tries seeds until one leaves no label in the way, or 1.5 s of work is spent; yields between steps. */
+        function* search(w, tree) {
+          if (tree) return cnTreeLayout(w);
+          let best = null, work = 0;
+          for (const small of [false, true]) for (const seed of [31337, 2026, 7, 99, 1, 4242, 1234]) {
+            const g = cnSettleSteps(w, seed, small);
+            let r, t = performance.now();
+            while (!(r = g.next()).done) { work += performance.now() - t; yield; t = performance.now(); }
+            work += performance.now() - t;
+            const s = r.value;
             if (!best || s.clear || s.bad < best.bad) best = s;
-            if (s.clear || performance.now() > until) break search;
+            if (s.clear || work > 1500) return best;
           }
+          return best;
+        }
+
+        // the new layout goes up: pinned stars back in place, then the chart fades in
+        const show = (best, w) => {
+          last = w;
           best.G = CN_LAY;
-          // put back the stars this reader pinned, then let the rest make room for them
+          cnWidths(best.small);
           const pins = loadPins()[cnPinKey(CN_LAY)] || {};
           let pinned = 0;
           CN_LAY.nodes.forEach(n => {
@@ -1481,18 +1852,84 @@
           S.current = best;
           labels.current = best.spots;
           window.__cnLayout = { clear: best.clear, bad: best.bad, small: best.small, w, h: best.height };
-          setSize({ w, h: S.current.height });
+          setSize({ w, h: best.height });
+          setArrival(a => a + 1);
+          markCharting(false);
         };
-        refit.current = () => fit(true);
-        fit();
-        const ro = new ResizeObserver(() => fit());
+
+        const fit = (force) => {
+          const w = Math.round(box.current.clientWidth);
+          if (!w || (!force && Math.abs(w - last) < 8)) { markCharting(false); return; }
+          const id = ++job, shown = grab();
+          const tree = viewRef.current === "tree", project = projectRef.current;
+          const mine = { tree, tight: !tree, project, lay: tree ? cnTreeGraph(project) : CN_COMPACT, small: false };
+          // a layout already worked out for this view and width comes back at once (a copy: pins and drags change it)
+          const key = `${tree ? "tree:" + project : "sky"}|${w}`;
+          const cached = cnLayoutCache.get(key);
+          if (cached) { put({ ...mine, small: cached.small }); show(structuredClone(cached), w); return; }
+          const steps = search(w, tree);
+          // worked through a few milliseconds at a time, so the page keeps painting, scrolling and answering clicks
+          const slice = () => {
+            if (!alive || id !== job) return;   // a newer layout took over
+            put(mine);
+            let r;
+            try {
+              const end = performance.now() + CN_SLICE_MS;
+              do r = steps.next(); while (!r.done && performance.now() < end);
+            } catch (e) { put(shown); markCharting(false); throw e; }
+            mine.small = CN_SMALL_NOW;
+            if (r.done) {
+              try {
+                cnLayoutCache.set(key, structuredClone(r.value));
+                if (cnLayoutCache.size > 16) cnLayoutCache.delete(cnLayoutCache.keys().next().value);
+              } catch (e) { /* not cloneable: just don't cache it */ }
+              show(r.value, w);
+              return;
+            }
+            put(shown);
+            later(slice);
+          };
+          slice();
+        };
+        // the veil goes up first; the layout is worked out in the background behind it
+        const fitSoon = (force, wait) => {
+          clearTimeout(timer);
+          job++;   // anything still being worked out is dropped
+          markCharting(true);
+          timer = setTimeout(() => alive && fit(force), wait);
+        };
+        refit.current = () => fitSoon(true, 0);
+        fitSoon(false, 0);
+        // while the window is being resized, wait until it stops before laying out again
+        const ro = new ResizeObserver(() => {
+          const w = Math.round(box.current.clientWidth);
+          if (w && Math.abs(w - last) >= 8) fitSoon(false, CN_RESIZE_WAIT);
+        });
         ro.observe(box.current);
-        return () => ro.disconnect();
+        return () => { alive = false; job++; ro.disconnect(); clearTimeout(timer); mc.port1.close(); };
       }, []);
+      // "?" opens the help window and Escape closes it, while the chart is the one showing
+      useEffect(() => {
+        const onKey = (e) => {
+          if (!box.current || !box.current.offsetParent) return;
+          if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+          if (e.key === "?") { e.preventDefault(); setHelp(h => !h); }
+          else if ((e.key === "o" || e.key === "O") && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); setSideState(v => { try { localStorage.setItem(SIDE_KEY, v ? "closed" : "open"); } catch (err) { /* blocked */ } return !v; }); }
+          else if (e.key === "Escape") setHelp(false);
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+      }, []);
+      // a new Project filter: the Tree view lays itself out again without the other projects' entries
+      useEffect(() => {
+        if (projectRef.current === project) return;
+        projectRef.current = project;
+        if (viewRef.current === "tree") { setHover(null); setReveal(null); refit.current && refit.current(); }
+      }, [project]);
 
       useEffect(() => {
         if (!size) return;
-        let raf, prev = performance.now(), seen = true;
+        let raf, prev = performance.now(), seen = true, drawn = 0;
         const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; });
         io.observe(box.current);
         const tick = (now) => {
@@ -1504,7 +1941,10 @@
             if (s.alpha <= 0.004 && !drag.current) { cnRelax(s, 120, 0, s.height); labels.current = s.spots; }
           }
           if (moving) t.current += dt;
-          if (seen && (settling || moving)) setFrame(f => f + 1);
+          // settling and dragging redraw every frame; the drift alone moves about a pixel a second, so a dozen
+          // redraws a second look the same and cost a fifth as much
+          const due = settling || drag.current || (moving && now - drawn >= CN_DRIFT_MS);
+          if (seen && !document.hidden && due && !chartingRef.current) { drawn = now; setFrame(f => f + 1); }
           raf = requestAnimationFrame(tick);
         };
         raf = requestAnimationFrame(tick);
@@ -1591,6 +2031,7 @@
         if (d.moved) {
           // the star stays where it was dropped (it's already fixed); remember it in this browser
           setDragging(false);
+          learn("drag");
           const p = S.current.sim[d.n.i], key = cnPinKey(G), all = loadPins();
           all[key] = { ...(all[key] || {}), [d.n.id]: [+(p.x / size.w).toFixed(4), Math.round(p.y)] };
           savePins(all);
@@ -1626,25 +2067,33 @@
 
       // in study mode, a cluster or topic counts what's due under it
       const tally = (n) => {
-        const es = entriesUnder(n).filter(reviewable);
+        const es = entriesUnder(n).filter(e => reviewable(e) && inProject(e, project));
         return { all: es.length, due: es.filter(e => states[e.id] === "due").length, fresh: es.filter(e => states[e.id] === "new").length };
       };
       const stateText = (id) => ({ due: "due for review", new: "not studied yet", ok: "remembered" }[states[id]] || "");
 
       const shown = aimRev || aimed;
-      let info;
+      const inProj = (n) => inProject(n, project);
+      // the whole sky's counts (or the chosen project's), whichever chart is showing
+      const sky = (k) => CN_GRAPH.nodes.filter(n => n.kind === k && inProj(n)).length;
+      const icon = (art, sc = 0.42) => (
+        <svg viewBox="-24 -24 48 48" width="24" height="24" aria-hidden="true" focusable="false"><g transform={`scale(${sc})`}>{art}</g></svg>
+      );
+      // the key to the chart: always in the side window
+      const key = (
+        <ul className="cn-key">
+          <li>{icon(<CnMedallion />)}cluster</li>
+          <li>{icon(<CnSigil />, 0.5)}topic</li>
+          <li>{icon(<CnStar />, 1)}note</li>
+          <li>{icon(<CnStarOpen />, 1)}open question</li>
+          {study && <li><svg width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9" className="lj-ring-due" /></svg>due today</li>}
+          {study && <li><svg width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9" className="lj-ring-new" /></svg>new</li>}
+        </ul>
+      );
+      // focus: the star you're pointing at (or the open note's), right beside you however far down the chart
+      let focus;
       if (!shown) {
-        info = study ? (
-          <>
-            <p><span className="cn-info-title">Study</span><span className="cn-info-kind">question first, answer behind a click</span></p>
-            <p>Gold rings are due today, dotted rings are new. Click a star to test yourself on it, or start today's review above.</p>
-          </>
-        ) : (
-          <>
-            <p><span className="cn-info-title">The constellation</span><span className="cn-info-kind">{plural(G.count("topic"), "cluster")} · {plural(G.count("lesson"), "topic")} · {plural(G.count("section"), "entry").replace("entrys", "entries")}</span></p>
-            <p>{G.compact ? "Hover a topic to fan out its entries, then click one to read it. " : "Hover a star to trace it back to where it started. Click any star to read its note. "}Drag a star to move it; it stays where you drop it.</p>
-          </>
-        );
+        focus = <p className="cn-focus-none">Point at a star to see it here.</p>;
       } else {
         const where = pathOf(shown).map(p => p.label).join(" · ");
         let detail;
@@ -1652,47 +2101,92 @@
           const e = shown.entry;
           detail = shown.open ? `Open question${e.guess ? "" : " · no guess yet"}` :
             study ? `${stateText(shown.id)} · ${plural(promptsOf(e).length, "question")}` :
-            [fmtDate(e.date, e.week), e.project].filter(Boolean).join(" · ");
+            [fmtDate(e.date, e.week), MULTI && projectOf(e) ? null : e.project, e.source].filter(Boolean).join(" · ");
         } else {
           const kids = childrenOf(shown), tl = tally(shown);
           detail = study && tl.all ? `${tl.due} due · ${tl.fresh} new · ${tl.all} to study` :
-            `${plural(kids.length, kids[0]?.kind === "lesson" ? "topic" : "entry").replace("entrys", "entries")}`;
+            `${plural(kids.length, kids[0]?.kind === "lesson" ? "topic" : "note")}`;
         }
-        info = (
+        focus = (
           <>
-            <p><span className="cn-info-title">{shown.kind === "section" ? shown.entry.title : shown.label}</span><span className="cn-info-kind">{where ? `${where} · ` : ""}{detail}</span></p>
-            <p style={{ color: "#9fb2bf" }}>{shown.kind === "topic" ? shown.cluster.blurb : shown.kind === "lesson" ? shown.sub.blurb : shown.entry.lesson || (shown.open ? "Click to see where it came from, and write a guess." : "Click to open the note.")}</p>
+            <p className="cn-focus-title">{shown.kind === "section" ? shown.entry.title : shown.label}</p>
+            <p className="cn-focus-kind">{where ? `${where} · ` : ""}{detail}</p>
+            {MULTI && <ProjBadges list={shown.projects} />}
+            <p className="cn-focus-text">{shown.kind === "topic" ? shown.cluster.blurb : shown.kind === "lesson" ? shown.sub.blurb : shown.entry.lesson || (shown.open ? "Click to see where it came from, and write a guess." : "Click to open the note.")}</p>
           </>
         );
       }
 
-      const icon = (art, s = 0.42) => (
-        <svg viewBox="-24 -24 48 48" width="24" height="24" aria-hidden="true" focusable="false"><g transform={`scale(${s})`}>{art}</g></svg>
-      );
       const rp = aimRev ? [revPos[aimRev.id].x, revPos[aimRev.id].y] : aimed ? pts[aimed.i] : null;
       const rs = aimRev ? 0.36 : aimed ? { topic: 0.6, lesson: 0.48, section: 0.36 }[aimed.kind] : 1;
       const nodeOpacity = (n) => {
-        if (dim(n.id)) return 0.4;
-        if (study && n.kind === "section" && !n.open && states[n.id] === "new") return 0.7;
-        return 1;
+        // another project's star fades; a cluster or topic with nothing from the chosen project dims
+        const off = inProj(n) ? 1 : n.kind === "section" ? 0.16 : 0.3;
+        if (dim(n.id)) return Math.min(0.4, off);
+        if (study && n.kind === "section" && !n.open && states[n.id] === "new") return Math.min(0.7, off);
+        return off;
       };
 
       return (
         <div className={`cn-graph${moving ? " rm-motion" : ""}${dragging ? " cn-dragging" : ""}`} onPointerLeave={(e) => { if (e.pointerType === "mouse" && !drag.current) { setHover(null); setReveal(null); } }}>
-          <div className="cn-info" aria-live="polite">{info}</div>
-          <div className="cn-controls">
-            <div className="cn-seg" role="group" aria-label="View">
-              <span className="cn-seg-label">View</span>
-              <button aria-pressed={view === "constellation"} onClick={() => view !== "constellation" && setView("constellation")} title="The star chart: clusters and topics; a topic's entries fan out on hover">
-                <svg width="13" height="13" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0 -6L1.4 -1.4L6 0L1.4 1.4L0 6L-1.4 1.4L-6 0L-1.4 -1.4Z" fill="currentColor" /></svg>Constellation</button>
-              <button aria-pressed={view === "tree"} onClick={() => view !== "tree" && setView("tree")} title="Every cluster, topic and entry, laid out top to bottom">
-                <svg width="13" height="13" viewBox="-7 -7 14 14" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M0 -4V0M-4.5 0H4.5M-4.5 0V3M4.5 0V3" /></g><g fill="currentColor"><circle cy="-4.6" r="1.8" /><circle cx="-4.5" cy="4.4" r="1.6" /><circle cx="4.5" cy="4.4" r="1.6" /></g></svg>Tree</button>
+          <div className={`cn-layout${side ? "" : " is-folded"}`}>
+          {/* folded away: a small tab in the chart's corner brings the window back */}
+          {!side && (
+            <div className="cn-side-tab-wrap">
+              <button className="cn-side-tab" onClick={() => setSide(true)} aria-expanded="false" aria-controls="cn-side" title="Show options, key and focus (O)">
+                <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.5L7 5L3 8.5" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>Options
+              </button>
             </div>
-          </div>
-          <div ref={box} className="cn-box">
+          )}
+          {/* the side window: options, the key and the star in focus, one column that stays beside the chart as it scrolls */}
+          {side && <aside className="cn-side" id="cn-side">
+            <section className="cn-options" aria-label="Chart options">
+              <WindowCorners />
+              <div className="cn-options-head">
+                <span>Options</span>
+                <span className="cn-options-acts">
+                  <button className="cn-options-help" aria-expanded={help} aria-controls="cn-help" onClick={() => setHelp(h => !h)} title="How to explore the chart (?)"><b>?</b> Help</button>
+                  <button className="cn-options-help cn-options-fold" aria-expanded="true" aria-controls="cn-side" onClick={() => setSide(false)} title="Hide this window and give the chart the whole width (O)">
+                    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M7 1.5L3 5L7 8.5" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>Hide</button>
+                </span>
+              </div>
+              <ul className="cn-opts">
+                {MULTI && onProject && <OptionRow label="Project" value={project} onChange={onProject}
+                  choices={["all", ...PROJECTS].map(p => ({ id: p, text: p === "all" ? "All" : p, dot: p === "all" ? null : `rgb(${projTint(p)})` }))} />}
+                <OptionRow label="View" value={view} onChange={setView}
+                  choices={[{ id: "constellation", text: "Constellation" }, { id: "tree", text: "Tree" }]} />
+                {!RM_CALM && <OptionRow label="Drift" value={paused ? "off" : "on"} onChange={(v) => setPaused(v === "off")}
+                  choices={[{ id: "on", text: "On" }, { id: "off", text: "Off" }]} />}
+                {pinCount > 0 && (
+                  <li className="cn-opt">
+                    <span className="cn-opt-sword" aria-hidden="true"><SwordPointer /></span>
+                    <span className="cn-opt-label">Moved</span>
+                    <span className="cn-opt-moved">{plural(pinCount, "star")}<button className="cn-opt-reset" onClick={() => { const all = loadPins(); delete all[cnPinKey(G)]; savePins(all); setHover(null); refit.current && refit.current(); }}>Reset</button></span>
+                  </li>
+                )}
+              </ul>
+              <div className="cn-options-head cn-sub-head"><span>Key</span></div>
+              {key}
+              <div className="cn-options-head cn-sub-head cn-focus-head"><span>Focus</span></div>
+              <div className="cn-focus" aria-live="polite">{focus}</div>
+            </section>
+          </aside>}
+          <div className="cn-main">
+          <div ref={box} className={`cn-box${charting ? " cn-charting" : ""}${!size ? " cn-empty" : ""}`} aria-busy={charting}>
+            {charting && (
+              <div className="cn-loading" role="status"><div className="cn-loading-pill">
+                <span className="cn-loading-orb" aria-hidden="true">
+                  <svg className="cn-loading-star" width="26" height="26" viewBox="-12 -12 24 24">
+                    <circle r="10.5" fill="none" stroke="#a9c8fb" strokeOpacity="0.35" strokeWidth="0.8" strokeDasharray="2 3" />
+                    <path d="M0 -8L1.8 -1.8L8 0L1.8 1.8L0 8L-1.8 1.8L-8 0L-1.8 -1.8Z" fill="#e6f0ff" />
+                  </svg>
+                </span>
+                <span>Charting the stars…</span>
+              </div></div>
+            )}
             {size && (
-              <svg ref={svg} className={S.current.small ? "cn-small" : undefined} width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} role="group"
-                aria-label={`Learning journal: ${G.count("topic")} clusters, ${G.count("lesson")} topics, ${G.count("section")} entries. Arrow keys move between stars; Enter opens one.`}
+              <svg key={arrival} ref={svg} className={S.current.small ? "cn-small" : undefined} width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} role="group"
+                aria-label={`Codex: ${G.count("topic")} clusters, ${G.count("lesson")} topics, ${G.count("section")} entries. Arrow keys move between stars; Enter opens one.`}
                 onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
                 onPointerDown={(e) => { pointer.current = e.pointerType; }}
                 onClick={(e) => { if (e.target === svg.current) { setHover(null); setReveal(null); } }}>
@@ -1702,14 +2196,15 @@
                   {G.links.map((l, i) => {
                     const s = segs[i];
                     if (!s || hot[i]) return null;
+                    const off = !inProj(l.B) || !inProj(l.A);
                     if (!l.lit) return <path key={l.i} d={"M" + s.map(cnPt).join("L")} fill="none" stroke="#bfd4ee" strokeWidth="1.25"
-                      strokeOpacity={aimed ? 0.15 : 0.42} strokeDasharray="26 2 9 1.5 40 2.5" />;
-                    return <g key={l.i} opacity={aimed ? 0.3 : 1}><RmBeam pts={s} /></g>;
+                      strokeOpacity={aimed || off ? 0.15 : 0.42} strokeDasharray="26 2 9 1.5 40 2.5" />;
+                    return <g key={l.i} opacity={aimed || off ? 0.3 : 1}><RmBeam pts={s} /></g>;
                   })}
                   <g className="rm-beams" opacity={aimed ? 0.4 : 1}>
                     {[["a", 101, 13], ["b", 977, 29]].map(([k, s0, ds]) => (
                       <g key={k} className={`rm-shimmer rm-shimmer-${k}`}>
-                        {G.links.map((l, i) => segs[i] && l.lit && <RmBeads key={l.i} pts={segs[i]} seed={s0 + i * ds} />)}
+                        {G.links.map((l, i) => segs[i] && l.lit && inProj(l.A) && inProj(l.B) && <RmBeads key={l.i} pts={segs[i]} seed={s0 + i * ds} />)}
                       </g>
                     ))}
                   </g>
@@ -1746,7 +2241,7 @@
                     return (
                       <text key={n.id} x={s.lx.toFixed(1)} y={s.ly.toFixed(1)} textAnchor={s.anchor} dominantBaseline="central"
                         className={`cn-label cn-label-${n.kind}${n.kind === "topic" && !n.lit ? " cn-label-sealed" : ""}${n.open ? " cn-label-open" : ""}`}
-                        fontWeight={aim === n.id ? 700 : undefined} opacity={n.id === revealTopic || (revBox && s.b[2] > revBox[0] && s.b[0] < revBox[2] && s.b[3] > revBox[1] && s.b[1] < revBox[3]) ? 0 : dim(n.id) ? 0.45 : 1}>{n.label}</text>
+                        fontWeight={aim === n.id ? 700 : undefined} opacity={n.id === revealTopic || (revBox && s.b[2] > revBox[0] && s.b[0] < revBox[2] && s.b[3] > revBox[1] && s.b[1] < revBox[3]) ? 0 : !inProj(n) ? 0.3 : dim(n.id) ? 0.45 : 1}>{n.label}</text>
                     );
                   })}
                 </g>
@@ -1765,15 +2260,15 @@
                       {revealed.map(m => {
                         const p = revPos[m.id], d = Math.hypot(p.x - revAt[0], p.y - revAt[1]) || 1, ux = (p.x - revAt[0]) / d, uy = (p.y - revAt[1]) / d;
                         const seg = [[revAt[0] + ux * (CN_CORE.lesson + 3), revAt[1] + uy * (CN_CORE.lesson + 3)], [p.x - ux * 13, p.y - uy * 13]];
-                        return <RmBeam key={m.id} pts={seg} hot={aimRev && aimRev.id === m.id} />;
+                        return <g key={m.id} opacity={inProj(m) ? 1 : 0.3}><RmBeam pts={seg} hot={aimRev && aimRev.id === m.id} /></g>;
                       })}
                     </g>
                     {revealed.map(m => {
                       const p = revPos[m.id], st = study && !m.open ? states[m.id] : null;
                       return (
                         <g key={m.id} className="rm-node cn-node lj-rev" role="button" tabIndex={0} data-cn-r={m.core}
-                          aria-label={`${m.entry.title}${st ? `, ${stateText(m.id)}` : ""}: open`}
-                          transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`}
+                          aria-label={`${m.entry.title}${st ? `, ${stateText(m.id)}` : ""}${MULTI && projectOf(m.entry) ? `, from ${projectOf(m.entry)}` : ""}: open`}
+                          transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`} opacity={inProj(m) ? 1 : 0.22}
                           onPointerEnter={(e) => e.pointerType === "mouse" && !drag.current && setHover(m.id)}
                           onFocus={() => setHover(m.id)}
                           onClick={() => { if (pointer.current !== "mouse" && hover !== m.id) setHover(m.id); else onOpen(m); }}
@@ -1791,7 +2286,7 @@
                       {revealed.map(m => {
                         const p = revPos[m.id];
                         return <text key={m.id} x={p.lx.toFixed(1)} y={p.ly.toFixed(1)} textAnchor={p.anchor} dominantBaseline="central"
-                          className="cn-label cn-label-section" fontWeight={aimRev && aimRev.id === m.id ? 700 : undefined}>{m.label}</text>;
+                          className="cn-label cn-label-section" fontWeight={aimRev && aimRev.id === m.id ? 700 : undefined} opacity={inProj(m) ? 1 : 0.3}>{m.label}</text>;
                       })}
                     </g>
                   </g>
@@ -1804,19 +2299,56 @@
               </svg>
             )}
           </div>
-          <ul className="cn-key">
-            <li>{icon(<CnMedallion />)}cluster</li>
-            <li>{icon(<CnSigil />, 0.5)}topic</li>
-            <li>{icon(<CnStar />, 1)}entry</li>
-            <li>{icon(<CnStarOpen />, 1)}open question</li>
-            {study && <li><svg width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9" className="lj-ring-due" /></svg>due today</li>}
-            {study && <li><svg width="24" height="24" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9" className="lj-ring-new" /></svg>new</li>}
-            {!RM_CALM && <li><button className="cn-link" aria-pressed={!paused} onClick={() => setPaused(p => !p)}>Motion: {paused ? "off" : "on"}</button></li>}
-            {pinCount > 0 && <li><button className="cn-link" onClick={() => {
-              const all = loadPins(); delete all[cnPinKey(G)]; savePins(all);
-              setHover(null); refit.current && refit.current();
-            }}>Reset positions ({pinCount} moved)</button></li>}
-          </ul>
+          </div>
+          </div>
+          {/* the tip of the moment, low on the screen like a game's tutorial prompt; it goes once it's been done */}
+          {(() => {
+            if (mode === "study" || charting || !size) return null;
+            const list = TIPS[view], left = list.filter(t => !tips[t.id]);
+            const done = cheer && list.find(t => t.id === cheer);
+            const tip = done || left[0];
+            if (!tip) return null;
+            const k = list.indexOf(tip) + 1;
+            return (
+              <div className={`cn-tip${done ? " is-done" : ""}`} role="status" key={tip.id + (done ? "-done" : "")}>
+                <span className="cn-tip-mark" aria-hidden="true">{done ? "✓" : <SwordPointer />}</span>
+                <span className="cn-tip-text">{tip.text}</span>
+                <span className="cn-tip-step">{k} / {list.length}</span>
+                {!done && <button className="cn-tip-skip" onClick={() => { const all = { fan: 1, trace: 1, open: 1, drag: 1 }; setTips(all); try { localStorage.setItem(TIPS_KEY, JSON.stringify(all)); } catch (e) { /* blocked */ } }}>Skip tips</button>}
+              </div>
+            );
+          })()}
+          {help && (
+            <aside id="cn-help" className="cn-help" aria-label="How to explore">
+              <div className="cn-help-head">
+                <h2>How to explore</h2>
+                <button className="cn-help-x" onClick={() => setHelp(false)} aria-label="Close help">×</button>
+              </div>
+              <h3>Stars</h3>
+              <ul>
+                {view === "constellation"
+                  ? <li><b>{TOUCH ? "Tap" : "Hover"} a topic</b> to fan out its notes</li>
+                  : <li><b>{TOUCH ? "Tap" : "Hover"} a star</b> to trace it back to its cluster</li>}
+                <li><b>{TOUCH ? "Tap twice" : "Click"}</b> a star to read its note</li>
+                <li><b>Drag</b> a star to move it; it stays where you drop it. <b>Moved · Reset</b> in Options puts them all back</li>
+              </ul>
+              <h3>Keyboard</h3>
+              <ul>
+                <li><kbd>Tab</kbd> into the chart, then <kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> to move between stars</li>
+                <li><kbd>Enter</kbd> opens a note, <kbd>Esc</kbd> closes it</li>
+                <li><kbd>?</kbd> opens and closes this window</li>
+                <li><kbd>O</kbd> hides or shows the options window, for a wider chart</li>
+              </ul>
+              <h3>Options</h3>
+              <ul>
+                <li>Click <b>‹ ›</b> or the choice to change a setting; or focus a row and use <kbd>←</kbd><kbd>→</kbd></li>
+                {MULTI && <li><b>Project</b>: one project's notes; the rest fade</li>}
+                <li><b>View</b>: <b>Constellation</b> groups by cluster; <b>Tree</b> lists every note top to bottom</li>
+                {!RM_CALM && <li><b>Drift</b>: the stars' slow sway; <b>Off</b> holds them still</li>}
+              </ul>
+              <button className="cn-help-replay" onClick={() => { setTips({}); try { localStorage.removeItem(TIPS_KEY); } catch (e) { /* blocked */ } setHelp(false); }}>Show the tips again</button>
+            </aside>
+          )}
         </div>
       );
     }
@@ -1859,17 +2391,19 @@
       );
     }
 
-    function Drawer({ node, mode, progress, onGrade, onOpen, onClose, onQuiz, onMode }) {
+    function Drawer({ node, mode, progress, onGrade, onOpen, onClose, onQuiz, onMode, project = "all" }) {
       const ref = useRef(null);
       useEffect(() => { ref.current?.scrollTo(0, 0); ref.current?.focus({ preventScroll: true }); }, [node.id, mode]);
       const study = mode === "study";
       const e = node.entry;
       const path = pathOf(node);
-      const meta = e ? [fmtDate(e.date, e.week), e.project].filter(Boolean) : [];
+      // a project with a badge isn't repeated as text; an entry's `source` (a video, a book) shows here too
+      const meta = e ? [fmtDate(e.date, e.week), projectOf(e) ? null : e.project, e.source].filter(Boolean) : [];
 
       let body;
       if (node.kind !== "section") {
-        const kids = childrenOf(node), es = entriesUnder(node).filter(reviewable);
+        // the quiz takes only the chosen project's notes; the list shows everything, other projects dimmed
+        const kids = childrenOf(node), es = entriesUnder(node).filter(x => reviewable(x) && inProject(x, project));
         const due = es.filter(x => cardState(progress, x.id) === "due").length;
         body = (
           <>
@@ -1884,8 +2418,9 @@
               {kids.map(k => {
                 const st = study && reviewable(k) ? cardState(progress, k.id) : null;
                 return (
-                  <li key={k.id}>
+                  <li key={k.id} style={inProject(k, project) ? undefined : { opacity: 0.45 }}>
                     <button className="lj-linkbtn" onClick={() => onOpen(k)}>{k.kind === "section" ? k.entry.title : k.label}</button>
+                    {MULTI && project === "all" && <ProjBadges list={k.projects} />}
                     <span className="sub">{k.kind === "lesson" ? plural(childrenOf(k).length, "entry").replace("entrys", "entries") :
                       k.open ? "open" : st ? { due: "due", new: "new", ok: "remembered" }[st] : fmtDate(k.entry.date, k.entry.week) || ""}</span>
                   </li>
@@ -1947,6 +2482,7 @@
             <button className="lj-close" onClick={onClose} aria-label="Close the note">✕</button>
           </div>
           <h2>{e ? e.title : node.label}</h2>
+          <ProjBadges list={node.projects} block />
           {e && (meta.length > 0 || (e.commits && e.commits.length > 0)) && (
             <p className="lj-meta">
               {meta.join(" · ")}
@@ -2039,10 +2575,11 @@
         ...(e.prompts || []).flatMap(q => [q.q, q.a]), e.misstep?.believed, e.misstep?.actually].filter(Boolean).join(" ").toLowerCase();
     };
 
-    function Index({ mode, progress, onOpen }) {
+    function Index({ mode, progress, onOpen, project = "all" }) {
       const [q, setQ] = useState("");
       const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-      const match = (n) => !terms.length || terms.every(t => haystack(n).includes(t) || CN_GRAPH.byId[n.topic].label.toLowerCase().includes(t));
+      const badges = MULTI && project === "all";  // with one project chosen, every badge would say the same thing
+      const match = (n) => inProject(n, project) && (!terms.length || terms.every(t => haystack(n).includes(t) || CN_GRAPH.byId[n.topic].label.toLowerCase().includes(t)));
       const study = mode === "study";
       let count = 0;
       const row = (n) => {
@@ -2052,6 +2589,7 @@
         return (
           <li key={n.id}>
             <button className="lj-linkbtn" onClick={() => onOpen(n)}>{n.entry.title}</button>
+            {badges && <ProjBadges list={n.projects} />}
             {n.open && <span className="st">open</span>}
             {st && <span className={`st ${st}`}>{st === "ok" ? `next ${nextLabel(daysBetween(today(), progress.cards[n.id].due))}` : st}</span>}
             <span className="when">{fmtDate(n.entry.date, n.entry.week) || ""}</span>
@@ -2061,11 +2599,11 @@
       const clusters = CN_GRAPH.clusters.map(c => {
         const subs = (c.cluster.topics || []).map(t => {
           const rows = CN_GRAPH.nodes.filter(n => n.lesson === t.id && n.kind === "section").map(row).filter(Boolean);
-          return rows.length ? <div key={t.id}><div className="lj-index-topic">{t.label}</div><ul>{rows}</ul></div> : null;
+          return rows.length ? <div key={t.id}><div className="lj-index-topic">{t.label}{badges && <ProjBadges list={CN_GRAPH.byId[t.id].projects} />}</div><ul>{rows}</ul></div> : null;
         }).filter(Boolean);
         const direct = CN_GRAPH.nodes.filter(n => n.parent === c.id && n.kind === "section").map(row).filter(Boolean);
         if (!subs.length && !direct.length) return null;
-        return <section key={c.id} className="lj-index-cluster"><h3>{c.label}</h3>{subs}{direct.length > 0 && <ul style={{ marginTop: 6 }}>{direct}</ul>}</section>;
+        return <section key={c.id} className="lj-index-cluster"><h3>{c.label}{badges && <ProjBadges list={c.projects} />}</h3>{subs}{direct.length > 0 && <ul style={{ marginTop: 6 }}>{direct}</ul>}</section>;
       });
       return (
         <section className="lj-index lj-wrap" aria-labelledby="lj-index-h">
@@ -2073,7 +2611,8 @@
           <input className="lj-search" type="search" placeholder="Search notes: healthcheck, RESTRICT, volume…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the notes" />
           {terms.length > 0 && <p className="lj-fine" style={{ marginTop: 6 }}>{plural(count, "match").replace("matchs", "matches")}</p>}
           {clusters}
-          {terms.length > 0 && count === 0 && <p className="lj-empty">Nothing matches “{q}”.</p>}
+          {terms.length > 0 && count === 0 && <p className="lj-empty">Nothing matches “{q}”{project !== "all" ? ` in ${project}` : ""}.</p>}
+          {!terms.length && count === 0 && <p className="lj-empty">No notes from {project} yet.</p>}
         </section>
       );
     }
@@ -2086,15 +2625,16 @@
     // ─────────────────────────────────────────────────────────────────────────────
 
     const JT_W = 184, JT_H = 52, JT_GAP = 222, JT_ROW = 104, JT_LEFT = 74, JT_TOP = 18;
-    const JT = (() => {
-      const stops = (J.journey || []).map((s, i, all) => ({ ...s, after: s.after || (i ? [all[i - 1].id] : []) }));
+    /** Lays out one project's journey: rows, x positions, edges. */
+    function jtBuild(list) {
+      const stops = (list || []).map((s, i, all) => ({ ...s, after: s.after || (i ? [all[i - 1].id] : []) }));
       const by = Object.fromEntries(stops.map(s => [s.id, s]));
       // a stop's row is one below its lowest parent
       const row = (s) => s.row ?? (s.row = s.after.length ? Math.max(...s.after.map(a => row(by[a]))) + 1 : 0);
       stops.forEach(row);
       const rows = [];
       stops.forEach(s => (rows[s.row] = rows[s.row] || []).push(s));
-      const widest = Math.max(...rows.map(r => r.length));
+      const widest = Math.max(1, ...rows.map(r => r.length));
       const mid = JT_LEFT + JT_W / 2 + (widest - 1) * JT_GAP / 2;
       rows.forEach(r => {
         // keep children under their parents (barycentre), then space the row out evenly around that
@@ -2114,7 +2654,12 @@
       const width = JT_LEFT + (widest - 1) * JT_GAP + JT_W + 16;
       const height = JT_TOP + (rows.length - 1) * JT_ROW + JT_H + 20;
       return { stops, by, edges, parents, width, height };
-    })();
+    }
+    // one tree per project (JOURNEYS, from merge.js's J.journeys or journal.js's journey)
+    const JTS = Object.fromEntries(JOURNEY_NAMES.map(p => [p, jtBuild(JOURNEYS[p])]));
+    const JT_NONE = jtBuild([]);
+    /** Which project's journey a stop belongs to (the preferred one first, if it has the stop). */
+    const jtOwner = (id, prefer) => (prefer && JTS[prefer] && JTS[prefer].by[id] ? prefer : JOURNEY_NAMES.find(p => JTS[p].by[id]) || null);
     const jtCurve = (a, b) => {
       const y0 = a.y + JT_H / 2, y1 = b.y - JT_H / 2, m = (y0 + y1) / 2;
       return `M${a.x} ${y0}C${a.x} ${m} ${b.x} ${m} ${b.x} ${y1}`;
@@ -2152,13 +2697,26 @@
       );
     }
 
-    function Journey({ selected, onOpenStop }) {
+    /** The Journey tab: one project's tree, with a switch between projects when there's more than one. */
+    function Journey({ JT, name, onProject, selected, onOpenStop }) {
       const [hover, setHover] = useState(null);
+      useEffect(() => setHover(null), [name]);
       const aim = hover || (selected && JT.by[selected] ? selected : null);
       const line = aim ? JT.parents(aim) : null;
       const s = aim ? JT.by[aim] : null;
       return (
         <div className="jt">
+          {JOURNEY_NAMES.length > 1 && (
+            <div className="cn-controls">
+              <div className="cn-seg" role="group" aria-label="Whose journey">
+                <span className="cn-seg-label">Project</span>
+                {JOURNEY_NAMES.map(p => (
+                  <button key={p} aria-pressed={name === p} onClick={() => name !== p && onProject(p)} title={`${p}'s journey`}>
+                    <i className="lj-dot" aria-hidden="true" style={{ background: `rgb(${projTint(p)})` }} />{p}</button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="jt-band" aria-live="polite">
             {s ? (
               <>
@@ -2167,13 +2725,13 @@
               </>
             ) : (
               <>
-                <p><span className="jt-band-title">How I got here</span><span className="jt-band-kind">{plural(JT.stops.length, "stop")} · top to bottom</span></p>
+                <p><span className="jt-band-title">How I got here</span><span className="jt-band-kind">{name ? `${name} · ` : ""}{plural(JT.stops.length, "stop")} · top to bottom</span></p>
                 <p>Hover a card to light its path back to the start; click it for what I built, the lesson, and the notes it taught me.</p>
               </>
             )}
           </div>
           <div className="jt-stage">
-            <svg viewBox={`0 0 ${JT.width} ${JT.height}`} style={{ maxWidth: JT.width * 1.35 }} role="group" aria-label={`Journey: ${JT.stops.length} stops, top to bottom`}
+            <svg viewBox={`0 0 ${JT.width} ${JT.height}`} style={{ maxWidth: JT.width * 1.35 }} role="group" aria-label={`${name ? `${name}'s journey` : "Journey"}: ${JT.stops.length} stops, top to bottom`}
               onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}>
               <defs>
                 <marker id="jt-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -2231,7 +2789,7 @@
     }
 
     /** A journey stop in the side panel: what happened, the lesson, and the notes it taught. */
-    function StopDrawer({ stop, onOpen, onOpenStop, onClose }) {
+    function StopDrawer({ JT, name, stop, onOpen, onOpenStop, onClose }) {
       const ref = useRef(null);
       useEffect(() => { ref.current?.scrollTo(0, 0); ref.current?.focus({ preventScroll: true }); }, [stop.id]);
       const back = stop.loop && JT.by[stop.loop.to];
@@ -2240,7 +2798,7 @@
       return (
         <aside ref={ref} className="lj-drawer" tabIndex={-1} aria-label="Journey stop">
           <div className="lj-drawer-top">
-            <div className="lj-path">journey · {stopWhen(stop)}{STOP_TAG[stop.kind] && <span className={`lj-stoptag ${stop.kind}`}>{STOP_TAG[stop.kind]}</span>}</div>
+            <div className="lj-path">{MULTI && name ? `${name} ` : ""}journey · {stopWhen(stop)}{STOP_TAG[stop.kind] && <span className={`lj-stoptag ${stop.kind}`}>{STOP_TAG[stop.kind]}</span>}</div>
             <button className="lj-close" onClick={onClose} aria-label="Close">✕</button>
           </div>
           <h2>{stop.title}</h2>
@@ -2268,41 +2826,76 @@
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
-    // THE STATS — the Stats tab (#stats). Two kinds of progress, side by side:
-    //   level  per skill, 0–100: the points of the milestones in stats.js that have a proof
-    //   XP     counted here at load time from journal.js and the Study progress in this
+    // THE STATS — the Stats tab (#stats, #stats/chairon, #stats/combined). Two kinds of progress, side by side:
+    //   level  per skill, 0–100: the points of the milestones in stats.js (or stats-chairon.js) that have a proof
+    //   XP     counted here at load time from the journal and the Study progress in this
     //          browser (read only: this section never writes localStorage)
+    // Each project's view counts only its own entries (entry.project); Combined counts every entry,
+    // merges skills by `key`, and shows each project's milestone track in turn.
     // Everything below is hand-built SVG and CSS; the styles are the "st-" rules in <style>.
     // ─────────────────────────────────────────────────────────────────────────────
 
-    const ST = window.STATS || null;
+    // each project's stats file, if it loaded
+    const ST_SETS = [["Hexmoire", window.STATS, "stats.js"], ["ChAIron", window.STATS_CHAIRON, "stats-chairon.js"]]
+      .filter(([, S]) => S && Array.isArray(S.skills)).map(([name, S, file]) => ({ name, S, file }));
+    const ST_COMBINED = "Combined";
     const ST_HEX = /^[0-9a-f]{7,40}$/;
     const ST_DAYS = ["Mon", "", "Wed", "", "Fri", "", "Sun"];
     const stIsEntry = (p) => !!(CN_GRAPH.byId[p] && CN_GRAPH.byId[p].kind === "section");
-    const stLevel = (s) => s.milestones.reduce((n, m) => n + (m.proof ? m.pts : 0), 0);
-    function stRank(lv) {
+    /** A skill's level: its proven milestone points. A skill merged from several plans: points earned ÷ points possible × 100. */
+    const stLevel = (s) => {
+      const earned = s.milestones.reduce((n, m) => n + (m.proof ? m.pts : 0), 0);
+      if (!(s.plans && s.plans.length > 1)) return earned;
+      return Math.round(earned / Math.max(1, s.milestones.reduce((n, m) => n + m.pts, 0)) * 100);
+    };
+    function stRank(lv, S) {
       let i = 0;
-      ST.ranks.forEach((r, k) => { if (lv >= r.at) i = k; });
-      return { name: ST.ranks[i].name, next: ST.ranks[i + 1] || null };
+      S.ranks.forEach((r, k) => { if (lv >= r.at) i = k; });
+      return { name: S.ranks[i].name, next: S.ranks[i + 1] || null };
     }
     /** Overall level from total XP: level n → n+1 takes levelBase + levelStep × (n − 1). */
-    function stOverall(xp) {
-      let lv = 1, floor = 0, need = ST.xp.levelBase;
-      while (xp >= floor + need) { floor += need; lv++; need = ST.xp.levelBase + ST.xp.levelStep * (lv - 1); }
+    function stOverall(xp, S) {
+      let lv = 1, floor = 0, need = S.xp.levelBase;
+      while (xp >= floor + need) { floor += need; lv++; need = S.xp.levelBase + S.xp.levelStep * (lv - 1); }
       return { lv, into: xp - floor, need };
     }
     const stMonday = (iso) => addDays(iso, -((new Date(iso + "T12:00:00").getDay() + 6) % 7));
     const stShort = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    if (ST) ST.skills.forEach(s => {
+    // a plan whose milestones each hold one phase (ChAIron's M0–M5) names phases by milestone, not by number
+    const stPerMs = (S) => (S.milestones || []).length > 0 && (S.milestones || []).length === (S.phases || []).length;
+    const stPhaseTag = (S, n) => {
+      const p = stPerMs(S) && (S.phases || []).find(x => x.n === n);
+      return p ? p.milestone : `P${n}`;
+    };
+    ST_SETS.forEach(({ S, file }) => S.skills.forEach(s => {
       const total = s.milestones.reduce((n, m) => n + m.pts, 0);
-      if (total !== 100) console.warn(`stats.js: ${s.key}'s milestones add up to ${total}, not 100`);
-      s.milestones.forEach(m => { if (m.proof && !stIsEntry(m.proof) && !ST_HEX.test(m.proof)) console.warn(`stats.js: "${m.proof}" (${s.key}) is neither a journal entry id nor a commit hash`); });
-    });
+      if (total !== 100) console.warn(`${file}: ${s.key}'s milestones add up to ${total}, not 100`);
+      s.milestones.forEach(m => { if (m.proof && !stIsEntry(m.proof) && !ST_HEX.test(m.proof)) console.warn(`${file}: "${m.proof}" (${s.key}) is neither a journal entry id nor a commit hash`); });
+    }));
+    /** The Combined view's stats object: every plan's skills merged by key (milestones side by side, each tagged with its plan). */
+    const ST_ALL = ST_SETS.length > 1 ? (() => {
+      const skills = [], byKey = {};
+      ST_SETS.forEach(({ name, S }) => S.skills.forEach(sk => {
+        const ms = sk.milestones.map(m => ({ ...m, plan: name, S }));
+        const c = byKey[sk.key];
+        if (c) { c.milestones.push(...ms); c.xpFrom = [...new Set([...c.xpFrom, ...(sk.xpFrom || [])])]; c.plans.push(name); }
+        else skills.push(byKey[sk.key] = { ...sk, milestones: ms, xpFrom: [...(sk.xpFrom || [])], plans: [name] });
+      }));
+      const base = ST_SETS[0].S;
+      return { ...base, asOf: ST_SETS.map(x => x.S.asOf).filter(Boolean).sort().pop(), job: `Building ${ST_SETS.map(x => x.name).join(" and ")}`, skills };
+    })() : null;
+    // the Stats switch: one view per project with a stats file, plus Combined when there's more than one
+    const ST_VIEWS = [...ST_SETS.map(x => x.name), ...(ST_ALL ? [ST_COMBINED] : [])];
+    const stView = (name) => name === ST_COMBINED
+      ? { name, S: ST_ALL, project: null, plans: ST_SETS }
+      : (() => { const x = ST_SETS.find(v => v.name === name) || ST_SETS[0]; return x && { name: x.name, S: x.S, project: x.name, plans: [x] }; })();
 
-    /** Every number on the page, from journal.js, stats.js and the Study progress. */
-    function stCompute(progress) {
-      const X = ST.xp;
-      const entries = CN_GRAPH.nodes.filter(n => n.kind === "section");
+    /** Every number on the page, from the journal, the view's stats file and the Study progress. */
+    function stCompute(progress, view) {
+      const { S, project } = view, X = S.xp;
+      // a project's view counts only its own entries and its own journey; Combined counts everything
+      const entries = CN_GRAPH.nodes.filter(n => n.kind === "section" && (!project || projectOf(n.entry) === project));
+      const journey = project ? (JOURNEYS[project] || []) : JOURNEY_NAMES.flatMap(p => JOURNEYS[p]);
       const studyXp = (id) => { const c = progress.cards[id]; return c ? (c.reviews || 0) * X.perReview + Math.max(0, c.box + 1) * X.perBox : 0; };
       const noteXp = (n) => X.perEntry + promptsOf(n.entry).length * X.perPrompt + (n.entry.misstep ? X.perMisstep : 0);
       const xpOf = (n) => noteXp(n) + studyXp(n.id);
@@ -2311,20 +2904,20 @@
       const commitDate = {};
       const cite = (hs, d) => (hs || []).forEach(h => { if (!(h in commitDate) || (d && (!commitDate[h] || d < commitDate[h]))) commitDate[h] = d || commitDate[h] || null; });
       entries.forEach(n => cite(n.entry.commits, n.entry.date));
-      (J.journey || []).forEach(s => cite(s.commits, s.date));
+      journey.forEach(s => cite(s.commits, s.date));
       const commits = Object.keys(commitDate);
 
       const totalXp = entries.reduce((s, n) => s + xpOf(n), 0) + commits.length * X.perCommit;
       const studyTotal = entries.reduce((s, n) => s + studyXp(n.id), 0);
 
       // skills: level from milestones, practice XP from the entries they draw on
-      const skills = ST.skills.map(s => {
+      const skills = S.skills.map(s => {
         const from = new Set(s.xpFrom || []);
         const mine = entries.filter(n => from.has(n.topic) || from.has(n.lesson) || from.has(n.id));
         const cs = new Set(mine.flatMap(n => n.entry.commits || []));
         const xp = mine.reduce((t, n) => t + xpOf(n), 0) + cs.size * X.perCommit;
         const level = stLevel(s);
-        return { ...s, level, rank: stRank(level), xp, notes: mine.length, earned: s.milestones.filter(m => m.proof) };
+        return { ...s, level, rank: stRank(level, S), xp, notes: mine.length, earned: s.milestones.filter(m => m.proof) };
       });
 
       // the timeline: XP gained per day (week-only entries on their date, undated left out)
@@ -2338,29 +2931,42 @@
         else notesByDay[e.date] = (notesByDay[e.date] || 0) + 1;
       });
       Object.entries(commitDate).forEach(([, d]) => { if (d) gain[d] = (gain[d] || 0) + X.perCommit; });
-      Object.entries(progress.days || {}).forEach(([d, v]) => { gain[d] = (gain[d] || 0) + (v.reviews || 0) * X.perReview; });
+
+      // reviews per day: the browser keeps one daily count for every project. When all the graded cards are
+      // this view's, that count is exact; otherwise each of this view's cards puts its reviews on the day it was last graded
+      const cardReviews = (ns) => ns.reduce((t, n) => t + (progress.cards[n.id]?.reviews || 0), 0);
+      const allSections = CN_GRAPH.nodes.filter(n => n.kind === "section");
+      let reviewsByDay = {};
+      if (!project || cardReviews(entries) === cardReviews(allSections)) {
+        Object.entries(progress.days || {}).forEach(([d, v]) => { if (v.reviews) reviewsByDay[d] = v.reviews; });
+      } else entries.forEach(n => {
+        const c = progress.cards[n.id];
+        if (c && c.last && c.reviews) reviewsByDay[c.last] = (reviewsByDay[c.last] || 0) + c.reviews;
+      });
+      Object.entries(reviewsByDay).forEach(([d, v]) => { gain[d] = (gain[d] || 0) + v * X.perReview; });
 
       const open = entries.filter(n => n.open);
       const answered = entries.filter(n => !n.open && "guess" in n.entry);
-      const reviewables = CN_GRAPH.nodes.filter(reviewable);
+      const reviewables = entries.filter(reviewable);
       const remembered = reviewables.filter(n => (progress.cards[n.id]?.box ?? -1) >= 3).length;
       const studied = reviewables.filter(n => progress.cards[n.id]).length;
-      const reviews = Object.values(progress.days || {}).reduce((s, d) => s + (d.reviews || 0), 0);
+      const reviews = Object.values(reviewsByDay).reduce((s, v) => s + v, 0);
 
+      // a project's view lists only the clusters it has notes in
       const clusters = J.clusters.map(c => {
         const es = entries.filter(n => n.topic === c.id);
         return { id: c.id, label: c.label, notes: es.length, xp: es.reduce((t, n) => t + xpOf(n), 0) };
-      });
+      }).filter(c => !project || c.notes > 0);
 
       return {
-        totalXp, studyTotal, overall: stOverall(totalXp), skills, clusters, commits, gain, notesByDay, weekOnly, undated,
+        totalXp, studyTotal, overall: stOverall(totalXp, S), skills, clusters, commits, gain, notesByDay, weekOnly, undated, reviewsByDay,
         counts: {
           notes: entries.filter(n => !n.open).length,
           prompts: reviewables.reduce((s, n) => s + promptsOf(n.entry).length, 0),
           commits: commits.length,
-          missteps: entries.filter(n => n.entry.misstep).length + (J.journey || []).filter(s => s.kind === "misstep").length,
+          missteps: entries.filter(n => n.entry.misstep).length + journey.filter(s => s.kind === "misstep").length,
           open: open.length, answered: answered.length,
-          days: Object.keys(notesByDay).length, stops: (J.journey || []).filter(s => s.kind !== "next").length,
+          days: Object.keys(notesByDay).length, stops: journey.filter(s => s.kind !== "next").length,
           reviews, studied, remembered, reviewable: reviewables.length,
         },
       };
@@ -2386,10 +2992,10 @@
       );
     }
 
-    function StProof({ proof, onOpen }) {
+    function StProof({ proof, project, onOpen }) {
       if (!proof) return null;
       if (stIsEntry(proof)) return <button className="lj-linkbtn st-proof" onClick={() => onOpen(CN_GRAPH.byId[proof])} title="Open the journal entry">note: {CN_GRAPH.byId[proof].label}</button>;
-      return <code className="st-proof" title="Hexmoire commit">{proof}</code>;
+      return <code className="st-proof" title={project ? `${project} commit` : "Commit"}>{proof}</code>;
     }
 
     /** The radar: every skill's level (out of 100), and its practice XP as a share of the most-practised skill. */
@@ -2430,14 +3036,14 @@
     }
 
     /** Activity: one square per day (Monday at the top), plus a row for entries where only the week is known. */
-    function StHeatmap({ data, progress }) {
+    function StHeatmap({ data, asOf }) {
       const [metric, setMetric] = useState("notes");
-      const end = [today(), J.asOf, ST.asOf].sort().pop();
-      const dated = Object.keys(data.notesByDay).concat(Object.keys(data.weekOnly), Object.keys(progress.days || {})).sort();
+      const end = [today(), J.asOf, asOf].filter(Boolean).sort().pop();
+      const dated = Object.keys(data.notesByDay).concat(Object.keys(data.weekOnly), Object.keys(data.reviewsByDay)).sort();
       const start = stMonday(dated[0] || end);
       const weeks = Math.max(1, Math.floor(daysBetween(start, stMonday(end)) / 7) + 1);
       const C = 15, G = 3, L = 34, T = 18;
-      const val = (d) => metric === "notes" ? (data.notesByDay[d] || 0) : (progress.days?.[d]?.reviews || 0);
+      const val = (d) => metric === "notes" ? (data.notesByDay[d] || 0) : (data.reviewsByDay[d] || 0);
       const steps = metric === "notes" ? [1, 3, 6, 10] : [1, 5, 15, 30];
       const shade = (v) => v <= 0 ? 0 : steps.filter(s => v >= s).length;
       const days = [];
@@ -2488,8 +3094,8 @@
     }
 
     /** Cumulative XP over time: a step line, with the day's gain on hover. */
-    function StXpLine({ data }) {
-      const end = [today(), J.asOf, ST.asOf].sort().pop();
+    function StXpLine({ data, asOf }) {
+      const end = [today(), J.asOf, asOf].filter(Boolean).sort().pop();
       const days = Object.keys(data.gain).sort();
       if (!days.length) return <p className="lj-empty">No dated entries yet.</p>;
       const start = days[0], span = Math.max(1, daysBetween(start, end));
@@ -2525,7 +3131,7 @@
     }
 
     /** The skill list: key, name, rank and level, the milestone bar, the practice bar, and the checklist behind it. */
-    function StSkills({ skills, onOpen }) {
+    function StSkills({ skills, S, project, onOpen }) {
       const [open, setOpen] = useState(null);
       return (
         <ul className="st-skills">
@@ -2558,13 +3164,14 @@
                     <p>{s.blurb}{s.rank.next ? ` ${s.rank.next.at - s.level} more points to ${s.rank.next.name}.` : ""}</p>
                     <ul className="st-checks">
                       {s.milestones.map(m => (
-                        <li key={m.title} className={m.proof ? "done" : undefined}>
+                        <li key={(m.plan || "") + m.title} className={m.proof ? "done" : undefined}>
                           <span className="st-check" aria-hidden="true">{m.proof ? "✓" : "○"}</span>
                           <span className="st-check-t">{m.title}<span className="visually-hidden">{m.proof ? " (earned)" : " (not yet)"}</span></span>
                           <span className="st-check-m">
-                            {m.phase != null && <span className="st-phase">P{m.phase}</span>}
+                            {m.plan && <ProjBadges list={[m.plan]} />}
+                            {m.phase != null && <span className="st-phase">{stPhaseTag(m.S || S, m.phase)}</span>}
                             <span className="st-pts">{m.pts} pts</span>
-                            {m.proof && <><StProof proof={m.proof} onOpen={onOpen} />{m.date && <span className="st-date">{stShort(m.date)}</span>}</>}
+                            {m.proof && <><StProof proof={m.proof} project={m.plan || project} onOpen={onOpen} />{m.date && <span className="st-date">{stShort(m.date)}</span>}</>}
                           </span>
                         </li>
                       ))}
@@ -2590,41 +3197,43 @@
       );
     }
 
-    /** The project track: milestones A–E, each phase with its status and build list. */
-    function StTrack() {
-      const all = ST.phases.flatMap(p => p.build);
+    /** A project's track: its milestones (Hexmoire's A–E, ChAIron's M0–M5), each phase with its status and build list. */
+    function StTrack({ S, name }) {
+      const phases = S.phases || [], perMs = stPerMs(S);
+      const all = phases.flatMap(p => p.build || []);
       const done = all.filter(b => b.done).length;
-      const now = ST.phases.find(p => p.status === "progress");
+      const now = phases.find(p => p.status === "progress");
       return (
         <>
           <p className="st-cap" style={{ marginTop: 0 }}>
-            {done} of {all.length} build items done across 12 phases{now ? ` · now: Phase ${now.n}, ${now.name}` : ""}. Open a phase for its build list and "done when".
+            {done} of {all.length} build items done across {perMs ? plural(phases.length, "milestone") : plural(phases.length, "phase")}{now ? ` · now: ${perMs ? now.milestone : `Phase ${now.n}`}, ${now.name}` : ""}. Open a phase for its build list and "done when".
           </p>
-          <StBar pct={(done / all.length) * 100} thick label="Hexmoire build items done" />
-          <ol className="st-track">
-            {ST.milestones.map(ms => {
-              const ps = ST.phases.filter(p => p.milestone === ms.id);
+          <StBar pct={(done / Math.max(1, all.length)) * 100} thick label={`${name} build items done`} />
+          <ol className="st-track" style={{ gridTemplateColumns: (S.milestones || []).length > 5 ? "repeat(auto-fit, minmax(300px, 1fr))" : undefined }}>
+            {(S.milestones || []).map(ms => {
+              const ps = phases.filter(p => p.milestone === ms.id);
               const b = ps.flatMap(p => p.build), bd = b.filter(x => x.done).length;
               return (
                 <li key={ms.id} className="st-ms">
                   <div className="st-ms-head">
-                    <span className="st-ms-id">{ms.id}</span>
+                    <span className="st-ms-id" style={String(ms.id).length > 1 ? { width: "auto", minWidth: 30, padding: "0 6px", borderRadius: 99, fontSize: 14 } : undefined}>{ms.id}</span>
                     <span><b>{ms.name}</b><span className="st-ms-n">{bd}/{b.length} built</span></span>
                   </div>
                   <p className="st-ms-goal">{ms.goal}</p>
                   <ul className="st-phases">
                     {ps.map(p => {
+                      p = { ...p, build: p.build || [] };
                       const pd = p.build.filter(x => x.done).length;
                       return (
                         <li key={p.n}>
                           <details>
                             <summary>
                               <StStatusIcon status={p.status} />
-                              <span className="st-ph-name"><span className="st-ph-n">{p.n}</span>{p.name}</span>
+                              <span className="st-ph-name">{!perMs && <span className="st-ph-n">{p.n}</span>}{p.name}</span>
                               <span className={`st-ph-st ${p.status}`}>{ST_STATUS[p.status]}</span>
                             </summary>
                             <div className="st-ph-body">
-                              <StBar pct={(pd / p.build.length) * 100} label={`Phase ${p.n} build items done`} />
+                              <StBar pct={(pd / Math.max(1, p.build.length)) * 100} label={`${perMs ? p.milestone : `Phase ${p.n}`} build items done`} />
                               <p className="st-meta">{pd} of {p.build.length} built · done when: {p.doneWhen}</p>
                               <ul className="st-checks">
                                 {p.build.map(x => (
@@ -2649,9 +3258,11 @@
       );
     }
 
-    function Stats({ progress, onOpen }) {
-      const data = useMemo(() => ST && stCompute(progress), [progress]);
+    function Stats({ progress, onOpen, view: viewName, onView }) {
+      const view = stView(viewName);
+      const data = useMemo(() => view && stCompute(progress, view), [progress, viewName]);
       if (!data) return <p className="lj-empty">stats.js didn't load, so there's nothing to show.</p>;
+      const { S, project } = view, combined = !project;
       const { overall, counts: k, skills } = data;
       const pts = skills.reduce((s, x) => s + x.level, 0), maxPts = skills.length * 100;
       const now = skills.filter(s => s.level > 0 || s.notes > 0), later = skills.filter(s => !(s.level > 0 || s.notes > 0));
@@ -2659,19 +3270,31 @@
       const tiles = [
         { n: k.notes, t: "notes", d: `${k.days} days with dated notes` },
         { n: k.prompts, t: "review questions", d: `${k.studied} of ${k.reviewable} notes studied` },
-        { n: k.commits, t: "commits cited", d: "in journal.js" },
+        { n: k.commits, t: "commits cited", d: combined ? "across every project's notes" : `in ${project}'s notes and journey` },
         { n: k.stops, t: "journey stops", d: `${k.missteps} missteps written down` },
         { n: k.open, t: "open questions", d: `${k.answered} answered and moved` },
         { n: k.reviews, t: "study reviews", d: `${k.remembered} notes in box 3 or higher` },
       ];
       return (
         <div className="st">
+          {ST_VIEWS.length > 1 && (
+            <div className="cn-controls" style={{ marginBottom: 0 }}>
+              <div className="cn-seg" role="group" aria-label="Whose stats">
+                <span className="cn-seg-label">Project</span>
+                {ST_VIEWS.map(v => (
+                  <button key={v} aria-pressed={view.name === v} onClick={() => view.name !== v && onView(v)}
+                    title={v === ST_COMBINED ? "Every project: XP from all notes, skills merged by key" : `${v}'s plan, and XP from ${v}'s notes only`}>
+                    {v !== ST_COMBINED && <i className="lj-dot" aria-hidden="true" style={{ background: `rgb(${projTint(v)})` }} />}{v}</button>
+                ))}
+              </div>
+            </div>
+          )}
           <section className="st-card st-plate" aria-labelledby="st-who">
             <div className="st-plate-top">
-              <h2 id="st-who">{ST.who}</h2>
+              <h2 id="st-who">{S.who}</h2>
               <p className="st-lvbig">LV <b>{overall.lv}</b></p>
             </div>
-            <p className="st-job">{ST.job} · {data.totalXp} XP · as of {fmtDate([today(), J.asOf].sort().pop())}</p>
+            <p className="st-job">{S.job} · {data.totalXp} XP · as of {fmtDate([today(), J.asOf].sort().pop())}</p>
             <div className="st-vitals">
               <div>
                 <div className="st-vital"><span>XP</span><span>{overall.into} / {overall.need}</span></div>
@@ -2702,31 +3325,39 @@
             </section>
             <section className="st-card" aria-labelledby="st-h-xp">
               <StHead id="st-h-xp" title="XP over time" note="CUMULATIVE" />
-              <StXpLine data={data} />
+              <StXpLine data={data} asOf={S.asOf} />
               <p className="st-cap">Notes, questions, commits and reviews, placed on the day they happened{data.undated ? `; ${plural(data.undated, "undated note")} left out` : ""}. Hover a point for the day's gain.</p>
               <StHead title="Activity" note="BY DAY" />
-              <StHeatmap data={data} progress={progress} />
+              <StHeatmap key={view.name} data={data} asOf={S.asOf} />
             </section>
           </div>
 
           <section className="st-card" aria-labelledby="st-h-skills">
             <StHead id="st-h-skills" title="Skills" note="LEVEL = MILESTONES WITH PROOF" />
             <p className="st-cap" style={{ marginTop: 0 }}>
-              The blue bar is the level: points of milestones earned, each with a commit or a note as proof. 100 means everything Hexmoire asks of the skill, done well, so most start low. The gold bar is practice XP toward the next 250, from the notes behind the skill. Open a skill for its checklist.
+              The blue bar is the level: points of milestones earned, each with a commit or a note as proof. {combined
+                ? `100 means everything ${view.plans.map(x => x.name).join(" and ")} ask of the skill, done well; a skill both plans share counts points earned out of the points both offer.`
+                : `100 means everything ${project} asks of the skill, done well, so most start low.`} The gold bar is practice XP toward the next 250, from the notes behind the skill. Open a skill for its checklist.
             </p>
             <div className="st-two st-skillcols">
-              <div><h3 className="lj-h3">Tackling now</h3><StSkills skills={now} onOpen={onOpen} /></div>
-              <div><h3 className="lj-h3">Ahead in the plan</h3><StSkills skills={later} onOpen={onOpen} /></div>
+              <div><h3 className="lj-h3">Tackling now</h3><StSkills key={view.name} skills={now} S={S} project={project} onOpen={onOpen} /></div>
+              <div><h3 className="lj-h3">Ahead in the plan</h3><StSkills key={view.name} skills={later} S={S} project={project} onOpen={onOpen} /></div>
             </div>
           </section>
 
-          <section className="st-card" aria-labelledby="st-h-track">
-            <StHead id="st-h-track" title="Hexmoire milestones" note="12 PHASES · 5 MILESTONES" />
-            <StTrack />
-          </section>
+          {view.plans.map(({ name, S: P }) => {
+            const ms = (P.milestones || []).length, ph = (P.phases || []).length;
+            return (
+              <section key={name} className="st-card" aria-labelledby={`st-h-track-${projSlug(name)}`}>
+                <StHead id={`st-h-track-${projSlug(name)}`} title={`${name} milestones`}
+                  note={stPerMs(P) ? plural(ms, "MILESTONE").toUpperCase() : `${plural(ph, "PHASE")} · ${plural(ms, "MILESTONE")}`.toUpperCase()} />
+                <StTrack S={P} name={name} />
+              </section>
+            );
+          })}
 
           <section className="st-card" aria-labelledby="st-h-cl">
-            <StHead id="st-h-cl" title="XP by cluster" note="FROM JOURNAL.JS" />
+            <StHead id="st-h-cl" title="XP by cluster" note={combined ? "FROM EVERY PROJECT" : `FROM ${project.toUpperCase()}'S NOTES`} />
             <ul className="st-cl">
               {data.clusters.map(c => (
                 <li key={c.id}>
@@ -2736,7 +3367,7 @@
                 </li>
               ))}
             </ul>
-            <p className="st-cap">XP: {ST.xp.perEntry} per note, {ST.xp.perPrompt} per review question, {ST.xp.perMisstep} per misstep, {ST.xp.perCommit} per commit cited, {ST.xp.perReview} per study review and {ST.xp.perBox} per Leitner box reached. Rules live in stats.js.</p>
+            <p className="st-cap">XP: {S.xp.perEntry} per note, {S.xp.perPrompt} per review question, {S.xp.perMisstep} per misstep, {S.xp.perCommit} per commit cited, {S.xp.perReview} per study review and {S.xp.perBox} per Leitner box reached. Rules live in {combined ? ST_SETS[0].file : view.plans[0].file}.</p>
           </section>
         </div>
       );
@@ -2744,30 +3375,111 @@
 
     // ─────────────────────────────────────────────────────────────────────────────
     // THE APP — four tabs: Journal and Study over one constellation, the Journey tree, and Stats;
-    // the address bar remembers the tab and the open note (#journal/<id>, #study/<id>, #stats)
+    // the address bar remembers the tab, the project switch on Journey and Stats, and the open note:
+    // #journal/<id>, #study/<id>, #journey[/chairon][/<stop>], #stats[/chairon|/combined][/<id>]
+    // (the first project's journey and stats need no switch in the address)
     // ─────────────────────────────────────────────────────────────────────────────
 
+    const JOURNEY_DEFAULT = JOURNEY_NAMES[0] || null;
+    const STATS_DEFAULT = ST_VIEWS[0] || null;
     function readHash() {
-      const [m, id] = location.hash.replace(/^#\/?/, "").split("/");
-      const d = id && decodeURIComponent(id);
-      return { mode: ["study", "journey", "stats"].includes(m) ? m : "journal", id: d && (CN_GRAPH.byId[d] || JT.by[d]) ? d : null };
+      const parts = location.hash.replace(/^#\/?/, "").split("/").map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } });
+      const m = ["study", "journey", "stats"].includes(parts[0]) ? parts[0] : "journal";
+      const subs = m === "journey" ? JOURNEY_NAMES : m === "stats" ? ST_VIEWS : [];
+      const sub = parts[1] && subs.find(v => projSlug(v) === parts[1].toLowerCase());
+      const d = sub ? parts[2] : parts[1];
+      // a stop id picks its own journey (old links like #journey/j-fetch keep working)
+      const owner = m === "journey" && d ? jtOwner(d, sub) : null;
+      const id = d && (CN_GRAPH.byId[d] || owner) ? d : null;
+      return { mode: m, id, journey: owner || (m === "journey" && sub) || null, stats: (m === "stats" && sub) || null };
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // THE TITLE BAR — soteras.dev's menu look: the crossed sword and spear as the crest, the Royal Arms sword as the
+    // pointer (both drawn as on the portfolio: components/CrossedArms.tsx, SwordCursor.tsx, SwordGlyph.tsx)
+    // ─────────────────────────────────────────────────────────────────────────────
+    const SwordGlyph = () => (
+      <>
+        <path d="M10 0 L14 9 L14 60 L6 60 L6 9 Z" />
+        <path d="M1 60 H19 V65 H1 Z" />
+        <path d="M8.5 65 H11.5 V84 H8.5 Z" />
+        <circle cx="10" cy="88" r="3.2" />
+        <path d="M10 8 V56" fill="none" stroke="var(--background)" strokeOpacity="0.4" strokeWidth="0.8" />
+      </>
+    );
+    const CrossedArms = () => {
+      const place = (deg, mid) => `translate(12 12) rotate(${deg}) scale(0.29) translate(-10 ${-mid})`;
+      return (
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <g transform={place(-45, 50)}>
+            <path d="M10 0 L14.6 15 L10 22 L5.4 15 Z" /><path d="M9.1 20 H10.9 V100 H9.1 Z" /><path d="M8 96.5 H12 V100 H8 Z" />
+          </g>
+          <g transform={place(45, 45.5)}><SwordGlyph /></g>
+        </svg>
+      );
+    };
+    const SwordPointer = () => (
+      <svg viewBox="0 0 100 32" aria-hidden="true">
+        <defs>
+          <linearGradient id="lj-sword-g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100">
+            <stop offset="0" stopColor="#ffffff" /><stop offset="0.55" stopColor="#a8d0ff" /><stop offset="1" stopColor="#5f98ee" />
+          </linearGradient>
+        </defs>
+        <g transform="translate(100 0) rotate(90) scale(1.6 1)" fill="url(#lj-sword-g)" stroke="#a8d0ff" strokeWidth="0.6" strokeLinejoin="round"><SwordGlyph /></g>
+      </svg>
+    );
+    // each tab: its name, and the heading's continuation
+    const TABS = [
+      { id: "journal", label: "Journal", more: "Everything I've learned" },
+      { id: "journey", label: "Journey", more: "How I got here" },
+      { id: "stats", label: "Stats", more: "How I'm leveling up" },
+      { id: "study", label: "Study", more: "Spaced review" },
+    ];
+
+    /** The chart's facts, under the title: how many clusters, topics and notes (for the chosen project), and per project. */
+    function ChartFacts({ project }) {
+      const inP = (n) => inProject(n, project);
+      const count = (k, f = () => true) => CN_GRAPH.nodes.filter(n => n.kind === k && inP(n) && f(n)).length;
+      const notes = count("section", n => !n.open), open = count("section", n => n.open);
+      const per = MULTI && project === "all" ? PROJECTS.map(p => [p, CN_GRAPH.nodes.filter(n => n.kind === "section" && !n.open && projectOf(n.entry) === p).length]) : [];
+      return (
+        <p className="lj-facts">
+          <span><b>{count("topic")}</b>clusters</span>
+          <span><b>{count("lesson")}</b>topics</span>
+          <span><b>{notes}</b>notes</span>
+          <span><b>{open}</b>open questions</span>
+          {per.length > 0 && <span className="sep" aria-hidden="true" />}
+          {per.map(([p, k]) => <span key={p}><i className="lj-dot" style={{ background: `rgb(${projTint(p)})` }} aria-hidden="true" /><b>{k}</b>{p}</span>)}
+        </p>
+      );
     }
 
     function App() {
       const first = readHash();
       const [mode, setMode] = useState(first.mode);
       const [openId, setOpenId] = useState(first.id);
+      const [project, setProjectState] = useState(loadProject);       // the Project filter on Journal and Study
+      const [journeyName, setJourneyName] = useState(first.journey || JOURNEY_DEFAULT);
+      const [statsName, setStatsName] = useState(first.stats || STATS_DEFAULT);
+      const [hashTick, setHashTick] = useState(0);   // bumped on every hash change, so the address is tidied even when nothing else moved
+      const setProject = (p) => { setProjectState(p); try { localStorage.setItem(PROJECT_KEY, p); } catch (e) { /* storage blocked */ } };
       const [progress, setProgress] = useState(loadProgress);
       const [session, setSession] = useState(null);
       const [msg, setMsg] = useState("");
       const fileRef = useRef(null);
 
       useEffect(() => {
-        const h = `#${mode}${openId ? "/" + encodeURIComponent(openId) : ""}`;
+        const sub = mode === "journey" && journeyName && journeyName !== JOURNEY_DEFAULT ? journeyName :
+          mode === "stats" && statsName && statsName !== STATS_DEFAULT ? statsName : null;
+        const h = `#${mode}${sub ? "/" + projSlug(sub) : ""}${openId ? "/" + encodeURIComponent(openId) : ""}`;
         if (location.hash !== h) history.replaceState(null, "", h);
-      }, [mode, openId]);
+      }, [mode, openId, journeyName, statsName, hashTick]);
       useEffect(() => {
-        const on = () => { const r = readHash(); setMode(r.mode); setOpenId(r.id); };
+        const on = () => {
+          const r = readHash(); setMode(r.mode); setOpenId(r.id); setHashTick(t => t + 1);
+          if (r.mode === "journey") setJourneyName(r.journey || JOURNEY_DEFAULT);
+          if (r.mode === "stats") setStatsName(r.stats || STATS_DEFAULT);
+        };
         window.addEventListener("hashchange", on);
         return () => window.removeEventListener("hashchange", on);
       }, []);
@@ -2789,7 +3501,7 @@
         CN_GRAPH.nodes.filter(reviewable).forEach(n => { o[n.id] = cardState(progress, n.id, now); });
         return o;
       }, [progress, now]);
-      const queue = useMemo(() => buildQueue(progress, now), [progress, now]);
+      const queue = useMemo(() => buildQueue(progress, now, project), [progress, now, project]);
 
       const doGrade = useCallback((id, good) => {
         setProgress(p => { const next = grade(p, id, good); saveProgress(next); return next; });
@@ -2806,29 +3518,52 @@
 
       const node = openId ? CN_GRAPH.byId[openId] : null;
       const study = mode === "study", journey = mode === "journey", stats = mode === "stats";
+      const JT = (journeyName && JTS[journeyName]) || JT_NONE;
+      // a journey stop opens in its own journey's drawer (the one showing, if it has it)
+      const stopOwner = openId ? jtOwner(openId, journeyName) : null;
+      const others = PROJECTS.filter(p => p !== PROJECTS[0]);
+      const statsView = stView(statsName);
+      const tab = TABS.find(t => t.id === mode) || TABS[0];
+      // the browser tab says where you are too
+      useEffect(() => { document.title = `${TITLE} — ${tab.more}`; }, [tab]);
 
       return (
         <>
-          <nav className="lj-nav" role="tablist" aria-label="Mode">
-            <span className="lj-wordmark">LEARNING JOURNAL</span>
-            <button role="tab" className="lj-tab" aria-selected={mode === "journal"} onClick={() => setMode("journal")}>Journal <span className="lj-tab-tag">notes</span></button>
-            <button role="tab" className="lj-tab" aria-selected={mode === "journey"} onClick={() => setMode("journey")}>Journey <span className="lj-tab-tag">timeline</span></button>
-            <button role="tab" className="lj-tab" aria-selected={stats} onClick={() => setMode("stats")}>Stats <span className="lj-tab-tag">progress</span></button>
-            <button role="tab" className="lj-tab" aria-selected={study} onClick={() => setMode("study")}>Study <span className={`lj-tab-tag${queue.due.length ? " due" : ""}`}>{queue.due.length ? `${queue.due.length} due` : "review"}</span></button>
-            <a className="lj-home" href="https://soteras.dev/">soteras.dev ↗</a>
-          </nav>
+          <header className="lj-bar">
+            <div className="lj-bar-row">
+              <a className="lj-brand" href="#journal" onClick={(e) => { e.preventDefault(); setMode("journal"); }} aria-label={`${TITLE}: back to the Journal`}>
+                <CrossedArms />
+                <span className="lj-brand-name">{TITLE.toUpperCase()}</span>
+              </a>
+              <nav className="lj-menu" role="tablist" aria-label="Mode">
+                {TABS.map(t => {
+                  const on = mode === t.id, due = t.id === "study" && queue.due.length > 0;
+                  return (
+                    <button key={t.id} role="tab" aria-selected={on} className={`lj-mi${on ? " is-active" : ""}`} onClick={() => setMode(t.id)}>
+                      <span className="lj-mi-sword" aria-hidden="true"><SwordPointer /></span>
+                      <span className="lj-mi-label">{t.label}</span>
+                      {due && <span className="lj-mi-due">{queue.due.length} due</span>}
+                      <span className="lj-mi-streak" aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </nav>
+              <a className="lj-home" href="https://soteras.dev/">soteras.dev ↗</a>
+            </div>
+            <div className="lj-bar-rule" aria-hidden="true" />
+          </header>
           <main className="lj-page">
-            <div className="lj-wrap">
+            <div className={`lj-wrap${journey || stats ? "" : " lj-wrap-wide"}`}>
               <header className="lj-head">
-                <div className="lj-badge">{stats ? "STATS · HOW I'M LEVELING UP" : journey ? "JOURNEY · HOW I GOT HERE" : study ? "STUDY · SPACED REVIEW" : "JOURNAL · WHAT I'VE LEARNED, BY TOPIC"}</div>
-                <h1>{stats ? "Stats" : journey ? "Journey" : study ? "Study" : "Learning Journal"}</h1>
+                <h1>{TITLE}<span className="lj-h1-dash" aria-hidden="true">—</span><span className="lj-h1-more">{tab.more}</span></h1>
                 <p className="lj-sub">{stats
-                  ? "Progress while building Hexmoire. Skill levels come from milestones in the master plan, and each one counts only with a commit or a note as proof. XP comes from every note, review question and study session, so it moves even on days no milestone is earned."
+                  ? `Progress while building ${statsView && statsView.project ? statsView.project : ST_SETS.map(x => x.name).join(" and ")}. Skill levels come from milestones in ${statsView && statsView.project ? "the project's plan" : "each project's plan"}, and each one counts only with a commit or a note as proof. XP comes from every note, review question and study session${statsView && statsView.project ? ` from ${statsView.project}` : ""}, so it moves even on days no milestone is earned.`
                   : journey
-                  ? "What I did, from the first idea to today, as a tree that runs top to bottom. Lines show what grew out of what; the dashed arrows mark where I went back: I wrote code before designing the tables, stepped back, and later returned to Docker to understand it properly."
+                  ? `What I did${JOURNEY_NAMES.length > 1 && journeyName ? ` on ${journeyName}` : ""}, from the first idea to today, as a tree that runs top to bottom. Lines show what grew out of what; the dashed arrows mark where I went back${journeyName === "Hexmoire" ? ": I wrote code before designing the tables, stepped back, and later returned to Docker to understand it properly" : " to an earlier stop"}.`
                   : study
-                  ? "The same stars, question first. Answer from memory, then reveal. Good pushes a note further out (1, 2, 4, 8, 16, 32 days); Again brings it back. Progress is saved in this browser only."
-                  : "Everything I've learned while building, grouped by topic. Each star is a note: what I learned, the questions I asked, and the mistakes I made along the way. Started with Hexmoire, a rules-aware companion app for the Riftbound card game."}</p>
+                  ? `The same stars, question first. Answer from memory, then reveal. Good pushes a note further out (1, 2, 4, 8, 16, 32 days); Again brings it back. Progress is saved in this browser only.${project !== "all" ? ` Showing ${project}'s notes only.` : ""}`
+                  : `Grouped by topic, from every project I build. Each star is a note: what I learned, the questions I asked, and the mistakes I made along the way.`}</p>
+                {!journey && !stats && <ChartFacts project={project} />}
               </header>
               {study && (
                 <div className="lj-studybar">
@@ -2850,16 +3585,18 @@
             </div>
             {/* kept mounted while hidden, so coming back doesn't lay the chart out again */}
             <div style={{ display: journey || stats ? "none" : undefined }}>
-              <Constellation mode={mode} states={states} selected={openId} onOpen={(n) => setOpenId(n.id)} />
-              <Index mode={mode} progress={progress} onOpen={(n) => setOpenId(n.id)} />
+              <Constellation mode={mode} states={states} selected={openId} onOpen={(n) => setOpenId(n.id)} project={project} onProject={setProject} />
+              <Index mode={mode} progress={progress} onOpen={(n) => setOpenId(n.id)} project={project} />
             </div>
-            {journey && <div className="lj-wrap"><Journey selected={openId} onOpenStop={setOpenId} /></div>}
-            {stats && <div className="lj-wrap"><Stats progress={progress} onOpen={(n) => setOpenId(n.id)} /></div>}
+            {journey && <div className="lj-wrap"><Journey JT={JT} name={journeyName} onProject={(p) => { setJourneyName(p); if (openId && !JTS[p].by[openId]) setOpenId(null); }}
+              selected={openId} onOpenStop={setOpenId} /></div>}
+            {stats && <div className="lj-wrap"><Stats progress={progress} view={statsName} onView={setStatsName} onOpen={(n) => setOpenId(n.id)} /></div>}
           </main>
-          {openId && JT.by[openId] && <StopDrawer stop={JT.by[openId]} onOpen={(n) => setOpenId(n.id)} onOpenStop={setOpenId} onClose={() => setOpenId(null)} />}
+          {stopOwner && <StopDrawer JT={JTS[stopOwner]} name={stopOwner} stop={JTS[stopOwner].by[openId]} onOpen={(n) => setOpenId(n.id)}
+            onOpenStop={(id) => { const o = jtOwner(id, stopOwner); if (o && o !== journeyName) setJourneyName(o); setOpenId(id); }} onClose={() => setOpenId(null)} />}
           {node && (
             <Drawer node={node} mode={mode} progress={progress} onGrade={doGrade} onOpen={(n) => setOpenId(n.id)} onClose={() => setOpenId(null)}
-              onQuiz={(ids, title) => setSession({ ids, title })} onMode={setMode} />
+              onQuiz={(ids, title) => setSession({ ids, title })} onMode={setMode} project={project} />
           )}
           {session && <Session ids={session.ids} title={session.title} progress={progress} onGrade={doGrade} onClose={() => setSession(null)} />}
         </>
