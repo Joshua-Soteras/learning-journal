@@ -216,7 +216,7 @@
     .cn-label-lesson { font-size: 14.5px; font-weight: 700; fill: #cfe0ff; }
     /* the chart beside its side window: the window stays in view (sticky) while the tall chart scrolls by */
     .cn-layout { display: grid; grid-template-columns: 336px minmax(0, 1fr); gap: 24px; align-items: start; }
-    .cn-side { position: sticky; top: calc(var(--bar-h) + 14px); z-index: 3; max-height: calc(100vh - var(--bar-h) - 28px); overflow-y: auto; scrollbar-width: thin; }
+    .cn-side { position: sticky; top: calc(var(--bar-h) + 14px); z-index: 3; max-height: calc(100vh - var(--bar-h) - 28px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
     .cn-main { min-width: 0; }
     .cn-layout.is-folded { grid-template-columns: minmax(0, 1fr); }
     .cn-side { animation: cn-side-in 0.25s ease-out; }
@@ -312,12 +312,34 @@
     @media (prefers-reduced-motion: reduce) { .cn-tip, .cn-tip-mark svg { animation: none; } }
 
     /* the help window: small, at the side, under the toolbar */
-    .cn-help { position: fixed; right: 16px; top: calc(var(--bar-h) + 16px); z-index: 16; width: min(330px, calc(100vw - 32px)); max-height: calc(100vh - var(--bar-h) - 80px); overflow-y: auto;
-      padding: 16px 18px 18px; border-radius: 12px; border: 1px solid rgba(168, 208, 255, 0.3);
-      background: linear-gradient(180deg, rgba(15, 28, 38, 0.97), rgba(8, 16, 24, 0.97)); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+    .cn-help { position: fixed; right: 16px; top: calc(var(--bar-h) + 16px); z-index: 16; width: min(330px, calc(100vw - 32px)); max-height: calc(100vh - var(--bar-h) - 80px);
+      border-radius: 12px; border: 1px solid rgba(168, 208, 255, 0.3);
+      background: linear-gradient(180deg, #0f1c26, #081018); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
       font-size: 12px; line-height: 1.6; color: #c0ced8; animation: cn-help-in 0.2s ease-out; }
     @keyframes cn-help-in { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
     .cn-help-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+    .cn-help .lj-win-head { padding: 16px 18px 0; }
+    .cn-help .lj-win-body { padding: 0 18px 18px; }
+    /* the window frame: a fixed title strip to drag, a body that scrolls on its own, grips on every edge */
+    .lj-win { display: flex; flex-direction: column; overflow: hidden; outline: none; }
+    .lj-win-head { position: relative; flex: none; display: flex; align-items: flex-start; gap: 8px; touch-action: none; }
+    .lj-win-head > :first-child { flex: 1; min-width: 0; }
+    @media (min-width: 721px) { .lj-win-head { cursor: grab; } .lj-win-busy, .lj-win-busy * { cursor: grabbing !important; user-select: none !important; } }
+    .lj-win-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    .lj-win.is-floating { border: 1px solid rgba(168, 208, 255, 0.32); border-radius: 10px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(10, 18, 22, 0.6); z-index: 17; }
+    .lj-win-dock { flex: none; background: none; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); cursor: pointer; padding: 2px 8px; font-size: 13px; line-height: 1.5; }
+    .lj-win-dock:hover { color: #fff; border-color: var(--glow); }
+    .lj-drawer .lj-win-dock { order: 0; }
+    .lj-grip { position: absolute; z-index: 2; touch-action: none; }
+    .lj-grip-n, .lj-grip-s { left: 10px; right: 10px; height: 7px; cursor: ns-resize; }
+    .lj-grip-n { top: -3px; } .lj-grip-s { bottom: -3px; }
+    .lj-grip-e, .lj-grip-w { top: 10px; bottom: 10px; width: 7px; cursor: ew-resize; }
+    .lj-grip-e { right: -3px; } .lj-grip-w { left: -3px; }
+    .lj-grip-ne, .lj-grip-nw, .lj-grip-se, .lj-grip-sw { width: 14px; height: 14px; }
+    .lj-grip-ne { top: -3px; right: -3px; cursor: nesw-resize; } .lj-grip-sw { bottom: -3px; left: -3px; cursor: nesw-resize; }
+    .lj-grip-nw { top: -3px; left: -3px; cursor: nwse-resize; } .lj-grip-se { bottom: -3px; right: -3px; cursor: nwse-resize; }
+    /* a corner mark so the window reads as resizable */
+    .lj-win.is-floating .lj-grip-se::after { content: ""; position: absolute; right: 6px; bottom: 6px; width: 8px; height: 8px; border-right: 1.5px solid rgba(168, 208, 255, 0.45); border-bottom: 1.5px solid rgba(168, 208, 255, 0.45); }
     .cn-help h2 { font-size: 15px; color: var(--glow); letter-spacing: 0.08em; }
     .cn-help h3 { margin: 12px 0 4px; font-size: 9.5px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
     .cn-help ul { list-style: none; display: grid; gap: 4px; }
@@ -345,10 +367,12 @@
 
     /* ── the note drawer ── */
     .lj-drawer {
-      position: fixed; top: var(--bar-h); right: 0; bottom: 0; width: min(480px, 100vw); z-index: 15; overflow-y: auto;
+      position: fixed; top: var(--bar-h); right: 0; bottom: 0; width: min(480px, 100vw); z-index: 15;
       background: linear-gradient(180deg, #13212a, #0c161c); border-left: 1px solid rgba(220, 230, 238, 0.2);
-      box-shadow: -18px 0 40px -20px rgba(0, 0, 0, 0.7); padding: 18px 22px 40px; font-size: 13px; line-height: 1.7; color: #c9d6df;
+      box-shadow: -18px 0 40px -20px rgba(0, 0, 0, 0.7); font-size: 13px; line-height: 1.7; color: #c9d6df;
     }
+    .lj-drawer .lj-win-head { padding: 18px 22px 0; }
+    .lj-drawer .lj-win-body { padding: 0 22px 40px; }
     @media (max-width: 720px) {
       .lj-drawer { top: auto; height: 78vh; width: 100vw; border-left: none; border-top: 1px solid rgba(220, 230, 238, 0.25); border-radius: 14px 14px 0 0; }
     }
@@ -2320,11 +2344,11 @@
             );
           })()}
           {help && (
-            <aside id="cn-help" className="cn-help" aria-label="How to explore">
+            <FloatWin name="help" id="cn-help" className="cn-help" label="How to explore" head={
               <div className="cn-help-head">
                 <h2>How to explore</h2>
                 <button className="cn-help-x" onClick={() => setHelp(false)} aria-label="Close help">×</button>
-              </div>
+              </div>}>
               <h3>Stars</h3>
               <ul>
                 {view === "constellation"
@@ -2348,7 +2372,7 @@
                 {!RM_CALM && <li><b>Drift</b>: the stars' slow sway; <b>Off</b> holds them still</li>}
               </ul>
               <button className="cn-help-replay" onClick={() => { setTips({}); try { localStorage.removeItem(TIPS_KEY); } catch (e) { /* blocked */ } setHelp(false); }}>Show the tips again</button>
-            </aside>
+            </FloatWin>
           )}
         </div>
       );
@@ -2392,9 +2416,91 @@
       );
     }
 
+    // ─────────────────────────────────────────────────────────────────────────────
+    // FLOATING WINDOWS — the note drawer and the help window act like windows: drag the title strip to move one,
+    // drag an edge or corner to resize it, double-click the strip (or ⇥) to dock it back. Size and place are kept
+    // in this browser. The window's own scroll never spills into the page behind it. Phones keep the bottom sheet.
+    const WIN_KEY = "learning-journal:win:";
+    const WIN_MIN = { w: 300, h: 220 };
+    const WIN_GRIPS = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
+    const winPhone = () => window.matchMedia("(max-width: 720px)").matches;
+    function winFit(b) {
+      // keep a window on screen whatever the viewport does (a smaller monitor, a resize)
+      const vw = window.innerWidth, vh = window.innerHeight, top = 49;
+      const w = Math.min(Math.max(b.w, WIN_MIN.w), vw - 16), h = Math.min(Math.max(b.h, WIN_MIN.h), vh - top - 8);
+      // the whole window stays on screen, so every edge and corner is in reach to resize
+      return { w, h, x: Math.min(Math.max(b.x, 8), vw - 8 - w), y: Math.min(Math.max(b.y, top), vh - 8 - h) };
+    }
+    function FloatWin({ name, className, label, head, resetKey, id, children }) {
+      const frame = useRef(null), body = useRef(null), act = useRef(null);
+      const [box, setBoxState] = useState(() => { try { return JSON.parse(localStorage.getItem(WIN_KEY + name)) || null; } catch (e) { return null; } });
+      const [phone, setPhone] = useState(winPhone);
+      const [, bump] = useState(0);
+      const setBox = (b) => { setBoxState(b); try { b ? localStorage.setItem(WIN_KEY + name, JSON.stringify(b)) : localStorage.removeItem(WIN_KEY + name); } catch (e) { /* storage blocked */ } };
+      useEffect(() => { body.current?.scrollTo(0, 0); frame.current?.focus({ preventScroll: true }); }, [resetKey]);
+      useEffect(() => {
+        const onResize = () => { setPhone(winPhone()); bump(t => t + 1); };
+        window.addEventListener("resize", onResize);
+        // the wheel stays in the window: at its top or bottom it stops instead of scrolling the page behind
+        const el = frame.current;
+        const onWheel = (e) => {
+          const b = body.current; if (!b || e.ctrlKey) return;
+          let t = e.target;   // a scrolling block inside the note (a long code sample) gets its turn first
+          while (t && t !== b) { if (t.scrollHeight > t.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(t).overflowY)) return; t = t.parentElement; }
+          const up = e.deltaY < 0, atTop = b.scrollTop <= 0, atEnd = b.scrollTop + b.clientHeight >= b.scrollHeight - 1;
+          if ((up && atTop) || (!up && atEnd) || !b.contains(e.target)) e.preventDefault();
+        };
+        el?.addEventListener("wheel", onWheel, { passive: false });
+        return () => { window.removeEventListener("resize", onResize); el?.removeEventListener("wheel", onWheel); };
+      }, []);
+      const floating = box && !phone;
+      const shown = floating ? winFit(box) : null;
+
+      // one pointer gesture: move (the title strip) or resize (an edge or corner)
+      const start = (e, mode) => {
+        if (phone || e.button !== 0) return;
+        if (mode === "move" && e.target.closest("button, a, input, select, textarea, summary")) return;
+        const r = frame.current.getBoundingClientRect();
+        act.current = { mode, px: e.clientX, py: e.clientY, b: shown || { x: r.left, y: r.top, w: r.width, h: r.height } };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        document.body.classList.add("lj-win-busy");
+        e.preventDefault();
+      };
+      const move = (e) => {
+        const a = act.current; if (!a) return;
+        const dx = e.clientX - a.px, dy = e.clientY - a.py; let { x, y, w, h } = a.b;
+        if (a.mode === "move") { x += dx; y += dy; }
+        else {
+          if (a.mode.includes("e")) w = Math.max(WIN_MIN.w, w + dx);
+          if (a.mode.includes("s")) h = Math.max(WIN_MIN.h, h + dy);
+          if (a.mode.includes("w")) { const nw = Math.max(WIN_MIN.w, w - dx); x += w - nw; w = nw; }
+          if (a.mode.includes("n")) { const nh = Math.max(WIN_MIN.h, h - dy); y += h - nh; h = nh; }
+        }
+        setBoxState(winFit({ x, y, w, h }));
+      };
+      const end = () => {
+        if (!act.current) return;
+        act.current = null; document.body.classList.remove("lj-win-busy");
+        setBoxState(b => { if (b) try { localStorage.setItem(WIN_KEY + name, JSON.stringify(b)); } catch (e) { /* blocked */ } return b; });
+      };
+      const ptr = (mode) => ({ onPointerDown: (e) => start(e, mode), onPointerMove: move, onPointerUp: end, onPointerCancel: end });
+
+      // drawn at the top of the page, so the chart's own layers can never paint over a window moved onto them
+      return ReactDOM.createPortal(
+        <aside ref={frame} id={id} className={`${className} lj-win${floating ? " is-floating" : ""}`} tabIndex={-1} aria-label={label}
+          style={floating ? { left: shown.x, top: shown.y, width: shown.w, height: shown.h, right: "auto", bottom: "auto", maxHeight: "none" } : undefined}>
+          <div className="lj-win-head" {...ptr("move")} onDoubleClick={(e) => { if (!e.target.closest("button, a")) setBox(null); }}
+            title={phone ? undefined : "Drag to move · double-click to dock"}>
+            {head}
+            {floating && <button className="lj-win-dock" onClick={() => setBox(null)} aria-label="Dock the window back to the side" title="Dock">⇥</button>}
+          </div>
+          <div ref={body} className="lj-win-body">{children}</div>
+          {!phone && WIN_GRIPS.map(d => <div key={d} className={`lj-grip lj-grip-${d}`} aria-hidden="true" {...ptr(d)} />)}
+        </aside>, document.body
+      );
+    }
+
     function Drawer({ node, mode, progress, onGrade, onOpen, onClose, onQuiz, onMode, project = "all" }) {
-      const ref = useRef(null);
-      useEffect(() => { ref.current?.scrollTo(0, 0); ref.current?.focus({ preventScroll: true }); }, [node.id, mode]);
       const study = mode === "study";
       const e = node.entry;
       const path = pathOf(node);
@@ -2473,7 +2579,7 @@
       }
 
       return (
-        <aside ref={ref} className="lj-drawer" tabIndex={-1} aria-label="Note">
+        <FloatWin name="drawer" className="lj-drawer" label="Note" resetKey={`${node.id}|${mode}`} head={
           <div className="lj-drawer-top">
             <div className="lj-path">
               {path.length ? path.map((p, i) => <React.Fragment key={p.id}>{i > 0 && " › "}<button onClick={() => onOpen(p)}>{p.label}</button></React.Fragment>) :
@@ -2481,7 +2587,7 @@
               {node.kind === "lesson" && " › topic"}
             </div>
             <button className="lj-close" onClick={onClose} aria-label="Close the note">✕</button>
-          </div>
+          </div>}>
           <h2>{e ? e.title : node.label}</h2>
           <ProjBadges list={node.projects} block />
           {e && (meta.length > 0 || (e.commits && e.commits.length > 0)) && (
@@ -2491,7 +2597,7 @@
             </p>
           )}
           {body}
-        </aside>
+        </FloatWin>
       );
     }
 
@@ -2791,17 +2897,15 @@
 
     /** A journey stop in the side panel: what happened, the lesson, and the notes it taught. */
     function StopDrawer({ JT, name, stop, onOpen, onOpenStop, onClose }) {
-      const ref = useRef(null);
-      useEffect(() => { ref.current?.scrollTo(0, 0); ref.current?.focus({ preventScroll: true }); }, [stop.id]);
       const back = stop.loop && JT.by[stop.loop.to];
       const before = stop.after.map(a => JT.by[a]), next = JT.stops.filter(t => t.after.includes(stop.id));
       const link = (t) => <button key={t.id} className="cn-link" onClick={() => onOpenStop(t.id)}>{t.label}</button>;
       return (
-        <aside ref={ref} className="lj-drawer" tabIndex={-1} aria-label="Journey stop">
+        <FloatWin name="drawer" className="lj-drawer" label="Journey stop" resetKey={stop.id} head={
           <div className="lj-drawer-top">
             <div className="lj-path">{MULTI && name ? `${name} ` : ""}journey · {stopWhen(stop)}{STOP_TAG[stop.kind] && <span className={`lj-stoptag ${stop.kind}`}>{STOP_TAG[stop.kind]}</span>}</div>
             <button className="lj-close" onClick={onClose} aria-label="Close">✕</button>
-          </div>
+          </div>}>
           <h2>{stop.title}</h2>
           <div className="lj-md"><p>{inline(stop.built)}</p></div>
           {stop.lesson && <div className="lj-lesson">{inline(stop.lesson)}</div>}
@@ -2822,7 +2926,7 @@
             {before.length > 0 && <>Came from: {before.map(link)} </>}
             {next.length > 0 && <><br />Led to: {next.map(link)}</>}
           </p>
-        </aside>
+        </FloatWin>
       );
     }
 
