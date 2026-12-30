@@ -122,9 +122,10 @@
     }
 
     /* ── page ── */
-    .lj-page { padding: 2rem 1rem 4rem; }
-    .lj-wrap { max-width: 1180px; margin: 0 auto; }
-    .lj-wrap-wide { max-width: 1400px; }   /* the Journal's heading lines up with the chart and its side window */
+    /* the page runs edge to edge like the title bar, with the same 20px sides, so big screens get the room too */
+    .lj-page { padding: 2rem 20px 4rem; }
+    @media (max-width: 620px) { .lj-page { padding-left: 12px; padding-right: 12px; } }
+    .lj-wrap { margin: 0 auto; }
     .lj-head { border-bottom: 1px solid var(--line); padding-bottom: 1.2rem; margin-bottom: 1rem; }
     .lj-head h1 { font-size: clamp(1.4rem, 4vw, 2rem); color: #f2f6fa; margin-bottom: 8px; }
     .lj-head h1 .lj-h1-more { font-size: 0.62em; letter-spacing: 0.06em; color: #b9cbe0; font-weight: 700; }
@@ -173,7 +174,7 @@
     @keyframes rm-flare { 0%, 100% { opacity: 0.68; } 50% { opacity: 1; } }
     .rm-motion .rm-march { animation: rm-march 0.9s linear infinite; }
     @keyframes rm-march { to { stroke-dashoffset: -22; } }
-    .cn-graph { max-width: 1400px; margin: 0 auto; }
+    .cn-graph { margin: 0 auto; }
     .cn-box { width: 100%; position: relative; }
     .cn-box.cn-empty { min-height: 60vh; }
     .cn-box.cn-charting { overflow: clip; }   /* clip, not hidden: hidden would stop the veil from sticking */
@@ -3553,7 +3554,7 @@
             <div className="lj-bar-rule" aria-hidden="true" />
           </header>
           <main className="lj-page">
-            <div className={`lj-wrap${journey || stats ? "" : " lj-wrap-wide"}`}>
+            <div className="lj-wrap">
               <header className="lj-head">
                 <h1>{TITLE}<span className="lj-h1-dash" aria-hidden="true">—</span><span className="lj-h1-more">{tab.more}</span></h1>
                 <p className="lj-sub">{stats
