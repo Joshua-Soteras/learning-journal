@@ -18,7 +18,7 @@
 //   date      "YYYY-MM-DD", when you learned it (null if unknown; week: true if only the week is known)
 //   project   which project taught it
 //   commits   short hashes (shown as text; the Hexmoire repo is private)
-//   notes     the note itself. Markdown-ish: paragraphs, "- " bullets (indent 2 spaces to nest),
+//   notes     the note itself. Markdown-ish: paragraphs, "- " bullets (indent 2 spaces to nest), | tables |,
 //             ```code blocks```, `inline code`, **bold**
 //   asked     the questions you asked at the time, with the answers you found
 //   prompts   review questions for the Study tab. `mine: true` once you've rewritten one in

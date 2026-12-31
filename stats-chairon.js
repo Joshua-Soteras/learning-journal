@@ -18,7 +18,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 window.STATS_CHAIRON = {
-  asOf: "2026-12-29",
+  asOf: "2026-12-31",
   who: "JOSH SOTERAS",
   job: "Building ChAIron",
   source: "ChAIron ROADMAP.md (milestones M0–M5), docs/SDD.md, and its git log",
@@ -267,13 +267,14 @@ window.STATS_CHAIRON = {
         { item: "SQLAlchemy and Alembic added (#3)", done: true, proof: "8bacf80" },
         { item: "config.py and db.py: PRAGMAs, rw and read-only engines (#3)", done: true, proof: "2e9e7a5" },
         { item: "Tests for config and db (#3)", done: true, proof: "f07db9e" },
-        { item: "15 table models and the first migration (#3)", done: false },
-        { item: "/api/health reports the real database status (#3)", done: false },
-        { item: "Seed the category taxonomy (#4)", done: false },
+        { item: "15 table models and the first migration (#3)", done: true, proof: "7dba6b3" },
+        { item: "/api/health reports the real database status (#3)", done: true, proof: "5a7d039" },
+        { item: "Seed the category taxonomy (#4)", done: true, proof: "80976e3" },
         { item: "Frontend app shell with smoke tests (#5)", done: true, proof: "2435236" },
-        { item: "Frontend shell checked in a browser and merged (#5)", done: false },
+        { item: "Frontend shell checked in a browser and merged (#5)", done: true, proof: "f249581" },
         { item: "Synthetic Chase CSV fixtures and answer key (#7)", done: true, proof: "da49258" },
-        { item: "QFX fixtures and the 10 open spec questions (#7)", done: false },
+        { item: "Decide the fixture spec questions: 9 of 10 in SDD v0.4 (#7)", done: true, proof: "36539fa" },
+        { item: "normalize_desc decided, answer key regenerated, QFX fixtures (#7)", done: false },
         { item: "FastAPI serves the frontend; Dockerfile and docker-compose.yml (#6)", done: false },
         { item: "CI: lint and tests on push (#8)", done: false },
         { item: "Choose a license (#9)", done: false },

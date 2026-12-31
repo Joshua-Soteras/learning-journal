@@ -16,8 +16,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 window.JOURNAL_CHAIRON = {
-  asOf: "2026-12-30",
-  source: { project: "ChAIron", path: "chairon/docs/journal/journal.md", lastSynced: "2026-12-30" },
+  asOf: "2026-12-31",
+  source: { project: "ChAIron", path: "chairon/docs/journal/journal.md", lastSynced: "2026-12-31" },
 
   // ═══════════════════════════════════════════════════════════════════════
   // ADD — entries that go into clusters and topics journal.js already has
@@ -340,6 +340,76 @@ Principles: premature optimization ("the root of all evil", Knuth), measure don'
             { q: "Why does ChAIron need SQLAlchemy when Hexmoire didn't?", a: "15 tables that will change (Alembic needs SQLAlchemy) vs Hexmoire's 4 stable ones." },
           ],
           lesson: "Trade-offs over 'best': the same question gets different answers in different projects.",
+        },
+        {
+          id: "ch-drivers-each", label: "Which driver, each", title: "Drivers vs ORMs: what ChAIron and Hexmoire each use",
+          date: "2026-12-31", project: "ChAIron", commits: ["2af478d"],
+          notes: `**ChAIron**: \`sqlite3\`, built into Python. Nothing to install, which is why it never showed up in \`pyproject.toml\`. \`db.py\` calls \`create_engine(f"sqlite:///{db_path}")\`: the URL has no \`+driver\` part, so SQLAlchemy uses the default, \`sqlite3\`.
+
+**Hexmoire**: \`psycopg\` **3** (\`psycopg[binary]\` in \`backend/pyproject.toml\`), raw SQL, no SQLAlchemy, no migrations.
+
+\`\`\`
+ChAIron:  code → SQLAlchemy (ORM for writes, Core for reads) → sqlite3 → chairon.db  (a file, in-process, sync)
+Hexmoire: code → psycopg → Postgres server  (over TCP, in Docker)
+\`\`\`
+
+- Postgres needs a pip-installed driver because it's a separate server with its own wire protocol. SQLite is a library reading a file, so Python ships its driver
+- **The engine URL picks the driver**: \`dialect+driver://…\`, e.g. \`sqlite+aiosqlite://\`, \`postgresql+psycopg://\`, \`postgresql+asyncpg://\`
+- **Match sync with sync, async with async**: \`create_engine\` + \`sqlite3\` / \`psycopg2\`; \`create_async_engine\` + \`aiosqlite\` / \`asyncpg\` / async \`psycopg\`
+- \`asyncpg\` is another Postgres driver: async only and very fast. Use it only if you pick it on purpose
+- I had these right: SQLAlchemy = ORM + Core on top of a driver; Alembic = schema version tracking built on SQLAlchemy (reads \`Base.metadata\`, runs through the same engine). The driver is what talks to the database`,
+          misstep: {
+            believed: "Hexmoire uses asyncpg (and Claude first agreed, with SQLAlchemy on top).",
+            actually: "Checking the repo showed psycopg 3 and raw SQL, matching the 2026-12-28 entry. Claude's agreement was wrong until it looked.",
+          },
+          asked: [
+            { q: "For Hexmoire, we use asyncpg, right? I know we need a driver to connect to the DB.", a: "A driver is needed, but it's psycopg 3 (psycopg[binary]), with raw SQL and no SQLAlchemy." },
+            { q: "What driver does ChAIron use?", a: "sqlite3, built into Python: the engine URL has no +driver, so SQLAlchemy uses the default." },
+            { q: "How does Hexmoire's setup compare to ChAIron's?", a: "ChAIron: code → SQLAlchemy → sqlite3 → a file. Hexmoire: code → psycopg → Postgres server. No toolkit, ORM or migrations there." },
+          ],
+          prompts: [
+            { q: "Why doesn't sqlite3 appear in ChAIron's pyproject.toml?", a: "It ships with Python; SQLite is a library reading a file, so no separate driver is installed." },
+            { q: "How does SQLAlchemy know which driver to use?", a: "From the engine URL: dialect+driver://… (no +driver = the dialect's default)." },
+            { q: "Can you use create_engine with asyncpg?", a: "No: match sync with sync (create_engine + sqlite3/psycopg2) and async with async (create_async_engine + aiosqlite/asyncpg)." },
+          ],
+          lesson: "Check the repo before agreeing, even when the AI agrees with you.",
+        },
+        {
+          id: "ch-orm-catalogue", label: "Drivers & ORMs map", title: "The drivers and ORMs catalogue (and when you need no ORM)",
+          date: "2026-12-31", project: "ChAIron", commits: ["2af478d"],
+          notes: `\`\`\`
+database  ←  driver (required)  ←  toolkit / Core (optional)  ←  ORM (optional)  ←  my code
+                                                     ↑
+                                          Alembic (reads ORM metadata)
+\`\`\`
+
+| Database | Sync driver | Async driver |
+| --- | --- | --- |
+| SQLite | \`sqlite3\` (built in) ← ChAIron | \`aiosqlite\` |
+| Postgres | \`psycopg\` 3 ← Hexmoire, \`psycopg2\`, \`pg8000\` | \`psycopg\` 3, \`asyncpg\` |
+| MySQL | \`mysqlclient\`, \`PyMySQL\` | \`aiomysql\`, \`asyncmy\` |
+
+| ORM / toolkit | Pattern | Migrations |
+| --- | --- | --- |
+| SQLAlchemy Core | Query builder (rows) | Alembic |
+| SQLAlchemy ORM | Data Mapper + Unit of Work | Alembic |
+| SQLModel | SQLAlchemy + Pydantic | Alembic |
+| Django ORM | Active Record | Built in |
+| Peewee | Active Record, small | Manual |
+| Tortoise / Piccolo | Async-first | Aerich / built in |
+| PyPika, aiosql | SQL builder / SQL files, no ORM | None |
+
+**An ORM is optional.** Only the driver and the database are required. Skip the ORM for: a few stable tables, scripts, heavy analytics SQL (CTEs, window functions), bulk loads (\`COPY\`), DB-specific features, or when learning SQL.
+
+ChAIron already does both: the ORM for writes (\`get_session\`), Core with no ORM for read-only analytics and agent tools (\`get_ro_connection\`).
+
+Backed by: layered architecture · dependency inversion (the database is a URL change) · leaky abstractions · Data Mapper vs Active Record · YAGNI. Full tables and diagrams: SDD §4.8.`,
+          prompts: [
+            { q: "Which layers between your code and the database are required, and which optional?", a: "Required: the driver (and the database). Optional: the toolkit/Core and the ORM on top." },
+            { q: "Data Mapper vs Active Record: which do SQLAlchemy ORM and Django ORM use?", a: "SQLAlchemy ORM: Data Mapper + Unit of Work. Django ORM: Active Record." },
+            { q: "Name three cases where you'd skip the ORM.", a: "Few stable tables, scripts, heavy analytics SQL, bulk loads (COPY), DB-specific features, learning SQL." },
+          ],
+          lesson: "Only the driver is required; every layer above it is a choice.",
         },
       ],
     },
@@ -1082,16 +1152,13 @@ The badge shows "degraded" until the database is wired up (#3 step 6), because t
         { id: "ch-q-fitid", label: "Stable Chase FITID?", title: "Does Chase keep the same FITID when you download the same transactions again?", date: "2026-12-27", project: "ChAIron", guess: null, from: "chairon journal.md, What QFX is" },
         { id: "ch-q-chase-check", label: "Check my own export", title: "With my own export (never shared): what's the earliest selectable date, what's the savings CSV header, and do FITIDs match across two downloads?", date: "2026-12-27", project: "ChAIron", guess: null, from: "chairon journal.md, Chase export formats and limits" },
         { id: "ch-q-license", label: "Which license?", title: "Which license should ChAIron use? (issue #9)", date: "2026-12-27", project: "ChAIron", guess: null, from: "chairon journal.md, Writing the planning docs" },
-        { id: "ch-q-card-payments", label: "External card payments", title: "How should payments to an external credit card be handled? (issue #11, also a fixture spec gap)", date: "2026-12-27", project: "ChAIron", guess: null, from: "chairon journal.md, Questions log" },
-        { id: "ch-q-malformed", label: "Malformed rows", title: "What should the importer do with malformed CSV rows?", date: "2026-12-29", project: "ChAIron", guess: null, from: "chairon journal.md, Questions log" },
-        { id: "ch-q-price-tol", label: "±10% price tolerance", title: "Is ±10% the right price tolerance for matching a subscription charge?", date: "2026-12-29", project: "ChAIron", guess: null, from: "chairon journal.md, Questions log" },
-        { id: "ch-q-refunds", label: "Refunds", title: "How are refunds matched and counted?", date: "2026-12-29", project: "ChAIron", guess: null, from: "chairon journal.md, Questions log" },
-        { id: "ch-q-normalize-desc", label: "normalize_desc rules", title: "Exactly what does normalize_desc strip, and in what order?", date: "2026-12-29", project: "ChAIron", guess: null, from: "chairon journal.md, Questions log" },
-        { id: "ch-q-coverage", label: "Coverage checks", title: "How should the running-balance and coverage-gap checks work?", date: "2026-12-29", project: "ChAIron", guess: null, from: "chairon journal.md, Questions log" },
-        { id: "ch-q-anomaly", label: "Anomaly rule", title: "What rule decides that a transaction is an anomaly?", date: "2026-12-29", project: "ChAIron", guess: null, from: "chairon journal.md, Questions log" },
-        { id: "ch-q-tool-gaps", label: "Tool gaps", title: "Which of the 24 user questions can't the planned chat tools answer yet?", date: "2026-12-29", project: "ChAIron", guess: null, from: "chairon journal.md, Questions log" },
+        { id: "ch-q-normalize-desc", label: "normalize_desc rules", title: "Exactly what does normalize_desc strip, and in what order? (Spec question 4, the one still pending: research says split a frozen dedup key from an evolving merchant key)", date: "2026-12-29", project: "ChAIron", guess: null, from: "chairon journal.md, Questions log; fixture decisions (#7)" },
         { id: "ch-q-kpi", label: "KPI formulas", title: "What are the exact formulas for the dashboard KPIs?", date: "2026-12-29", project: "ChAIron", guess: null, from: "chairon journal.md, Questions log" },
         { id: "ch-q-cloud-backlog", label: "Cloud hosting idea?", title: "Should cloud hosting (my own copy, or a hosted service) go in the ideas backlog?", date: "2026-12-29", project: "ChAIron", guess: null, from: "chairon journal.md, Hosting, phone access, AWS" },
+        { id: "ch-q-harness", label: "Why a harness?", title: "What is an agent harness, and why does an agent need one?", date: "2026-12-31", project: "ChAIron", guess: null, from: "chairon journal_2.md, December 31st (Agents)" },
+        { id: "ch-q-agents-talk", label: "How agents talk", title: "How do agents (and subagents) talk to one another?", date: "2026-12-31", project: "ChAIron", guess: null, from: "chairon journal_2.md, December 31st (Agents)" },
+        { id: "ch-q-context-fill", label: "What fills context", title: "What is an agent's context, and what decides what fills it?", date: "2026-12-31", project: "ChAIron", guess: null, from: "chairon journal_2.md, December 31st (Agents)" },
+        { id: "ch-q-partial-index", label: "Partial unique index", title: "How do I write the partial unique index that stops two top-level categories sharing a name (as its own migration)?", date: "2026-12-31", project: "ChAIron", guess: null, from: "chairon journal.md, Seeding the default categories (#4)" },
         { id: "ch-q-httpx2", label: "When to move to httpx2", title: "When should the backend switch from httpx to httpx2? (revisit when adding the LLM libraries)", date: "2026-12-28", project: "ChAIron", guess: null, from: "chairon journal.md, Section 6" },
       ],
     },
@@ -1241,6 +1308,218 @@ Two connections, two jobs: the importer and review queue write through a session
               { q: "What does ChAIron's db.py hand to the rest of the app?", a: "get_rw_session (a read-write session) and get_ro_connection (a read-only connection)." },
               { q: "Why cache the engines?", a: "An engine owns the connection pool; one shared engine per process reuses connections instead of rebuilding pools." },
             ],
+          },
+          {
+            id: "ch-sqlite-vs-pg", label: "SQLite vs Postgres", title: "SQLite vs Postgres, and why each project picked its own",
+            date: "2026-12-30", project: "ChAIron",
+            notes: `Main difference: **SQLite is a library inside your app; Postgres is a separate server your app connects to.**
+
+| | SQLite | Postgres |
+| --- | --- | --- |
+| Runs as | Library inside the app | Separate server process |
+| Storage | One \`.db\` file (\`data/chairon.db\`) | Data directory the server manages |
+| Setup | None | Install or Docker, users, passwords |
+| Concurrent writes | One at a time (WAL lets readers keep reading) | Many |
+| Types | Loose by default (unless \`STRICT\`) | Strict, rich (\`timestamptz\`, \`jsonb\`, arrays, \`pgvector\`) |
+| Schema changes | Limited \`ALTER TABLE\`, often a table rebuild | Full \`ALTER TABLE\` |
+| Foreign keys | Off by default (PRAGMA turns them on) | On |
+| Best for | Local, single-user, embedded apps | Multi-user servers, shared or heavy workloads |
+
+- **ChAIron → SQLite**: local-first, one user, private data, easy backup or wipe, zero setup
+- **Hexmoire → Postgres**: vector search for embeddings, rich types, ingestion jobs writing alongside other work
+
+Principles: the simplest tool that meets the requirements (SQLite "competes with \`fopen()\`", not with Postgres); an embedded DB for local-first, a client-server DB for shared systems; know the defaults you inherit (foreign keys off!).`,
+            asked: [
+              { q: "What is the difference between SQLite and Postgres?", a: "SQLite = a library inside the app, one file, no server. Postgres = a separate server the app connects to." },
+            ],
+            prompts: [
+              { q: "SQLite vs Postgres in one line?", a: "SQLite is a library inside your app reading one file; Postgres is a separate server your app connects to." },
+              { q: "Why does an ALTER TABLE in SQLite often mean rebuilding the table?", a: "SQLite's ALTER TABLE is limited; changing a column means create a new table, copy the rows, drop the old one, rename." },
+              { q: "Why SQLite for ChAIron but Postgres for Hexmoire?", a: "ChAIron: local-first, one user, private, zero setup. Hexmoire: pgvector for embeddings, rich types, several writers." },
+            ],
+            lesson: "SQLite competes with fopen(), not with Postgres.",
+          },
+        ],
+      },
+    },
+
+    // ── SQL tables → Migrations (Alembic) ──────────────────────────────────
+    {
+      cluster: "sql",
+      topic: {
+        id: "sql-migrations", label: "Migrations (Alembic)",
+        blurb: "Version control for the schema: what a migration is, setting up Alembic, env.py, and seeding rows with a data migration.",
+        entries: [
+          {
+            id: "ch-migration-what", label: "What a migration is", title: "Migrations: git for the database's shape",
+            date: "2026-12-31", project: "ChAIron",
+            notes: `My own notes (journal_2), tidied:
+
+- A **migration** is a small Python file describing **one change** to the database's structure: create a table, add a column, add an index
+- **Alembic** chains them like commits. Each file names the one before it (\`down_revision\`), and the database remembers which one it's at (the \`alembic_version\` table)
+- It tracks the **schema**, not the rows (the data itself)
+- Exception: a **data migration** can insert fixed rows that the app needs to exist (the default categories, #4)
+
+| Git | Alembic |
+| --- | --- |
+| commit | migration file (\`versions/*.py\`) |
+| parent commit | \`down_revision\` |
+| HEAD | \`head\` (the newest migration) |
+| \`git checkout\` | \`alembic upgrade head\` / \`downgrade -1\` |
+| \`git log\` | \`alembic history\` |
+| \`git status\` | \`alembic current\` / \`alembic check\` |
+
+Every migration has \`upgrade()\` (apply the change) and \`downgrade()\` (undo it).
+
+**Why not just edit the database?** Every machine (my Mac, Docker, CI, a test's temp database) must end up with the same tables. Running the same chain of files in order guarantees that; hand edits don't.`,
+            prompts: [
+              { q: "What is a database migration?", a: "A small versioned file describing one change to the schema, with upgrade() and downgrade()." },
+              { q: "How does the database know which migrations it already has?", a: "Alembic stores the current revision in the alembic_version table." },
+              { q: "Does Alembic track the rows in your tables?", a: "No, only the structure. A data migration can insert fixed rows the app needs (like default categories)." },
+            ],
+            lesson: "Never hand-edit the live schema: every change is a versioned, reviewed file.",
+          },
+          {
+            id: "ch-alembic-setup", label: "Setting up Alembic", title: "Setting up Alembic for ChAIron (issue #3)",
+            date: "2026-12-30", project: "ChAIron", commits: ["7dba6b3"],
+            notes: `\`\`\`
+cd backend
+uv run alembic init migrations          # alembic.ini, migrations/env.py, script.py.mako, versions/
+# edit alembic.ini: remove sqlalchemy.url (the path lives in config.py)
+# edit migrations/env.py (see "What env.py is for")
+uv run alembic revision --autogenerate -m "initial schema"
+# read the migration against SDD §4.1
+uv run alembic upgrade head
+uv run alembic check                    # models and database agree?
+\`\`\`
+
+| File | Role |
+| --- | --- |
+| \`alembic.ini\` | Where things are (\`migrations/\`), logging, the file-name format |
+| \`migrations/env.py\` | How to connect, what to compare against |
+| \`migrations/script.py.mako\` | Template for each new migration file |
+| \`migrations/versions/*.py\` | The migrations: the schema's history |
+
+Result: first migration \`6a2e22155cc4_initial_schema\` (all 15 tables), \`alembic check\` clean, downgrade/upgrade round trip OK, 46 tests passing. Merged as PR #17.`,
+            misstep: {
+              believed: "Running alembic init from inside backend/migrations/ would set it up there.",
+              actually: "init <dir> creates <dir> relative to where you stand, so it made migrations/migrations/ and put alembic.ini in the wrong place. Run it from backend/.",
+            },
+            asked: [
+              { q: "How would we set up Alembic?", a: "alembic init migrations from backend/, remove sqlalchemy.url from alembic.ini, point env.py at Base.metadata and the app's engine, autogenerate, review against the SDD, upgrade head, check." },
+            ],
+            prompts: [
+              { q: "Why remove sqlalchemy.url from alembic.ini?", a: "The database path already lives in config.py (db_path). One source of truth." },
+              { q: "What are the four pieces alembic init creates?", a: "alembic.ini, migrations/env.py, script.py.mako, versions/." },
+              { q: "What does `alembic check` tell you?", a: "Whether the models and the database still agree (no un-migrated changes)." },
+            ],
+            lesson: "Commands that create folders do it relative to where you stand.",
+          },
+          {
+            id: "ch-alembic-envpy", label: "What env.py is for", title: "What env.py is for, and why it's Python",
+            date: "2026-12-30", project: "ChAIron", commits: ["7dba6b3"],
+            notes: `We don't write \`env.py\` from scratch: \`alembic init\` generates it, we edit it.
+
+Alembic is generic: it knows nothing about ChAIron. \`env.py\` tells it:
+
+- **which database**: \`settings.db_path\` (from \`config.py\`)
+- **what the schema should be**: \`target_metadata = Base.metadata\` (from \`models.py\`)
+- **how to connect**: \`make_rw_engine\` from \`db.py\`, so migrations get the same PRAGMAs as the app
+- **special rules**: \`render_as_batch=True\`, because SQLite can't change a column in place, so Alembic rebuilds the table instead; \`compare_server_default=True\`
+- **which connection**: "did a test hand me a connection? Use it. Otherwise open the real database"
+
+Every Alembic command runs it first:
+
+\`\`\`
+alembic <command> → alembic.ini (where things are) → env.py (connect + compare) → versions/*.py
+\`\`\`
+
+**Why Python, not a settings file?** It can import project code (settings, models, the engine) and make decisions (test connection or real one).`,
+            asked: [
+              { q: "env.py then. Why do we create that?", a: "alembic init generates it; we edit it to tell generic Alembic which database, which metadata, which engine and which SQLite rules to use." },
+            ],
+            prompts: [
+              { q: "Name the four things env.py tells Alembic.", a: "Which database (settings.db_path), what the schema should be (Base.metadata), how to connect (db.py's engine), special rules (render_as_batch for SQLite)." },
+              { q: "Why render_as_batch=True for SQLite?", a: "SQLite can't alter a column in place; batch mode rebuilds the table (copy, drop, rename)." },
+              { q: "Why is env.py a Python file and not config?", a: "It imports project code and makes decisions, such as using a connection a test passed in." },
+            ],
+            lesson: "Reuse the app's engine: migrations should connect exactly like the app does.",
+          },
+          {
+            id: "ch-alembic-gotchas", label: "Alembic + SQLite traps", title: "Alembic with SQLite: three things to know",
+            date: "2026-12-30", project: "ChAIron", commits: ["8490f0b"],
+            notes: `- **Non-transactional DDL.** Alembic logs "Will assume non-transactional DDL" for SQLite: a migration that fails halfway may leave some tables behind. Keep migrations small; back up the \`.db\` before upgrading real data
+- **Autogenerate misses changes inside a CHECK constraint.** It compares tables, columns and constraint names, not the expression inside. Write those migrations by hand
+- **Tests build their database with the real migrations** (\`tests/conftest.py\`), not \`Base.metadata.create_all()\`. So the tests check what actually builds the real database: a broken migration fails the tests
+- \`alembic check\` compares against the **real** database file. If my local \`data/chairon.db\` is behind head, it fails until I run \`alembic upgrade head\` (hit this on #4)`,
+            prompts: [
+              { q: "Why keep SQLite migrations small?", a: "SQLite DDL isn't transactional under Alembic: a failure halfway can leave partial changes." },
+              { q: "What change will autogenerate not detect?", a: "A change inside a CHECK constraint's expression. Write it by hand." },
+              { q: "Why do ChAIron's tests run the real migrations instead of create_all()?", a: "So they test exactly what builds the real database; a broken migration fails the tests." },
+            ],
+            lesson: "Test the path production takes, not a shortcut next to it.",
+          },
+          {
+            id: "ch-schema-vs-data-mig", label: "Schema vs data migration", title: "Schema migration vs data migration",
+            date: "2026-12-31", project: "ChAIron",
+            notes: `| | Schema migration | Data migration |
+| --- | --- | --- |
+| Changes | The **shape** (tables, columns, constraints) | **Rows** (e.g. 60 default categories) |
+| Written by | Autogenerate drafts it, I review it | Hand-written |
+| Command | \`alembic revision --autogenerate -m "..."\` | \`alembic revision -m "..."\` |
+| ChAIron example | \`6a2e22155cc4\` initial schema | \`c0dcf0c60680\` seed default categories |
+
+**Why no \`--autogenerate\` for the seed?** Autogenerate compares **structure** only. Adding rows changes no structure, so there's nothing for it to find.
+
+What \`uv run alembic revision -m "seed default categories"\` does:
+
+- \`uv run\` runs it inside the project's venv, so it uses the project's Alembic
+- reads \`alembic.ini\`: \`script_location\` (where \`versions/\` is) and \`file_template\` (date and time in the file name)
+- sets the new file's \`down_revision\` to the current head (\`6a2e22155cc4\`), linking it into the chain
+- writes a file with empty \`upgrade()\` and \`downgrade()\`. It touches **no database**: I fill it in, and \`upgrade head\` applies it`,
+            asked: [
+              { q: "What does `uv run alembic revision -m \"seed default categories\"` do?", a: "Writes an empty migration file linked to the current head (down_revision). It touches no database." },
+              { q: "Why no --autogenerate?", a: "Autogenerate compares structure only; adding rows changes no structure." },
+            ],
+            prompts: [
+              { q: "Schema migration vs data migration?", a: "Schema changes the shape (autogenerate drafts it); data changes rows (hand-written)." },
+              { q: "Does `alembic revision` touch the database?", a: "No. It only writes the file; upgrade head applies it." },
+            ],
+          },
+          {
+            id: "ch-seed-migration", label: "Seeding categories (#4)", title: "Seeding the default categories with a data migration (issue #4)",
+            date: "2026-12-31", project: "ChAIron", commits: ["80976e3"],
+            cornell: {
+              rows: [
+                { cue: "What it does", notes: `- 19 top-level + 41 subcategories (SDD §3), all \`is_system = 1\`
+- Subcategories inherit their parent's kind and realm
+- Migration \`c0dcf0c60680\`, merged as PR #20` },
+                { cue: "Frozen snapshot", notes: `- A migration must do the **same thing forever**
+- The taxonomy is typed out **inside** the migration, not imported from app code
+- It uses \`sa.table()\` (a small stand-in with just the columns it inserts), not the ORM model. \`models.py\` describes **today's** schema and will change; this file must keep working years from now` },
+                { cue: "Why two bulk_inserts?", notes: `- The database assigns the ids, so **parents go first**
+- Then their ids are looked up by name, and each subcategory is inserted with its \`parent_id\`` },
+                { cue: "Why does downgrade delete children first?", notes: `- \`PRAGMA foreign_keys = ON\`: a parent can't be deleted while a child still points at it
+- Once real rows point at these categories, the downgrade is blocked. A **safe failure**: refusing beats rows pointing at nothing` },
+                { cue: "Decision", notes: `- "Partly fixed" (Transportation, Health) means only **Car payment** and **Health > Insurance** are fixed costs: 14 fixed rows in total` },
+                { cue: "Verified", notes: `- 13 new tests in \`tests/test_seed_categories.py\` (59 passing). Expected values come from **SDD §3**, not from the migration, so the two can disagree and be caught
+- \`alembic check\` failed at first: my local DB was behind head. After \`upgrade head\` it passed
+- \`alembic current\` → \`c0dcf0c60680 (head)\`` },
+                { cue: "Known gap", notes: `- SQLite treats every \`NULL\` as distinct, so \`UNIQUE(parent_id, name)\` doesn't stop two **top-level** categories with the same name (their \`parent_id\` is NULL)
+- Planned fix: a partial unique index, in its own migration` },
+              ],
+              summary: "A data migration seeds 60 categories from a frozen, typed-out taxonomy: parents first, children deleted first, tested against the spec rather than the code.",
+            },
+            asked: [
+              { q: "Why two bulk_inserts with a lookup in between?", a: "The database assigns ids, so parents go in first; their ids are looked up by name for the subcategories' parent_id." },
+              { q: "Why does downgrade() delete children first?", a: "Foreign keys are on: a parent can't be deleted while a child points at it." },
+            ],
+            prompts: [
+              { q: "What is the frozen-snapshot principle for migrations?", a: "A migration must do the same thing forever, so it types its data out and uses sa.table() instead of importing app code or ORM models that will change." },
+              { q: "Why do the seed tests take expected values from SDD §3, not from the migration?", a: "So the spec and the code can disagree and the test catches it. Testing code against itself proves nothing." },
+              { q: "Why doesn't UNIQUE(parent_id, name) stop two top-level categories with the same name in SQLite?", a: "Their parent_id is NULL, and SQLite treats every NULL as distinct. Fix: a partial unique index." },
+            ],
+            lesson: "Migrations are frozen in time; test them against the spec, not against themselves.",
           },
         ],
       },
@@ -1468,6 +1747,36 @@ Issue #2's files: \`core/config.py\`, \`llm/health.py\`, \`api/health.py\`, \`ma
               { q: "Why doesn't merging PR #14 into develop close issue #2?", a: "'Closes #2' only fires when the change reaches the default branch, main." },
             ],
             lesson: "Report degraded, don't fail: a missing model is a mode, not an error.",
+          },
+          {
+            id: "ch-health-vs-compose", label: "health.py vs Compose", title: "Why health.py exists when Docker Compose has healthchecks",
+            date: "2026-12-30", project: "ChAIron", commits: ["5a7d039", "aa8b555"],
+            notes: `**Compose only asks; \`health.py\` answers.**
+
+- Compose's \`healthcheck:\` runs a command (e.g. \`curl -f http://localhost:8000/api/health\`) and reads the exit code. It doesn't know what "healthy" means for ChAIron
+- \`health.py\` is the \`GET /api/health\` endpoint that checks the database and the LLM and says what's broken
+
+ChAIron has no Compose file yet. \`health.py\` exists now for SRS FR-SETUP-08 (the UI shows AI status): the frontend \`HealthBadge\` calls it.
+
+**One endpoint, three users**: the UI badge (now), me with \`curl\` while debugging (now), Compose (later).
+
+- Returns **200 + \`degraded\`** instead of an error, so the page meant to explain problems still works
+- \`db\` used to be hard-coded \`not_configured\`. Now \`core/db_health.py\` checks: the file opens read-only → \`alembic_version\` exists → its revision is the newest migration (head). Anything else → \`error\`
+
+Backed by: separation of concerns (the app defines healthy, the platform asks) · the health-check endpoint pattern · fail visibly, not loudly.`,
+            misstep: {
+              believed: "Health checks are a Docker feature, set up in the Compose file.",
+              actually: "The app defines what healthy means. Docker, Kubernetes and load balancers only call the endpoint and read the answer.",
+            },
+            asked: [
+              { q: "I'm confused why we have health.py. I thought health was only set up in a Docker Compose file.", a: "Compose only asks (runs curl, reads the exit code); health.py answers (checks the DB and the LLM). The UI badge uses it now, Compose later." },
+            ],
+            prompts: [
+              { q: "Docker healthcheck vs /api/health: who does what?", a: "The healthcheck asks (runs a command, reads the exit code); the app's endpoint decides what healthy means and reports it." },
+              { q: "What three checks make ChAIron's db status ok?", a: "The file opens read-only, alembic_version exists, and its revision is the head migration." },
+              { q: "Why return 200 with degraded instead of an error code?", a: "So the page that explains problems keeps working; the body says what's broken." },
+            ],
+            lesson: "The app defines healthy; the platform only asks.",
           },
         ],
       },
@@ -1933,6 +2242,170 @@ See SDD §4.2.`,
             },
           ],
         },
+        // ── Spec decisions: journal entry 2026-12-31 (#7) + my Data handling notes in journal_2.
+        {
+          id: "money-spec", label: "Spec decisions (#7)",
+          blurb: "The questions the synthetic fixtures raised, and how they were decided (SDD v0.4): running balance, what one subscription is, refunds, card payments, anomalies, malformed rows.",
+          entries: [
+            {
+              id: "ch-fixtures-exam", label: "Fixtures as an exam", title: "Fixtures + an answer key: an exam for the whole app",
+              date: "2026-12-31", project: "ChAIron", commits: ["36539fa"],
+              notes: `The fixture data is fake and generated, so **the right answer to each question is known before the app exists**. That's the answer key (\`expected_answers.json\`).
+
+- Passing means import, categorization, recurring detection, analytics and the chat tools all agree, **to the exact cent**
+- Writing the user's questions first exposed design gaps: cancelled subscriptions (Q9), who paid me back (Q17) and money moved to savings (Q18) couldn't be answered by the planned tools
+- Added: \`get_reimbursements\`, \`get_transfers\`, \`get_income_summary\`, and \`include_ended\` on \`get_recurring_charges\`
+- 9 of the 10 spec questions are decided (SDD v0.4). Still pending: \`normalize_desc\`
+- Consequence: the answer key was built on the old rules, so it must be **regenerated** (savings rate, anomalies, discretionary spending, any total with a refund)
+
+This also answers my own question, "can we check the math is right with the data given?": yes, because the data was generated, every total has a known answer to compare against.
+
+Principles: tests first · the spec is checked before the code is written · a test oracle (known answers) · every derived number must be reproducible.`,
+              asked: [
+                { q: "Why are fixtures plus an answer key an 'exam' for the whole app?", a: "The data is generated, so every right answer is known in advance; passing means every layer agrees to the cent." },
+                { q: "Can we ensure checks if the math is right with the data given?", a: "Yes: the synthetic data has an answer key, so every total is compared against a known value." },
+                { q: "Which of the 24 user questions can't the planned chat tools answer yet?", a: "Cancelled subscriptions (Q9), who paid me back (Q17), money moved to savings (Q18). Fixed with get_reimbursements, get_transfers, get_income_summary and include_ended." },
+              ],
+              prompts: [
+                { q: "What is a test oracle, and what is ChAIron's?", a: "A source of known-correct answers; ChAIron's is the answer key generated alongside the synthetic fixtures." },
+                { q: "How did writing user questions first help the design?", a: "It showed questions the planned tools couldn't answer (cancelled subscriptions, reimbursements, transfers to savings), so tools were added before any code." },
+              ],
+              lesson: "Write the questions before the code: the gaps show up on paper.",
+            },
+            {
+              id: "ch-running-balance", label: "Running balance check", title: "Checking the running balance: strict in a file, lenient across files",
+              date: "2026-12-31", project: "ChAIron", commits: ["36539fa"],
+              notes: `The \`Balance\` column in the Chase checking/savings CSV is what the account held after that row. It can reveal missing rows.
+
+**Within one file (strict):**
+
+- integer **cents**, never floats (floats drift and would report false breaks)
+- sort rows **oldest-first** (Chase exports newest-first). The first row is the anchor: nothing earlier to check it against
+- \`expected = previous balance + amount\`. A mismatch is a **break**, and \`actual − expected\` = the total of the missing rows
+- blank \`Balance\`: carry the amount forward to the next row that has one
+- same-day rows can come in any order: if breaks fall only inside one day, re-check the day as a whole (start balance + that day's amounts = end balance)
+
+**Across files (lenient):** compare end-of-day balances only, never row by row.
+
+Every break is a **warning**; the import is still allowed. QFX is skipped (it has one ending balance only).
+
+My design idea (journal_2): after a CSV loads, show the warnings, what was processed and any findings in the chat box, so problems are explained, not just flagged.`,
+              asked: [
+                { q: "What is the running balance, and how do we check it?", a: "The Balance column after each row. Oldest-first in integer cents, expected = previous + amount; a mismatch is a break whose size is the missing total." },
+                { q: "How should the running-balance and coverage-gap checks work?", a: "Strict row by row inside one file, lenient end-of-day across files; every break is a warning, not a block." },
+              ],
+              prompts: [
+                { q: "Why integer cents for the balance check?", a: "Floats drift; tiny rounding errors would show up as false breaks." },
+                { q: "A break shows actual − expected = −42.10. What does that mean?", a: "Rows totalling −42.10 are missing between those two rows." },
+                { q: "Why re-check a whole day when breaks fall inside it?", a: "Same-day rows can be listed in any order; the day's start + amounts = end check is order-free." },
+              ],
+              lesson: "Strict where the data is reliable, lenient where it isn't.",
+            },
+            {
+              id: "ch-subscription-identity", label: "What one subscription is", title: "What counts as one subscription: merchant + cadence, not amount",
+              date: "2026-12-31", project: "ChAIron", commits: ["36539fa"],
+              notes: `**Group by merchant + cadence (billing rhythm), not by amount.**
+
+- Amounts charged side by side in the same cycles = **two services**
+- An amount that stops when another starts = **the same subscription with a new price**
+- **Amount is what we watch, not what defines it**, so a big price increase doesn't split one subscription in two (this replaces the ±10% price tolerance idea)
+- Kindle vs Amazon Music: different merchants, so two subscriptions. \`parent_merchant_id\` still rolls both up under Amazon
+- Known limit: two services with the same price and billing day look identical in bank data; the user splits them
+
+From my own notes: **subscriptions vs recurring charges** are different things. A loan payment and a Netflix subscription both repeat monthly, but only one is a service you can cancel. Grouping by merchant and rhythm finds both; the category tells them apart.`,
+              asked: [
+                { q: "How do we decide what one subscription is?", a: "Group by merchant + cadence; the amount is watched (price changes), not used to define it." },
+                { q: "Is ±10% the right price tolerance for matching a subscription charge?", a: "Replaced: amount doesn't define a subscription, so a price change of any size stays the same subscription." },
+              ],
+              prompts: [
+                { q: "Two charges from the same merchant every month: $9.99 and $14.99. One subscription or two?", a: "If they run side by side in the same cycles, two. If $9.99 stops when $14.99 starts, one with a new price." },
+                { q: "Why not define a subscription by its amount?", a: "A price increase would split one subscription into two." },
+                { q: "Subscription vs recurring charge?", a: "Both repeat; a subscription is a cancellable service (Netflix), a recurring charge may not be (a loan payment)." },
+              ],
+              lesson: "Amount is what we watch, not what defines it.",
+            },
+            {
+              id: "ch-refunds-transfers", label: "Refunds & card payments", title: "Why a refund isn't income and a card payment isn't spending",
+              date: "2026-12-31", project: "ChAIron", commits: ["36539fa"],
+              notes: `**Refunds**
+
+- A refund is my own money coming back, so it goes in the **original purchase's category** and nets that spending down
+- \`Income > Refund\` is only a fallback (flagged for review) when the original category is unknown
+- Counting it as income would inflate both income and spending
+
+**Credit card payments (issue #11)**
+
+- Paying the card moves money **between my own accounts**; the spending is the card purchases themselves
+- Counting the payment too would double count once card statements are imported
+- Until then, payments are left out of spending and shown separately as "card payments"`,
+              asked: [
+                { q: "Why is a refund not income?", a: "It's my money coming back: it nets down the original purchase's category. Income > Refund is only a flagged fallback." },
+                { q: "How should payments to an external credit card be handled?", a: "As transfers: left out of spending, shown separately as card payments, so card statements don't double count later." },
+                { q: "How are refunds matched and counted?", a: "Into the original purchase's category, netting it down; fallback Income > Refund, flagged for review." },
+              ],
+              prompts: [
+                { q: "Where does a $30 refund from a store go?", a: "Into the original purchase's category, reducing that spending; Income > Refund only if the original is unknown." },
+                { q: "Why are credit card payments transfers, not spending?", a: "Money moves between my own accounts; the spending is the card purchases, so counting both double counts." },
+              ],
+              lesson: "Count money once, where it was actually spent.",
+            },
+            {
+              id: "ch-anomaly-rule", label: "Anomaly rule", title: "The anomaly rule: a percentage and a dollar floor",
+              date: "2026-12-31", project: "ChAIron", commits: ["36539fa"],
+              notes: `Rule: a category is an anomaly when it's **more than 20% and at least $50 above its 3-month mean**. Show the **top 3** per period.
+
+- Why a dollar floor: percentages exaggerate small numbers. $5 → $10 is +100% and means nothing
+- Why top 3: my own notes guessed it would fire for 2–7 categories a month; a short list gets read, a long one gets ignored
+- Why the 3-month mean: long enough to smooth one odd month, short enough to follow real changes`,
+              asked: [
+                { q: "Why does an anomaly need a minimum dollar amount?", a: "Percentages exaggerate small numbers: $5 to $10 is +100% and means nothing." },
+                { q: "What rule decides that a transaction is an anomaly?", a: "Per category: more than 20% and at least $50 above the 3-month mean; top 3 per period." },
+              ],
+              prompts: [
+                { q: "State ChAIron's anomaly rule.", a: "More than 20% AND at least $50 above the category's 3-month mean; show the top 3 per period." },
+                { q: "Why both a percentage and a dollar threshold?", a: "Percent alone flags tiny categories ($5 → $10); dollars alone ignores relative size." },
+              ],
+              lesson: "Pair a relative threshold with an absolute floor.",
+            },
+            {
+              id: "ch-malformed-rows", label: "Malformed rows", title: "A malformed row blocks the whole file",
+              date: "2026-12-31", project: "ChAIron", commits: ["36539fa"],
+              notes: `- One malformed row → **the whole file is blocked**
+- The preview lists **every** bad line with its reason, so I can fix the file in one go
+- Why not import the good rows? Half an import gives totals that are **silently wrong**. All or nothing (atomicity), and fail loudly
+
+Contrast with the running-balance check: a balance break is a **warning** (the rows themselves are fine, something may be missing), while a malformed row means the file itself can't be trusted.`,
+              asked: [
+                { q: "What happens with a malformed row?", a: "The whole file is blocked; the preview lists every bad line with its reason." },
+                { q: "What should the importer do with malformed CSV rows?", a: "Block the file and list every bad line (fail loudly; never half an import)." },
+              ],
+              prompts: [
+                { q: "Why block the whole file instead of skipping a bad row?", a: "A partial import gives silently wrong totals; all-or-nothing keeps the data trustworthy." },
+                { q: "Malformed row vs balance break: which blocks, which warns?", a: "Malformed row blocks the file; a balance break only warns." },
+              ],
+              lesson: "Fail loudly: silently wrong is worse than refused.",
+            },
+            {
+              id: "ch-normalize-desc", label: "normalize_desc (pending)", title: "normalize_desc: split the dedup key from the merchant key (research, not adopted yet)",
+              date: "2026-12-31", project: "ChAIron",
+              notes: `The one spec question still open. The research recommendation (\`research_notes/merchant-description-normalization.md\`), **not yet adopted**:
+
+- **Split it in two:**
+  - a **frozen** dedup key: only case, spacing and Unicode cleanup, versioned
+  - an **evolving** merchant key: strips prefixes, IDs, store numbers, city/state
+- Why: if merchant rules change the dedup key, re-importing a file makes old rows look new (duplicates)
+- Don't truncate. If a limit forces it, truncate as the **very last** step (cutting first keeps the prefix and date and loses the merchant)
+- Fuzzy-matching pitfall: \`token_set_ratio\` scores "amazon" vs "amazon music" as 100 and would merge a company with its services. Merges are hard to undo; a split costs one alias row
+
+Backed by: single responsibility (one function, one job) · idempotent imports.`,
+              prompts: [
+                { q: "Why split normalize_desc into a dedup key and a merchant key?", a: "Merchant rules keep improving; if they changed the dedup key, re-imports would make old rows look new. The dedup key stays frozen." },
+                { q: "Why is token_set_ratio dangerous for merchant matching?", a: "It scores 'amazon' vs 'amazon music' as 100, merging a company with its services; merges are hard to undo." },
+              ],
+              lesson: "Keys used for identity must never change; keys used for display can evolve.",
+            },
+          ],
+        },
         {
           id: "money-enrich", label: "Enrichment",
           blurb: "Turning a raw bank line into a clean merchant, a company and a category, cheapest step first.",
@@ -2206,6 +2679,33 @@ Install later, when building \`llm/\`: \`uv add ollama openai\` inside \`backend
               prompts: [
                 { q: "How can the openai library talk to a local server instead of OpenAI?", a: "Pass a custom base_url pointing at any OpenAI-compatible server (LM Studio, llama.cpp, vLLM)." },
               ],
+            },
+          ],
+        },
+        // ── Agents: my own rough notes in journal_2 (2026-12-31). The open parts are in Open questions.
+        {
+          id: "llm-agents", label: "Agents",
+          blurb: "How coding agents are put together: tools, skills, subagents and context.",
+          entries: [
+            {
+              id: "ch-agent-parts", label: "Skills & subagents", title: "Agent parts: tool calling, skills and subagents",
+              date: "2026-12-31", project: "ChAIron",
+              notes: `My own notes (journal_2), tidied. Still learning this; the questions I couldn't answer yet are in Open questions.
+
+- **Tool calling**: the model asks the program around it to run a named function and gets the result back (see "Structured output and tool calling")
+- **Agent Skills**: packaged instructions an agent uses depending on the task
+  - a skill holds files, scripts, reference docs and examples for the instructions to point to
+  - described with YAML (a name and a description at the top)
+  - at start-up only that short description is loaded, a few tokens per skill. When a task matches it, the agent loads the whole skill
+- **Subagents**: a separate context window that does a piece of work and reports back
+  - the main agent only sees the report, not all the files the subagent read
+  - with \`isolation: "worktree"\` a subagent also gets its own folder (see Worktrees)
+- **Context**: everything the model can see at once: instructions, the conversation, files it read, tool results. It's limited, which is why skills load lazily and subagents report back in summary`,
+              prompts: [
+                { q: "Why does a skill cost only a few tokens until it's used?", a: "At start-up only its short YAML description is loaded; the full instructions and files load when a task matches." },
+                { q: "What does a subagent give the main agent?", a: "A report: it works in its own context window, so the main agent's context isn't filled with everything it read." },
+              ],
+              lesson: "Context is the scarce resource: load lazily, delegate, summarize.",
             },
           ],
         },
@@ -2498,15 +2998,259 @@ It failed. zsh doesn't split a variable into words like bash does, so git got **
               ],
               lesson: "zsh isn't bash: don't rely on word splitting.",
             },
+          ],
+        },
+        // ── Worktrees: journal Section 4 "Worktrees" + the 2026-12-31 entry, and my own notes
+        //    in journal_2.md. The comparison and the gotchas past what I hit were expanded by Claude.
+        {
+          id: "git-worktrees", label: "Worktrees",
+          blurb: "Several branches open at once, each in its own folder, all on one repo: what a worktree is, how it's laid out, the commands, and why agents use them.",
+          entries: [
             {
-              id: "ch-worktree", label: "git worktree", title: "Git worktrees: two branches open at once",
+              id: "ch-worktree", label: "What a worktree is", title: "Git worktrees: two branches open at once",
               date: "2026-12-29", project: "ChAIron", commits: ["2435236"],
-              notes: `A **git worktree** is a second checkout of the same repo on another branch, in another folder. Two branches can be open at once without stashing.
+              notes: `A **git worktree** is an extra working folder attached to the **same** repo, with a different branch checked out. Several branches can be open on disk at once.
 
-ChAIron's frontend shell (#5) was built in \`../chairon-frontend-shell\` on \`feature/m0-frontend-shell\`, while #3 continued in the main checkout.`,
+**The problem it solves.** Normally a repo has one branch checked out at a time. That gets in the way when I'm halfway through a feature and a bug shows up on \`develop\`:
+
+- Without worktrees: stage and commit half-done work (or \`git stash\` it), switch branches, fix the bug, switch back, unstash
+- With a worktree: open a second folder on \`develop\`, fix the bug there. My feature folder is never touched
+
+A worktree doesn't create branches (branches already exist side by side inside \`.git\`). It adds a **folder to check one out in**.
+
+Where I've used it:
+
+- 2026-12-29: the frontend shell (#5) was built in \`../chairon-frontend-shell\` on \`feature/m0-frontend-shell\`, while #3 continued in the main checkout
+- Since 2026-12-31: \`chairon-journal/\` holds the \`docs/journal\` branch, so journal edits never mix with feature work`,
+              asked: [
+                { q: "Can you explain to me what a git worktree is?", a: "An extra working folder attached to the same repo with a different branch checked out, so several branches are open at once. It solves switching to fix develop mid-feature without stashing or committing half-done work." },
+              ],
               prompts: [
                 { q: "What is a git worktree for?", a: "Having a second branch checked out in another folder at the same time, without stashing or switching." },
+                { q: "Does `git worktree add` create a branch?", a: "Not by itself: it adds a folder to check an existing branch out in. Only `-b <name>` also creates a new branch." },
+                { q: "Mid-feature, a bug appears on develop. What are the two ways to handle it, and which leaves your work untouched?", a: "Commit or stash, switch, fix, switch back; or open a worktree on develop and fix it there. The worktree never touches the feature folder." },
               ],
+              lesson: "Don't move your work out of the way; open another folder.",
+            },
+            {
+              id: "ch-worktree-layout", label: "One .git, many folders", title: "How a worktree is laid out: one .git, many folders",
+              date: "2026-12-31", project: "ChAIron",
+              notes: `\`\`\`
+chairon/                       ← main worktree (has the real .git/ folder)
+  .git/
+    worktrees/chairon-journal/ ← bookkeeping for the linked worktree
+chairon-journal/               ← linked worktree: own files, own branch (docs/journal)
+  .git                         ← a small FILE pointing back to chairon/.git
+\`\`\`
+
+**Shared by every worktree** (it lives once, in \`chairon/.git\`):
+
+- commits, branches, tags, stashes, remotes and config
+- so a commit made in one worktree shows up in the others **right away**: no push or pull between them
+
+**Each worktree has its own:**
+
+- working files on disk
+- checked-out branch (its own \`HEAD\`)
+- staging area (its own index)
+
+How to tell from the outside: \`git branch\` marks the branch checked out **here** with \`*\` and a branch checked out in **another** worktree with \`+\`. In ChAIron: \`* docs/m0-fixture-decisions\` and \`+ docs/journal\`.`,
+              prompts: [
+                { q: "In a linked worktree, is `.git` a folder or a file?", a: "A small file that points back to the main repo's .git folder." },
+                { q: "You commit in chairon-journal/. Do you need to push or pull to see that commit from chairon/?", a: "No. Both folders share one .git, so the commit is visible right away." },
+                { q: "What does each worktree have of its own, and what is shared?", a: "Own: working files, checked-out branch (HEAD), staging area. Shared: commits, branches, stashes, remotes, config." },
+                { q: "In `git branch` output, what do `*` and `+` mean?", a: "* = checked out in this folder; + = checked out in another worktree." },
+              ],
+              lesson: "One object database, many views.",
+            },
+            {
+              id: "ch-worktree-commands", label: "Worktree commands", title: "The worktree commands",
+              date: "2026-12-31", project: "ChAIron",
+              cornell: {
+                rows: [
+                  { cue: "Open a folder on an existing branch", notes: `\`\`\`
+git worktree add ../chairon-hotfix develop
+\`\`\`
+- Creates \`../chairon-hotfix\` with \`develop\` checked out. Put it **beside** the repo, not inside it` },
+                  { cue: "Open a folder on a new branch", notes: `\`\`\`
+git worktree add -b fix/health ../chairon-fix develop
+\`\`\`
+- \`-b\` makes the branch (here starting from \`develop\`) and checks it out in the new folder` },
+                  { cue: "See them", notes: `\`\`\`
+git worktree list
+\`\`\`
+- One line each: folder, commit, \`[branch]\`. The first line is the main worktree` },
+                  { cue: "Finish with one", notes: `\`\`\`
+git worktree remove ../chairon-hotfix
+\`\`\`
+- Deletes the folder and its bookkeeping. Refuses if there are uncommitted changes (\`--force\` overrides: think first)
+- The **branch stays**. Delete it separately with \`git branch -d\` once merged` },
+                  { cue: "Clean up after rm -rf", notes: `\`\`\`
+git worktree prune
+\`\`\`
+- If the folder was deleted by hand, git still thinks the branch is checked out there. \`prune\` forgets worktrees whose folder is gone` },
+                  { cue: "Keep one safe", notes: `\`\`\`
+git worktree lock ../chairon-usb --reason "on external drive"
+\`\`\`
+- Stops \`prune\` from removing it while its folder is unplugged or moved. \`unlock\` undoes it` },
+                ],
+                summary: "add (with -b for a new branch) to open, list to see, remove to finish, prune after deleting a folder by hand. Removing a worktree never deletes its branch.",
+              },
+              prompts: [
+                { q: "How do you open a worktree on a brand-new branch?", a: "git worktree add -b <branch> <folder> [start-point]." },
+                { q: "Does `git worktree remove` delete the branch?", a: "No. Only the folder and its bookkeeping. Delete the branch with git branch -d." },
+                { q: "You deleted a worktree folder with rm -rf and now git says the branch is already checked out. Fix?", a: "git worktree prune." },
+                { q: "Where should a new worktree folder go?", a: "Beside the repo (../name), not inside it, so it isn't nested in the main working tree." },
+              ],
+            },
+            {
+              id: "ch-worktree-vs", label: "Worktree vs clone/stash", title: "Worktree vs branch vs clone vs stash: which, when",
+              date: "2026-12-31", project: "ChAIron",
+              notes: `| | What it is | Shares history? | Disk |
+| --- | --- | --- | --- |
+| **Branch** | A pointer to a commit | n/a | No extra files |
+| **Worktree** | Extra folder on the same repo | Yes, the same \`.git\` | Only the working files |
+| **Clone** | A whole separate copy | No, synced by push/pull | Full \`.git\` too |
+| **Stash** | Half-done changes put on a shelf | Yes (stashes are shared) | None |
+
+**Use a worktree when**
+
+- you need two branches **open at the same time**: a long-running dev server on \`develop\` while coding a feature; reviewing a PR without touching your work
+- a separate job keeps its own branch all the time (the \`docs/journal\` folder)
+- several agents work in parallel and must never edit the same files
+
+**Use a stash when** the interruption is quick (minutes): \`git stash\`, switch, fix, switch back, \`git stash pop\`. No new folder, no reinstall.
+
+**Use a clone when** you want real isolation: a different remote, an experiment you might throw away along with all its history, or another machine.
+
+**Costs of a worktree**
+
+- each folder needs its own installs (\`uv sync\`, \`npm install\`): disk space and time
+- ignored files (\`.env\`, \`data/\`) aren't there
+- easy to forget which folder you're in`,
+              prompts: [
+                { q: "Worktree vs clone: what's the key difference?", a: "A worktree shares the same .git (commits appear instantly, only working files on disk); a clone is a whole separate copy that syncs by push/pull." },
+                { q: "A two-minute interruption: worktree or stash?", a: "Stash: switch, fix, come back, pop. A worktree pays off when both branches need to stay open." },
+                { q: "Name two situations where a worktree beats switching branches.", a: "Keeping a dev server running on develop while working on a feature; parallel agents each on their own branch; a docs branch that stays open all the time." },
+              ],
+              lesson: "Stash for minutes, worktree for hours, clone for isolation.",
+            },
+            {
+              id: "ch-worktree-gotchas", label: "Worktree gotchas", title: "Worktree gotchas (and the one I hit)",
+              date: "2026-12-31", project: "ChAIron",
+              notes: `- **One branch, one worktree.** A branch can be checked out in only one worktree at a time. \`git checkout docs/journal\` in \`chairon/\` fails while \`chairon-journal/\` has it. That's on purpose: two folders writing to one branch would fight
+- **Installs don't come along.** Each worktree needs its own \`uv sync\` (its own \`.venv\`) and \`npm install\` (\`node_modules\`)
+- **Ignored files aren't copied.** \`.env\` and \`data/\` (where \`chairon.db\` lives) are missing in a new worktree. Copy \`.env\` by hand; let Alembic build a fresh database
+- **Edit in the right folder.** The one I hit: journal edits made in \`chairon/\` land on whatever branch is checked out **there**, not on \`docs/journal\`. Check the folder (\`pwd\`) and branch (\`git branch --show-current\`) before editing
+- **Deleting by hand leaves bookkeeping.** \`rm -rf\` on a worktree folder keeps the branch "checked out" until \`git worktree prune\`
+- **Removing a worktree keeps the branch.** Merge or delete the branch separately`,
+              misstep: {
+                believed: "Editing journal.md in chairon/ would put it on the docs/journal branch.",
+                actually: "Edits land on whatever branch the current folder has checked out. The journal branch lives in chairon-journal/.",
+              },
+              prompts: [
+                { q: "Why can't the same branch be checked out in two worktrees?", a: "Two folders writing to one branch would fight; git enforces one branch per worktree." },
+                { q: "You open a new worktree and the backend won't start. Two likely reasons?", a: "No .venv yet (run uv sync), and .env / data/ are missing because ignored files aren't copied." },
+                { q: "Before editing in a multi-worktree setup, which two things do you check?", a: "Which folder you're in (pwd) and which branch it has (git branch --show-current)." },
+              ],
+              lesson: "Know which folder you're in; the folder decides the branch.",
+            },
+            {
+              id: "ch-worktree-agents", label: "Worktrees for agents", title: "Why agents use worktrees",
+              date: "2026-12-31", project: "ChAIron", commits: ["2435236"],
+              notes: `Parallel agents editing one folder would overwrite each other's files and mix their changes into one staging area. A worktree each fixes that.
+
+- Claude Code subagents can run with \`isolation: "worktree"\`: a temporary folder of their own, cleaned up automatically if they change nothing
+- 2026-12-29: Sonnet built the frontend shell (#5) in its own worktree while Opus wrote the fixtures (#7) and I worked on #3 (see "Two agents, two branches")
+- Each agent commits on its own branch; I review each as a normal PR
+- Same rule applies to agents: one branch per worktree, own installs, no \`.env\`
+
+**Isolation** is the principle: work that runs at the same time gets its own space, and only meets through a reviewed merge.`,
+              prompts: [
+                { q: "Why give each parallel agent its own worktree?", a: "So they never edit the same files or share a staging area; each commits on its own branch and meets the rest only through a reviewed PR." },
+                { q: "Which Claude Code option gives a subagent its own worktree?", a: "isolation: \"worktree\"." },
+              ],
+              lesson: "Parallel work needs separate spaces and one reviewed meeting point.",
+            },
+          ],
+        },
+        // ── Under the hood: what git actually stores, and moving commits around. Expanded by
+        //    Claude from what ChAIron's history already did (cherry-pick + --force-with-lease on #3).
+        {
+          id: "git-internals", label: "Under the hood",
+          blurb: "What git really stores (blobs, trees, commits), what a branch and HEAD are, and how to move a commit to another branch safely.",
+          entries: [
+            {
+              id: "ch-git-objects", label: "Blobs, trees, commits", title: "What git stores: blobs, trees and commits",
+              date: "2026-12-31", project: "ChAIron",
+              notes: `Everything in \`.git/objects\` is one of three kinds, each named by the hash of its contents:
+
+- **Blob**: the contents of one file (no name, just bytes)
+- **Tree**: one folder: a list of names, each pointing to a blob (file) or another tree (subfolder)
+- **Commit**: a pointer to one top-level tree (the whole project at that moment) + the parent commit(s) + author, date and message
+
+\`\`\`
+commit 6bcba8b ──► tree (backend/) ──► tree (app/) ──► blob (models.py)
+   │
+   └─ parent: 64fe54d
+\`\`\`
+
+Why it matters:
+
+- A commit is a **full snapshot**, not a diff. Unchanged files point at the same blob, so it costs almost nothing
+- Same content = same hash, so git notices identical files for free
+- Changing anything in history changes every hash after it. That's why rewriting pushed history is a big deal
+
+Don't confuse: a **git tree** (an object, one folder) vs the **working tree** (the files on disk) vs a **worktree** (an extra working folder, see Worktrees).
+
+Look for yourself: \`git cat-file -p HEAD\` (the commit), then \`git cat-file -p <tree hash>\`.`,
+              prompts: [
+                { q: "What are git's three object kinds?", a: "Blob (a file's contents), tree (a folder listing), commit (a top-level tree + parents + message)." },
+                { q: "Does a commit store a diff or a snapshot?", a: "A snapshot: it points to a full tree. Unchanged files reuse the same blob." },
+                { q: "Git tree vs working tree vs worktree?", a: "Tree: an object for one folder in a commit. Working tree: the files on disk. Worktree: an extra working folder on the same repo." },
+              ],
+              lesson: "History is a chain of snapshots named by their contents.",
+            },
+            {
+              id: "ch-git-refs", label: "Branches & HEAD", title: "A branch is a pointer; HEAD is where you are",
+              date: "2026-12-31", project: "ChAIron",
+              notes: `- **Branch**: a tiny file holding one commit hash (\`.git/refs/heads/develop\`). Committing moves it forward. Creating a branch copies 40 characters, which is why branches are cheap
+- **HEAD**: which branch (or commit) this folder has checked out. \`cat .git/HEAD\` → \`ref: refs/heads/develop\`. Each worktree has its own HEAD
+- **Remote-tracking branch** (\`origin/develop\`): git's last-known position of GitHub's branch. Only \`git fetch\` / \`git pull\` update it
+- **Detached HEAD**: HEAD points at a commit, not a branch (after \`git checkout <hash>\`). New commits there belong to no branch; make one with \`git switch -c <name>\` before leaving
+- **Reflog**: \`git reflog\` lists every place HEAD has been. The safety net for "I lost a commit": find its hash, branch from it`,
+              prompts: [
+                { q: "What is a branch, physically?", a: "A small file holding one commit hash; committing moves it forward." },
+                { q: "origin/develop vs develop?", a: "origin/develop is git's last-known copy of GitHub's branch (updated by fetch); develop is your local branch." },
+                { q: "You made commits in detached HEAD. How do you keep them?", a: "git switch -c <new-branch> before checking anything else out (or find them later with git reflog)." },
+              ],
+              lesson: "Branches are cheap pointers; the reflog remembers where they were.",
+            },
+            {
+              id: "ch-git-move-commit", label: "Moving a commit", title: "Moving a commit to its own branch: cherry-pick, rebase, --force-with-lease",
+              date: "2026-12-30", project: "ChAIron", commits: ["da49258"],
+              notes: `What happened on #3: the fixtures agent committed \`da49258\` (#7) on the \`feature/m0-sqlite-alembic\` branch. It belonged on its own branch. The steps, roughly:
+
+\`\`\`
+git switch -c feature/m0-chase-fixtures develop   # 1. new branch from develop
+git cherry-pick da49258                           # 2. copy the commit onto it
+git switch feature/m0-sqlite-alembic
+git rebase -i develop                             # 3. drop da49258 from this branch
+git push --force-with-lease                       # 4. replace the pushed branch, safely
+\`\`\`
+
+- **cherry-pick**: copies one commit's change onto the current branch as a **new** commit (new hash, same change)
+- **rebase**: replays a branch's commits on top of another base; dropping one removes it from the branch. It rewrites history (new hashes)
+- **\`--force-with-lease\`** vs \`--force\`: both overwrite the remote branch, but \`--force-with-lease\` refuses if someone pushed there since you last fetched. Use it whenever you rewrite a pushed branch
+- Only rewrite branches that are yours. Never rewrite \`develop\` or \`main\`
+
+Result: PR #18 (fixtures) and PR #17 (#3) each held only their own work.`,
+              prompts: [
+                { q: "What does git cherry-pick do?", a: "Copies one commit's change onto the current branch as a new commit (new hash)." },
+                { q: "--force vs --force-with-lease?", a: "Both overwrite the remote branch; --force-with-lease refuses if the remote moved since your last fetch, so you can't wipe out someone else's push." },
+                { q: "Which branches should you never rewrite?", a: "Shared ones: develop and main. Rewrite only your own feature branches." },
+              ],
+              lesson: "Copy with cherry-pick, remove with rebase, and push rewritten history only with a lease.",
             },
           ],
         },
@@ -3583,9 +4327,50 @@ Rule: Compose until one machine isn't enough; then a managed service (ECS, Cloud
       entries: ["ch-sd-map", "ch-sd-monolith", "ch-sd-client-local", "ch-sd-hexagonal", "ch-sd-sync-async", "ch-sd-idempotency", "ch-sd-degrade"],
     },
     {
-      id: "cj-next", label: "The 15 models", after: ["cj-models", "cj-arch-vocab", "cj-roadmap"], kind: "next", date: null, title: "Next: step 3 of #3, the 15 table models, then the first migration",
-      built: "Write the 15 table models from SDD §4.1, autogenerate the first Alembic migration and review it against the SDD, then make /api/health report the real database. Loose ends: try Hypothesis on resolve_data_dir; look at the frontend shell in the browser and open its PR; move the #7 fixtures to their own branch.",
-      entries: ["ch-models-code-first", "ch-data-model-steps"],
+      id: "cj-alembic", label: "Models, Alembic, health", after: ["cj-models"], kind: "stop", date: "2026-12-30", title: "M0: the 15 models, Alembic and env.py, a real /api/health (issue #3, PR #17)",
+      built: "Claude wrote the 15 models from SDD §4.1; I set up Alembic (after running init in the wrong folder), pointed env.py at the app's settings, models and engine, and got the first migration 6a2e22155cc4. /api/health now checks the real database. 46 tests passing; the fixtures commit moved to its own branch with cherry-pick and --force-with-lease. PRs #17, #18, #19 merged.",
+      lesson: "The app defines healthy; Alembic only knows the project through env.py.",
+      entries: ["ch-alembic-setup", "ch-alembic-envpy", "ch-alembic-gotchas", "ch-health-vs-compose", "ch-sqlite-vs-pg", "ch-git-move-commit"],
+      commits: ["6bcba8b", "7dba6b3", "5a7d039", "8490f0b"],
+    },
+    {
+      id: "cj-drivers", label: "Drivers vs ORMs", after: ["cj-alembic"], kind: "misstep", date: "2026-12-31", title: "M0: drivers vs ORMs, and what Hexmoire really uses",
+      built: "Thought Hexmoire used asyncpg, and Claude agreed until it checked the repo: it's psycopg 3 with raw SQL. Mapped every layer (driver required, Core and ORM optional) and the drivers and ORMs per database (SDD §4.8).",
+      lesson: "Check the repo before agreeing, even when the AI agrees with you.",
+      entries: ["ch-drivers-each", "ch-orm-catalogue"],
+      commits: ["2af478d"],
+    },
+    {
+      id: "cj-seed", label: "Seed categories (#4)", after: ["cj-alembic"], kind: "stop", date: "2026-12-31", title: "M0: seeding the default categories with a data migration (issue #4, PR #20)",
+      built: "A hand-written data migration (c0dcf0c60680) seeds 60 categories from a frozen, typed-out taxonomy: parents first, children deleted first on downgrade. 13 tests written from SDD §3, 59 passing. Found the NULL gap in UNIQUE(parent_id, name).",
+      lesson: "Migrations are frozen in time; test them against the spec, not against themselves.",
+      entries: ["ch-migration-what", "ch-schema-vs-data-mig", "ch-seed-migration"],
+      commits: ["80976e3"],
+    },
+    {
+      id: "cj-worktrees", label: "Git worktrees", after: ["cj-drivers"], kind: "revisit", date: "2026-12-31", title: "M0: git worktrees, properly this time",
+      built: "Came back to worktrees (first used for #5 on Dec 29): one .git, many folders, one branch per worktree. Moved the journal into its own worktree, chairon-journal/ on docs/journal, after editing it in the wrong folder.",
+      lesson: "Know which folder you're in; the folder decides the branch.",
+      entries: ["ch-worktree", "ch-worktree-layout", "ch-worktree-commands", "ch-worktree-vs", "ch-worktree-gotchas", "ch-worktree-agents"],
+      loop: { to: "cj-roadmap", label: "first worktree (#5)" },
+    },
+    {
+      id: "cj-agents", label: "Agents (my notes)", after: ["cj-worktrees"], kind: "stop", date: "2026-12-31", title: "M0: agent harness, tools, skills, subagents, context (my own notes)",
+      built: "Wrote down what I know about skills and subagents, and the questions I can't answer yet: why a harness, how agents talk to each other, what fills the context.",
+      lesson: "Context is the scarce resource: load lazily, delegate, summarize.",
+      entries: ["ch-agent-parts", "ch-worktree-agents"],
+    },
+    {
+      id: "cj-spec", label: "Spec decisions (#7)", after: ["cj-seed", "cj-roadmap"], kind: "stop", date: "2026-12-31", title: "M0: deciding the 10 spec questions the synthetic fixtures raised (issue #7, SDD v0.4)",
+      built: "9 of 10 decided: running balance (strict in a file, lenient across), a subscription = merchant + cadence, refunds net their category, card payments are transfers, anomalies need >20% and $50, a malformed row blocks the file. Added three chat tools for gaps the user questions exposed. normalize_desc still pending.",
+      lesson: "Write the questions before the code: the gaps show up on paper.",
+      entries: ["ch-fixtures-exam", "ch-running-balance", "ch-subscription-identity", "ch-refunds-transfers", "ch-anomaly-rule", "ch-malformed-rows", "ch-normalize-desc"],
+      commits: ["36539fa"],
+    },
+    {
+      id: "cj-next", label: "CI, then the answer key", after: ["cj-spec", "cj-seed", "cj-agents"], kind: "next", date: null, title: "Next: CI (#8), then regenerate the #7 answer key and add the QFX fixtures",
+      built: "Set up CI to lint and test on every push (#8). Then regenerate expected_answers.json under the new rules and add QFX fixtures (#7). Decide normalize_desc. Loose ends: the partial unique index for top-level category names; Dockerfile and Compose (#6); pick a license (#9).",
+      entries: ["ch-fixtures-exam", "ch-normalize-desc", "ch-seed-migration"],
     },
   ],
 };
