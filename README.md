@@ -22,6 +22,7 @@ It's meant for daily review, and as notes to come back to later.
 - **Journey tab:** what happened on one project (switch between Hexmoire and ChAIron at the top), as a top-down tree in the style of neetcode.io's roadmap: cards joined by curves that branch and merge (`after` in `journal.js`). Dashed arrows mark the places I went back to an earlier stop. Click a card for what I built, the lesson, and the notes it taught.
 - **Stats tab:** how I'm leveling up, with a **Hexmoire | ChAIron | Combined** switch. Each skill has a level out of 100, earned by milestones from that project's plan, and each milestone counts only with proof (a commit or a journal entry). XP is counted from the journal and the Study progress, so every note and review moves the bars; a project's view counts only that project's notes. Also: XP over time, an activity heatmap, the project's milestone track (Hexmoire's A to E, ChAIron's M0 to M5), and XP by cluster.
   - **Combined** adds up XP from every note, merges the skills by their `key`, and shows each project's track in turn. A skill both plans share gets points earned ÷ points possible across both × 100.
+- **Docs tab:** a project's design document, whole, as written in its repo. For now that's ChAIron's Software Design Document (`chairon/docs/SDD.md`), picked with the **Document** switch at the top (one entry per project's doc). Every heading, paragraph, table, list and code block is there, and each mermaid diagram is drawn out as an SVG in the site's colours (**Full size** shows it at full scale, scrolling sideways; **Source** shows the mermaid it was drawn from). The **Contents** beside it lists every section and subsection (◆ marks the ones with diagrams) and lights up the one you're reading; the document scrolls inside its own panel, like the note windows. Links to other files in the project's repo show their path on hover, since the repo is private.
 - **Index:** every entry as a searchable list under the chart.
 - Drag a star and it stays where you drop it. The position is saved in this browser, and **Reset** in the toolbar puts every star back.
 - A new layout is worked out in the background, a few milliseconds at a time, so the page never freezes: while you resize, the chart stays up, dimmed, behind a "Charting the stars…" note, and the new one fades in. Layouts already worked out (per width and view) come back at once.
@@ -44,6 +45,17 @@ Hexmoire's notes live in `journal.js` and `stats.js`; ChAIron's in `journal-chai
 - **Open questions:** write a `guess` before you look the answer up. Once it's answered, move the entry into the cluster it belongs to.
 - **Stats:** when you finish a milestone, open `stats.js` and give it a `proof` (a commit hash or a journal entry id) and a `date`; that's what raises a skill's level. When a phase's build item is done, set `done: true` with its proof, and update the phase `status`. XP needs no editing: it comes from `journal.js`. The comment at the top of `stats.js` explains every field.
 
+## Re-syncing the design doc
+
+The Docs tab reads `sdd-chairon.js`, a copy of ChAIron's SDD made by a script. When the SDD changes, run from this folder:
+
+```sh
+node scripts/sync-sdd.js            # reads ../chairon/docs/SDD.md; or pass another path
+```
+
+- The markdown is copied verbatim; each ```` ```mermaid ```` block becomes a `<<diagram:id>>` line, and its source is kept for the **Source** toggle.
+- The drawings are hand-made SVG layouts in `scripts/sdd-diagrams.js` (one entry per mermaid block, in order), so the page never loads mermaid. Each entry records the `hash` of the mermaid it was drawn from. If the script warns that a diagram changed, or that the SDD has a new block, redraw it there (same nodes, edges and labels) and update its `hash`; until then the page shows the new source under a note that the drawing is out of date.
+
 ## Preview locally
 
 ```sh
@@ -51,7 +63,7 @@ python3 -I -m http.server 8010 --bind 127.0.0.1
 open -a "Google Chrome" http://127.0.0.1:8010/
 ```
 
-Deep links: `#journal/<entry-id>`, `#study/<entry-id>`, `#journey`, `#journey/chairon`, `#journey/<stop-id>`, `#stats`, `#stats/chairon` or `#stats/combined`.
+Deep links: `#journal/<entry-id>`, `#study/<entry-id>`, `#journey`, `#journey/chairon`, `#journey/<stop-id>`, `#stats`, `#stats/chairon`, `#stats/combined`, `#docs` or `#docs/<section-id>` (a section's **#** link gives its id).
 
 ## Notes
 

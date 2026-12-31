@@ -1,0 +1,344 @@
+// The SDD's mermaid diagrams, drawn by hand as SVG (no mermaid at runtime).
+// Each entry lays out the same nodes, edges, labels, subgraphs and lifelines as its ```mermaid block in
+// chairon/docs/SDD.md, in the Codex palette. `hash` is the mermaid source it was drawn from: if the SDD's
+// block changes, sync-sdd.js warns that the drawing needs redoing (it still ships the new source).
+// Used by scripts/sync-sdd.js; not loaded by the page.
+
+const FONT = "'Fira Code', ui-monospace, monospace";
+const C = {
+  fill: "#11202a", stroke: "#7fa6e6", text: "#eef4ff", sub: "#b9cbe0",
+  gold: "#e8c47e", goldFill: "#1a1f1e", violet: "#b4abe8", violetFill: "#17182a",
+  edge: "#a9c8fb", label: "#e8d9b0", labelBg: "#0a1418", group: "rgba(168,208,255,0.35)",
+  ok: "#8fd6a8", err: "#f0a08a",
+};
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const tw = (s, fs) => [...String(s)].length * fs * 0.6;
+const LH = 16, FS = 12, LFS = 11;
+
+// ── flowcharts ───────────────────────────────────────────────────────────────
+function flow(id, title, W, H, nodes, edges, groups = []) {
+  const N = {};
+  for (const n of nodes) {
+    const lines = n.t.split("\n");
+    const textW = Math.max(...lines.map((l) => tw(l, FS)));
+    let w = n.w || textW + 28, h = lines.length * LH + 16;
+    if (n.shape === "cyl") h += 16;
+    if (n.shape === "diamond") { w = n.w || textW + 64; h = lines.length * LH + 40; }
+    if (n.shape === "round") w = n.w || textW + 40;
+    N[n.id] = { ...n, lines, w, h };
+  }
+  const out = [];
+  out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(title)}" font-family="${esc(FONT)}" style="font-variant-ligatures:none">`);
+  out.push(`<defs><marker id="${id}-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="${C.edge}"/></marker></defs>`);
+  for (const g of groups) {
+    out.push(`<rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="10" fill="rgba(168,208,255,0.035)" stroke="${C.group}" stroke-dasharray="6 4"/>`);
+    out.push(`<text x="${g.x + g.w / 2}" y="${g.y + 20}" text-anchor="middle" font-size="12.5" font-weight="600" letter-spacing="0.06em" fill="${C.gold}">${esc(g.t)}</text>`);
+  }
+  // edges under the nodes; labels drawn after the nodes so nothing covers them
+  const labels = [];
+  for (const e of edges) {
+    const a = N[e.from], b = N[e.to];
+    const pts = [[a.x, a.y], ...(e.via || []), [b.x, b.y]];
+    pts[0] = e.fromPt ? port(a, e.fromPt) : clip(a, pts[1]);
+    pts[pts.length - 1] = e.toPt ? port(b, e.toPt) : clip(b, pts[pts.length - 2]);
+    const d = "M" + pts.map((p) => `${r(p[0])} ${r(p[1])}`).join("L");
+    out.push(`<path d="${d}" fill="none" stroke="${C.edge}" stroke-width="1.5"${e.dashed ? ' stroke-dasharray="5 4"' : ""} marker-end="url(#${id}-a)"/>`);
+    if (e.label) {
+      let lp = e.at;
+      if (!lp) { const k = Math.floor((pts.length - 1) / 2); const p = pts[k], q = pts[k + 1]; lp = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; }
+      labels.push([e.label, lp]);
+    }
+  }
+  for (const n of Object.values(N)) out.push(shape(n));
+  for (const [t, [x, y]] of labels) {
+    const ls = t.split("\n"), w = Math.max(...ls.map((l) => tw(l, LFS))) + 12, h = ls.length * 14 + 6;
+    out.push(`<rect x="${r(x - w / 2)}" y="${r(y - h / 2)}" width="${r(w)}" height="${h}" rx="4" fill="${C.labelBg}" stroke="rgba(232,196,126,0.25)"/>`);
+    ls.forEach((l, i) => out.push(`<text x="${r(x)}" y="${r(y - h / 2 + 14 + i * 14)}" text-anchor="middle" font-size="${LFS}" fill="${C.label}">${esc(l)}</text>`));
+  }
+  out.push("</svg>");
+  return out.join("");
+}
+const r = (v) => Math.round(v * 10) / 10;
+function port(n, side) {
+  return { t: [n.x, n.y - n.h / 2], b: [n.x, n.y + n.h / 2], l: [n.x - n.w / 2, n.y], r: [n.x + n.w / 2, n.y] }[side];
+}
+function clip(n, [tx, ty]) {
+  const dx = tx - n.x, dy = ty - n.y;
+  if (!dx && !dy) return [n.x, n.y];
+  const hw = n.w / 2, hh = n.h / 2;
+  const s = n.shape === "diamond" ? 1 / (Math.abs(dx) / hw + Math.abs(dy) / hh) : Math.min(dx ? hw / Math.abs(dx) : Infinity, dy ? hh / Math.abs(dy) : Infinity);
+  return [n.x + dx * s, n.y + dy * s];
+}
+function shape(n) {
+  const { x, y, w, h, lines } = n, L = x - w / 2, T = y - h / 2, o = [];
+  const tone = n.tone || (n.shape === "cyl" || n.shape === "round" ? "gold" : n.shape === "diamond" ? "violet" : "blue");
+  const stroke = { gold: C.gold, violet: C.violet, blue: C.stroke, ok: C.ok, err: C.err }[tone];
+  const fill = tone === "gold" ? C.goldFill : tone === "violet" ? C.violetFill : C.fill;
+  let ty = y - (lines.length * LH) / 2 + 12;
+  if (n.shape === "cyl") {
+    const ry = 7;
+    o.push(`<path d="M${r(L)} ${r(T + ry)}A${r(w / 2)} ${ry} 0 0 1 ${r(L + w)} ${r(T + ry)}V${r(T + h - ry)}A${r(w / 2)} ${ry} 0 0 1 ${r(L)} ${r(T + h - ry)}Z" fill="${fill}" stroke="${stroke}" stroke-width="1.4"/>`);
+    o.push(`<path d="M${r(L)} ${r(T + ry)}A${r(w / 2)} ${ry} 0 0 0 ${r(L + w)} ${r(T + ry)}" fill="none" stroke="${stroke}" stroke-width="1.4"/>`);
+    ty += 5;
+  } else if (n.shape === "diamond") {
+    o.push(`<path d="M${r(x)} ${r(T)}L${r(L + w)} ${r(y)}L${r(x)} ${r(T + h)}L${r(L)} ${r(y)}Z" fill="${fill}" stroke="${stroke}" stroke-width="1.4"/>`);
+  } else {
+    o.push(`<rect x="${r(L)}" y="${r(T)}" width="${r(w)}" height="${r(h)}" rx="${n.shape === "round" ? r(h / 2) : 6}" fill="${fill}" stroke="${stroke}" stroke-width="1.4"/>`);
+  }
+  lines.forEach((l, i) => o.push(`<text x="${r(x)}" y="${r(ty + i * LH)}" text-anchor="middle" font-size="${FS}" fill="${i === 0 ? C.text : C.sub}"${i === 0 ? ' font-weight="600"' : ""}>${esc(l)}</text>`));
+  return o.join("");
+}
+
+// ── sequence diagrams ────────────────────────────────────────────────────────
+function seq(id, title, parts, gaps, steps) {
+  const SFS = 11.5, M = 30;
+  const P = {}; let x = M;
+  parts.forEach((p, i) => {
+    const w = Math.max(tw(p.t, FS) + 24, 96);
+    if (i === 0) x = M + w / 2; else x += gaps[i - 1];
+    P[p.id] = { ...p, x, w };
+  });
+  const last = parts[parts.length - 1], W = r(P[last.id].x + P[last.id].w / 2 + M);
+  const body = [];
+  let y = 70;
+  const loops = [];
+  for (const s of steps) {
+    if (s.loop) { loops.push({ t: s.loop, y0: y, xs: [] }); y += 30; continue; }
+    if (s.end) { const L = loops[loops.length - 1]; L.y1 = y - 4; body.unshift(loopBox(L)); loops.pop(); y += 14; continue; }
+    if (s.note) {
+      const [a, b] = s.note.map((k) => P[k].x), ls = s.t.split("\n");
+      const w = Math.max(Math.abs(b - a) + 60, Math.max(...ls.map((l) => tw(l, SFS))) + 24), cx = (a + b) / 2, h = ls.length * 15 + 12;
+      body.push(`<rect x="${r(cx - w / 2)}" y="${y}" width="${r(w)}" height="${h}" rx="4" fill="#2a2618" stroke="${C.gold}" stroke-opacity="0.7"/>`);
+      ls.forEach((l, i) => body.push(`<text x="${r(cx)}" y="${y + 16 + i * 15}" text-anchor="middle" font-size="${SFS}" fill="#f3e3bb">${esc(l)}</text>`));
+      y += h + 18; continue;
+    }
+    const [f, t, text, reply] = s.m, ls = text.split("\n");
+    const x1 = P[f].x, x2 = P[t].x, dir = x2 > x1 ? 1 : -1;
+    y += ls.length * 15;
+    ls.forEach((l, i) => body.push(`<text x="${r((x1 + x2) / 2)}" y="${y - 6 - (ls.length - 1 - i) * 15}" text-anchor="middle" font-size="${SFS}" fill="${C.label}">${esc(l)}</text>`));
+    body.push(`<path d="M${r(x1)} ${y}H${r(x2 - dir * 2)}" stroke="${C.edge}" stroke-width="1.5"${reply ? ' stroke-dasharray="5 4"' : ""} marker-end="url(#${id}-a)"/>`);
+    loops.forEach((L) => L.xs.push(x1, x2));
+    y += 22;
+  }
+  const H = y + 54;
+  const o = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(title)}" font-family="${esc(FONT)}" style="font-variant-ligatures:none">`,
+    `<defs><marker id="${id}-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="${C.edge}"/></marker></defs>`];
+  for (const p of Object.values(P)) o.push(`<path d="M${r(p.x)} 46V${H - 46}" stroke="rgba(168,208,255,0.35)" stroke-dasharray="3 4"/>`);
+  o.push(...body);
+  for (const p of Object.values(P)) for (const top of [10, H - 46]) {
+    o.push(`<rect x="${r(p.x - p.w / 2)}" y="${top}" width="${r(p.w)}" height="36" rx="6" fill="${C.fill}" stroke="${C.stroke}" stroke-width="1.4"/>`);
+    o.push(`<text x="${r(p.x)}" y="${top + 22}" text-anchor="middle" font-size="${FS}" font-weight="600" fill="${C.text}">${esc(p.t)}</text>`);
+  }
+  o.push("</svg>");
+  return o.join("");
+  function loopBox(L) {
+    const x0 = Math.min(...L.xs) - 40, x1 = Math.max(...L.xs) + 40, w = x1 - x0, lw = 44;
+    return `<rect x="${r(x0)}" y="${L.y0}" width="${r(w)}" height="${r(L.y1 - L.y0)}" rx="4" fill="rgba(180,171,232,0.05)" stroke="${C.violet}" stroke-opacity="0.7"/>` +
+      `<path d="M${r(x0)} ${L.y0}h${lw}v14l-6 6H${r(x0)}Z" fill="#232043" stroke="${C.violet}" stroke-opacity="0.7"/>` +
+      `<text x="${r(x0 + 8)}" y="${L.y0 + 14}" font-size="11" font-weight="600" fill="${C.violet}">loop</text>` +
+      `<text x="${r(x0 + w / 2)}" y="${L.y0 + 16}" text-anchor="middle" font-size="11" fill="#d9d3ff">[${esc(L.t)}]</text>`;
+  }
+}
+
+// ── the ten diagrams, in the SDD's order ─────────────────────────────────────
+const DIAGRAMS = [
+  {
+    id: "schema-rounds", section: "4.6", title: "How the schema grew, round by round", hash: "b22eeba8b7",
+    svg: (id) => {
+      const X = 330, ys = [40, 150, 260, 370, 490, 610, 730, 840, 950];
+      const ts = [
+        "Round 0: transactions\nthe core fact: money moved",
+        "Round 1\naccounts · categories",
+        "Round 2\nimport_batches · dedup_key",
+        "Round 3\nmerchants · merchant_aliases",
+        "Round 4\nrules · corrections · llm_runs\n+ provenance columns",
+        "Round 5\nreimbursements\n+ is_transfer, transfer_pair_id",
+        "Round 6\nsubscriptions · subscription_charges · alerts",
+        "Round 7\nundo_log · settings",
+        "Round 8\nmerchants.parent_merchant_id (ADR 0010)",
+      ];
+      const ids = ["T", "R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8"];
+      const qs = ["Which account? What kind of spending?", "Which file? Already imported? Undo it?", "Descriptions are messy: who was paid?",
+        "Label it without me, and explain why", "Transfers and paybacks distort the totals", "What repeats? What renews? What went up?",
+        "Undo bulk changes, remember preferences", "Total at Amazon?"];
+      const nodes = ids.map((k, i) => ({ id: k, x: X, y: ys[i] + (i === 4 || i === 5 ? 8 : 0), t: ts[i], shape: i === 0 ? "round" : undefined }));
+      const edges = qs.map((q, i) => ({ from: ids[i], to: ids[i + 1], label: q, fromPt: "b", toPt: "t" }));
+      return flow(id, "Flowchart: the schema's nine rounds, each arrow a question the tables couldn't yet answer", 660, 990, nodes, edges);
+    },
+  },
+  {
+    id: "alembic-deps", section: "4.7", title: "What Alembic relies on", hash: "46cfb59ce7",
+    svg: (id) => flow(id, "Flowchart: the files and modules alembic commands depend on", 900, 470, [
+      { id: "CLI", x: 330, y: 34, t: "uv run alembic ...\n(run from backend/)" },
+      { id: "INI", x: 330, y: 136, t: "alembic.ini\nscript_location, file_template,\nprepend_sys_path, logging" },
+      { id: "MAKO", x: 745, y: 136, t: "migrations/script.py.mako\ntemplate for new files" },
+      { id: "ENV", x: 330, y: 246, t: "migrations/env.py" },
+      { id: "VER", x: 745, y: 246, t: "migrations/versions/*.py\nrevision chain" },
+      { id: "MODELS", x: 135, y: 340, t: "app/domain/models.py\nBase.metadata + naming convention" },
+      { id: "CFG", x: 360, y: 340, t: "app/core/config.py\nsettings.db_path" },
+      { id: "DBPY", x: 560, y: 340, t: "app/core/db.py\nmake_rw_engine + PRAGMAs" },
+      { id: "DB", x: 560, y: 434, t: "DATA_DIR/chairon.db\ntables + alembic_version", shape: "cyl" },
+    ], [
+      { from: "CLI", to: "INI", fromPt: "b", toPt: "t" },
+      { from: "INI", to: "ENV", fromPt: "b", toPt: "t" },
+      { from: "INI", to: "VER" },
+      { from: "MAKO", to: "VER", label: "revision command", fromPt: "b", toPt: "t" },
+      { from: "ENV", to: "MODELS", fromPt: "b", via: [[330, 292], [135, 292]], toPt: "t" },
+      { from: "ENV", to: "CFG", fromPt: "b", via: [[330, 292], [360, 292]], toPt: "t" },
+      { from: "ENV", to: "DBPY", fromPt: "b", via: [[330, 292], [560, 292]], toPt: "t" },
+      { from: "DBPY", to: "DB", fromPt: "b", toPt: "t" },
+      { from: "VER", to: "DB", fromPt: "b", via: [[745, 434]], toPt: "r", label: "upgrade() / downgrade()", at: [745, 360] },
+    ]),
+  },
+  {
+    id: "alembic-upgrade", section: "4.7", title: "What happens on alembic upgrade head", hash: "533d500a1e",
+    svg: (id) => seq(id, "Sequence diagram: alembic upgrade head, from the CLI to chairon.db", [
+      { id: "CLI", t: "alembic CLI" }, { id: "INI", t: "alembic.ini" }, { id: "VER", t: "versions/" },
+      { id: "ENV", t: "env.py" }, { id: "APP", t: "config.py + db.py" }, { id: "DB", t: "chairon.db" },
+    ], [150, 150, 150, 190, 190], [
+      { m: ["CLI", "INI", "read configuration"] },
+      { m: ["CLI", "VER", "load the revision chain"] },
+      { m: ["CLI", "ENV", "run env.py"] },
+      { m: ["ENV", "APP", "get settings.db_path,\nmake_rw_engine"] },
+      { m: ["APP", "DB", "connect\n(foreign_keys ON, WAL)"] },
+      { m: ["ENV", "DB", "which revision is in alembic_version?"] },
+      { note: ["ENV", "VER"], t: "path = every revision after that one, up to head" },
+      { loop: "each missing revision, oldest first" },
+      { m: ["ENV", "VER", "call upgrade()"] },
+      { m: ["VER", "DB", "CREATE / ALTER / INSERT"] },
+      { m: ["ENV", "DB", "record the revision in alembic_version"] },
+      { end: true },
+    ]),
+  },
+  {
+    id: "tests-migrate", section: "4.7", title: "How tests run the migrations", hash: "5905f5c5b9",
+    svg: (id) => flow(id, "Flowchart: the test fixture migrates a temporary database", 1090, 90, [
+      { id: "FIX", x: 80, y: 45, t: "conftest.py\nmigrated_db_path" },
+      { id: "UP", x: 480, y: 45, t: "command.upgrade(config, 'head')" },
+      { id: "ENV", x: 785, y: 45, t: "env.py uses\nattributes['connection']" },
+      { id: "TMP", x: 995, y: 45, t: "tmp_path/chairon.db", shape: "cyl" },
+    ], [
+      { from: "FIX", to: "UP", label: "temp file + connection" },
+      { from: "UP", to: "ENV" },
+      { from: "ENV", to: "TMP" },
+    ]),
+  },
+  {
+    id: "health-check", section: "4.7", title: "How /api/health checks the schema version", hash: "ca5547f124",
+    svg: (id) => flow(id, "Flowchart: GET /api/health compares the database's revision with the newest migration", 1170, 230, [
+      { id: "H", x: 80, y: 115, t: "GET /api/health" },
+      { id: "C", x: 270, y: 115, t: "check_db\n(read-only engine)" },
+      { id: "DB", x: 640, y: 50, t: "chairon.db\nalembic_version", shape: "cyl" },
+      { id: "V", x: 640, y: 180, t: "migrations/versions/" },
+      { id: "CMP", x: 850, y: 115, t: "equal?", shape: "diamond" },
+      { id: "OK", x: 1055, y: 55, t: "db: ok", tone: "ok", w: 150 },
+      { id: "ERR", x: 1055, y: 175, t: "db: error\nrun alembic upgrade head", tone: "err" },
+    ], [
+      { from: "H", to: "C" },
+      { from: "C", to: "DB", label: "SELECT version_num", via: [[270, 50]], fromPt: "t", at: [440, 50] },
+      { from: "C", to: "V", label: "ScriptDirectory.get_current_head()", via: [[270, 180]], fromPt: "b", at: [412, 180] },
+      { from: "DB", to: "CMP" },
+      { from: "V", to: "CMP" },
+      { from: "CMP", to: "OK", label: "yes" },
+      { from: "CMP", to: "ERR", label: "no" },
+    ]),
+  },
+  {
+    id: "seed-revisions", section: "4.7", title: "The revision chain after seeding the categories", hash: "fb4e1b2942",
+    svg: (id) => flow(id, "Flowchart: base, then the initial schema, then the category seed at head", 760, 100, [
+      { id: "BASE", x: 95, y: 50, t: "base\n(empty database)", shape: "round" },
+      { id: "A", x: 340, y: 50, t: "6a2e22155cc4\ninitial_schema" },
+      { id: "B", x: 600, y: 50, t: "c0dcf0c60680\nseed_default_categories\n(head)" },
+    ], [
+      { from: "BASE", to: "A" },
+      { from: "A", to: "B" },
+    ]),
+  },
+  {
+    id: "db-layers", section: "4.8", title: "The layers between code and the database", hash: "116301fc40",
+    svg: (id) => {
+      const X = 470;
+      return flow(id, "Flowchart: application code, ORM, toolkit, driver and database, with Alembic beside the ORM", 980, 560, [
+        { id: "APP", x: X, y: 40, t: "Application code\nservices, API routes, agent tools" },
+        { id: "ORM", x: X, y: 160, t: "ORM\nclasses ↔ tables, objects ↔ rows\nSession = unit of work" },
+        { id: "CORE", x: X, y: 290, t: "Toolkit / query builder\nSQL from Python, Engine + connection pool,\ndialect (SQLite vs Postgres differences)" },
+        { id: "DRV", x: X, y: 405, t: "Driver (DBAPI, PEP 249)\nsends SQL + parameters, returns tuples" },
+        { id: "DB", x: X, y: 510, t: "Database\nfile in-process OR server over a socket", shape: "cyl" },
+        { id: "MIG", x: 880, y: 225, t: "Migration tool\nAlembic", tone: "gold" },
+      ], [
+        { from: "APP", to: "ORM", label: "objects: session.add(Transaction(...))", fromPt: "b", toPt: "t" },
+        { from: "APP", to: "CORE", dashed: true, label: "or rows: select(...)", fromPt: "l", via: [[200, 40], [200, 290]], toPt: "l", at: [200, 225] },
+        { from: "APP", to: "DRV", dashed: true, label: "or raw SQL strings", fromPt: "l", via: [[80, 40], [80, 405]], toPt: "l", at: [80, 355] },
+        { from: "ORM", to: "CORE", fromPt: "b", toPt: "t" },
+        { from: "CORE", to: "DRV", fromPt: "b", toPt: "t" },
+        { from: "DRV", to: "DB", fromPt: "b", toPt: "t" },
+        { from: "MIG", to: "ORM", label: "reads Base.metadata", fromPt: "t", via: [[880, 160]], toPt: "r", at: [880, 160] },
+        { from: "MIG", to: "CORE", label: "DDL through\nthe same engine", fromPt: "b", via: [[880, 290]], toPt: "r", at: [880, 290] },
+      ]);
+    },
+  },
+  {
+    id: "orm-query", section: "4.8", title: "One ORM query, down and back up", hash: "765b40da10",
+    svg: (id) => seq(id, "Sequence diagram: one ORM query from service code down to chairon.db and back", [
+      { id: "S", t: "service code" }, { id: "O", t: "Session (ORM)" }, { id: "C", t: "Engine (Core)" },
+      { id: "D", t: "sqlite3 (driver)" }, { id: "F", t: "chairon.db" },
+    ], [250, 230, 250, 210], [
+      { m: ["S", "O", "session.scalars(\nselect(Transaction).where(...))"] },
+      { m: ["O", "C", "compile to SQL\nfor the sqlite dialect"] },
+      { m: ["C", "D", "\"SELECT ... WHERE posted_on >= ?\"\n+ parameters"] },
+      { m: ["D", "F", "run in-process (no network)"] },
+      { m: ["F", "D", "rows", true] },
+      { m: ["D", "C", "tuples", true] },
+      { m: ["C", "O", "Row objects", true] },
+      { m: ["O", "S", "Transaction objects\n(tracked in the identity map)", true] },
+    ]),
+  },
+  {
+    id: "chairon-vs-hexmoire", section: "4.8", title: "ChAIron vs Hexmoire: the database stack", hash: "ad9f9bcd0a",
+    svg: (id) => flow(id, "Flowchart: ChAIron's SQLAlchemy and sqlite3 stack beside Hexmoire's raw SQL over psycopg to Postgres", 960, 540, [
+      { id: "C1", x: 255, y: 70, t: "app code" },
+      { id: "C2", x: 150, y: 160, t: "SQLAlchemy ORM\nwrites" },
+      { id: "C3", x: 370, y: 160, t: "SQLAlchemy Core\nread-only analytics" },
+      { id: "C4", x: 255, y: 260, t: "Engine, dialect: sqlite" },
+      { id: "C5", x: 255, y: 355, t: "sqlite3\nbuilt into Python, sync" },
+      { id: "C6", x: 255, y: 460, t: "data/chairon.db\nfile, in-process", shape: "cyl" },
+      { id: "CA", x: 450, y: 260, t: "Alembic", tone: "gold" },
+      { id: "H1", x: 750, y: 80, t: "app code\nraw SQL strings" },
+      { id: "H2", x: 750, y: 200, t: "psycopg 3\npip install, sync or async" },
+      { id: "H3", x: 750, y: 350, t: "Postgres server\nDocker container", shape: "cyl" },
+      { id: "HS", x: 750, y: 470, t: "schema.sql\nrun once on first start", tone: "gold" },
+    ], [
+      { from: "C1", to: "C2" }, { from: "C1", to: "C3" },
+      { from: "C2", to: "C4" }, { from: "C3", to: "C4" },
+      { from: "C4", to: "C5", fromPt: "b", toPt: "t" }, { from: "C5", to: "C6", fromPt: "b", toPt: "t" },
+      { from: "CA", to: "C4", dashed: true, fromPt: "l", toPt: "r" },
+      { from: "H1", to: "H2", fromPt: "b", toPt: "t" },
+      { from: "H2", to: "H3", label: "TCP, Postgres wire protocol", fromPt: "b", toPt: "t" },
+      { from: "HS", to: "H3", dashed: true, fromPt: "t", toPt: "b" },
+    ], [
+      { x: 20, y: 20, w: 510, h: 500, t: "ChAIron (this project)" },
+      { x: 570, y: 20, w: 370, h: 500, t: "Hexmoire" },
+    ]),
+  },
+  {
+    id: "eval-splits", section: "9.2", title: "Splitting labelled rows correctly", hash: "ac0e7dba52",
+    svg: (id) => flow(id, "Flowchart: drop duplicates, split by time, then group by merchant into train and validation", 1140, 280, [
+      { id: "ALL", x: 140, y: 140, t: "Labelled rows\n(synthetic answer key;\nlater my own corrected rows)", shape: "cyl" },
+      { id: "DEDUP", x: 385, y: 140, t: "Drop exact duplicates" },
+      { id: "TIME", x: 590, y: 140, t: "Split by time", shape: "diamond" },
+      { id: "G", x: 845, y: 80, t: "Group by merchant_key", shape: "diamond" },
+      { id: "TEST", x: 845, y: 230, t: "Test (holdout)", tone: "gold" },
+      { id: "TRAIN", x: 1080, y: 30, t: "Train" },
+      { id: "VAL", x: 1080, y: 135, t: "Validation" },
+    ], [
+      { from: "ALL", to: "DEDUP" },
+      { from: "DEDUP", to: "TIME" },
+      { from: "TIME", to: "G", label: "older months", fromPt: "t", via: [[590, 80]], at: [640, 80] },
+      { from: "TIME", to: "TEST", label: "most recent months", fromPt: "b", via: [[590, 230]], at: [660, 230] },
+      { from: "G", to: "TRAIN", label: "~80% of merchants", fromPt: "t", via: [[845, 30]], at: [930, 30] },
+      { from: "G", to: "VAL", label: "~20% of merchants", fromPt: "b", via: [[845, 135]], at: [930, 135] },
+    ]),
+  },
+];
+
+module.exports = { DIAGRAMS };

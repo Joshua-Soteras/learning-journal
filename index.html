@@ -75,7 +75,7 @@
        entries as game-menu items with a Latin line under each, the sword as the pointer and a light streak under the
        open one, and a rule that is bright in the middle. Static: no backdrop blur, nothing animating every frame. ── */
     :root { --bar-h: 49px; --arcane: #5f98ee; --blade-tip: #ffffff; }
-    .lj-bar { position: sticky; top: 0; z-index: 30; height: var(--bar-h); transform: translateZ(0);
+    .lj-bar { position: sticky; top: 0; z-index: 30; height: var(--bar-h); transform: translateZ(0); backface-visibility: hidden; -webkit-backface-visibility: hidden;
       background: linear-gradient(180deg, rgba(10, 18, 22, 0.97), rgba(10, 18, 22, 0.9)); }
     .lj-bar-row { height: 100%; display: flex; align-items: center; gap: 12px; padding: 0 20px; overflow-x: auto; scrollbar-width: none; }
     .lj-bar-row::-webkit-scrollbar { display: none; }
@@ -430,6 +430,58 @@
     .lj-md table { border-collapse: collapse; font-size: 12.5px; min-width: 100%; }
     .lj-md th, .lj-md td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; vertical-align: top; }
     .lj-md th { color: #f2f6fa; font-weight: 600; background: rgba(232, 196, 126, 0.06); }
+
+    /* ── the Docs tab: a project's design document, contents at the side, the document scrolling in its own panel ── */
+    .sdd-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 14px; }
+    .sdd-toc, .sdd-panel { background: linear-gradient(180deg, #13212a, #0c161c); border: 1px solid rgba(220, 230, 238, 0.2); border-radius: 10px;
+      box-shadow: inset 0 0 0 3px rgba(10, 18, 22, 0.4), inset 0 0 0 4px rgba(220, 230, 238, 0.08), 0 18px 40px -24px rgba(0, 0, 0, 0.7); }
+    .sdd-toc { position: sticky; top: calc(var(--bar-h) + 14px); max-height: calc(100vh - var(--bar-h) - 28px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 14px 10px 14px 14px; }
+    .sdd-toc h2 { font: 700 11px/1 'Cinzel', serif; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(220, 230, 238, 0.85); margin: 2px 0 10px 4px; }
+    .sdd-toc ol { list-style: none; }
+    .sdd-toc a { display: block; padding: 3px 6px; border-radius: 5px; color: #9fb2bf; text-decoration: none; font-size: 12px; line-height: 1.45; border-left: 2px solid transparent; }
+    .sdd-toc a:hover { color: #fff; background: rgba(169, 200, 251, 0.06); }
+    .sdd-toc a.is-on { color: #eef4ff; border-left-color: var(--glow); background: rgba(95, 152, 238, 0.14); }
+    .sdd-toc .lv3 a { padding-left: 18px; font-size: 11.5px; color: #7f95a4; }
+    .sdd-toc .lv3 a.is-on { color: #dce6ee; }
+    .sdd-toc a .dg { color: var(--gold); margin-left: 6px; font-size: 10px; }
+    .sdd-panel { position: relative; height: calc(100vh - var(--bar-h) - 28px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+      padding: 20px clamp(16px, 3vw, 34px) 60px; font-size: 13px; line-height: 1.7; color: #c9d6df; scroll-padding-top: 12px; }
+    .sdd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+    .sdd-meta b { color: #eef4ff; font-weight: 600; letter-spacing: 0.04em; }
+    .sdd-doc h1 { font-size: clamp(1.2rem, 3vw, 1.6rem); color: #f2f6fa; line-height: 1.3; margin: 4px 0 14px; }
+    .sdd-doc h2 { font-size: 18px; color: #f2f6fa; margin: 30px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+    .sdd-doc h3 { font-size: 15px; color: #cfe0ff; margin: 24px 0 10px; }
+    .sdd-doc h4 { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #5f98ee; margin: 20px 0 8px; }
+    .sdd-doc h2 a.sdd-hash, .sdd-doc h3 a.sdd-hash, .sdd-doc h4 a.sdd-hash { color: var(--glow); opacity: 0; margin-left: 8px; text-decoration: none; font-weight: 400; }
+    .sdd-doc :is(h2, h3, h4):hover a.sdd-hash { opacity: 0.7; }
+    .sdd-doc ol { margin: 0 0 10px 22px; }
+    .sdd-doc li > p { margin: 0 0 4px; }
+    .sdd-doc li > .lj-tbl-wrap, .sdd-doc li > pre { margin-top: 8px; }
+    .sdd-doc blockquote { border-left: 2px solid var(--gold); background: rgba(232, 196, 126, 0.06); color: #e3ecf4; padding: 8px 14px; margin: 0 0 14px; border-radius: 0 6px 6px 0; }
+    .sdd-doc blockquote p { margin: 0; }
+    .sdd-doc hr { border: none; height: 1px; background: linear-gradient(90deg, transparent, rgba(168, 208, 255, 0.35), transparent); margin: 26px 0; }
+    .sdd-doc em { color: #e3ecf4; }
+    .sdd-doc s { color: #7f95a4; }
+    .sdd-doc a { color: var(--glow); }
+    .sdd-ref { color: #cfe0ff; border-bottom: 1px dotted rgba(168, 208, 255, 0.6); cursor: help; }
+    .sdd-doc pre { position: relative; }
+    .sdd-lang { position: absolute; top: 6px; right: 10px; font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: #5f98ee; }
+    .sdd-doc table { font-size: 12px; }
+    .sdd-fig { margin: 6px 0 18px; border: 1px solid rgba(168, 208, 255, 0.2); border-radius: 10px; background: #0b151a; overflow: hidden; }
+    .sdd-fig-bar { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--line); background: rgba(168, 208, 255, 0.04); font-size: 11px; color: var(--muted); }
+    .sdd-fig-bar b { color: #eef4ff; font-weight: 600; flex: 1; min-width: 0; }
+    .sdd-fig-bar button { background: none; border: 1px solid var(--line); border-radius: 6px; color: var(--glow); cursor: pointer; padding: 1px 8px; font: inherit; font-size: 10.5px; }
+    .sdd-fig-bar button:hover, .sdd-fig-bar button[aria-pressed="true"] { color: #fff; border-color: var(--glow); }
+    .sdd-fig-art { padding: 14px; overflow-x: auto; text-align: center; }
+    .sdd-fig-art svg { max-width: 100%; height: auto; }
+    .sdd-fig.is-zoom .sdd-fig-art svg { max-width: none; }
+    .sdd-fig pre { margin: 0; border: none; border-top: 1px solid var(--line); border-radius: 0; }
+    .sdd-fig-stale { padding: 6px 12px; font-size: 11px; color: #f0a08a; border-bottom: 1px solid var(--line); }
+    @media (max-width: 900px) {
+      .sdd-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .sdd-toc { position: relative; top: 0; max-height: 32vh; }
+      .sdd-panel { height: calc(100vh - var(--bar-h) - 40px); }
+    }
     .lj-qa { margin: 0 0 10px; }
     .lj-qa dt { color: #e3ecf4; font-weight: 600; }
     .lj-qa dt::before { content: "Q  "; color: #5f98ee; }
@@ -466,7 +518,7 @@
     .lj-fullnote > summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 14px; }
 
     /* ── focused review ── */
-    .lj-session { position: fixed; inset: 0; z-index: 40; background: rgba(6, 11, 14, 0.86); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); overflow-y: auto; padding: 6vh 16px; }
+    .lj-session { position: fixed; inset: 0; z-index: 40; background: rgba(6, 11, 14, 0.92); overflow-y: auto; padding: 6vh 16px; }
     .lj-card { max-width: 640px; margin: 0 auto; background: linear-gradient(180deg, #14232c, #0c161c); border: 1px solid rgba(220, 230, 238, 0.22); border-radius: 14px; padding: 22px 24px 20px; font-size: 13.5px; line-height: 1.7; color: #c9d6df; box-shadow: 0 30px 60px -30px rgba(0,0,0,0.8); }
     .lj-card:focus { outline: none; }
     .lj-card h2 { font-size: 18px; color: #f2f6fa; margin: 4px 0 14px; }
@@ -694,6 +746,8 @@
       el("vignette");
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       const shoot = () => {
+        // a hidden tab doesn't run CSS animations, so stars spawned there would wait unseen and all streak at once on return
+        if (document.hidden) { setTimeout(shoot, 14000 + Math.random() * 16000); return; }
         const dir = Math.random() < 0.5 ? 1 : -1, tilt = 16 + Math.random() * 28, depth = Math.random();
         const s = document.createElement("span");
         s.className = "shooting-star";
@@ -717,6 +771,7 @@
   <!-- the Stats tab: skills, milestones and their proof. Edit stats.js (Hexmoire) or stats-chairon.js (ChAIron) to level up -->
   <script src="stats.js"></script>
   <script src="stats-chairon.js"></script>
+  <script src="sdd-chairon.js"></script>
 
   <script type="text/babel">
     const { useState, useEffect, useMemo, useRef, useCallback } = React;
@@ -3553,6 +3608,250 @@
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
+    // DOCS — a project's design document, whole: headings, prose, tables, code and its diagrams.
+    // The text comes verbatim from the project's repo (sdd-chairon.js, made by scripts/sync-sdd.js); each ```mermaid
+    // block arrives as <<diagram:id>> with a hand-drawn SVG beside its source, so the page never loads mermaid.
+    // ─────────────────────────────────────────────────────────────────────────────
+
+    const DOCS = [
+      { id: "chairon-sdd", project: "ChAIron", label: "Design doc (SDD)", data: window.SDD_CHAIRON },
+    ].filter(d => d.data && d.data.markdown);
+    const docSlug = (s) => "sdd-" + String(s).toLowerCase().replace(/[`*~]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    // `code`, **bold**, ~~struck~~, [links](path) and *italic* (a lone * as in FR-RED-* stays a star)
+    const DOC_INLINE = new RegExp("(`[^`]+`|\\*\\*.+?\\*\\*|~~.+?~~|\\[[^\\]]+\\]\\([^)\\s]+\\)|(?<![\\w*])\\*(?=[^\\s*,.;:)])[^*\\n]+?(?<=[^\\s*])\\*(?![\\w*]))", "g");
+    function docInline(s, key, ctx) {
+      return String(s).split(DOC_INLINE).map((p, i) => {
+        const k = `${key}-${i}`;
+        if (!p) return null;
+        if (p.length > 1 && p[0] === "`" && p.endsWith("`")) return <code key={k}>{p.slice(1, -1)}</code>;
+        if (p.length > 4 && p.startsWith("**") && p.endsWith("**")) return <b key={k}>{docInline(p.slice(2, -2), k, ctx)}</b>;
+        if (p.length > 4 && p.startsWith("~~") && p.endsWith("~~")) return <s key={k}>{docInline(p.slice(2, -2), k, ctx)}</s>;
+        const L = p.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
+        if (L) {
+          const [, text, href] = L;
+          if (/^https?:/.test(href)) return <a key={k} href={href} target="_blank" rel="noreferrer">{docInline(text, k, ctx)}</a>;
+          if (href[0] === "#") return <a key={k} href={`#docs/${docSlug(href.slice(1))}`} onClick={(e) => { e.preventDefault(); ctx.go(docSlug(href.slice(1))); }}>{docInline(text, k, ctx)}</a>;
+          // another file in the project's repo (private): say where it is instead of linking nowhere
+          return <span key={k} className="sdd-ref" title={`In the ${ctx.project} repo: ${ctx.dir}${href}`}>{docInline(text, k, ctx)}</span>;
+        }
+        if (p.length > 2 && p[0] === "*" && p.endsWith("*")) return <em key={k}>{docInline(p.slice(1, -1), k, ctx)}</em>;
+        return p;
+      });
+    }
+
+    /** Markdown → blocks: headings, paragraphs, > quotes, ---, fenced code, tables, nested - / 1. lists, <<diagram:id>>. */
+    const DOC_LI = /^(\s*)(?:([-*])|(\d+)\.)\s+(.*)$/;
+    const docIndent = (l) => l.match(/^\s*/)[0].length;
+    function docBlocks(lines) {
+      const out = [];
+      const starts = (l) => { const t = l.trim(); return !t || DOC_LI.test(l) || /^(```|\||>|#{1,6}\s|<<diagram:)/.test(t) || /^(-{3,}|\*{3,})$/.test(t); };
+      for (let i = 0; i < lines.length;) {
+        const line = lines[i], t = line.trim();
+        let m;
+        if (!t) { i++; continue; }
+        if (t.startsWith("```")) {
+          const lang = t.slice(3).trim(), ind = docIndent(line), body = [];
+          for (i++; i < lines.length && !lines[i].trim().startsWith("```"); i++) body.push(lines[i].slice(Math.min(ind, docIndent(lines[i]))));
+          i++;
+          out.push({ t: "code", lang, body: body.join("\n") });
+        } else if ((m = t.match(/^<<diagram:([\w-]+)>>$/))) {
+          out.push({ t: "fig", id: m[1] }); i++;
+        } else if ((m = t.match(/^(#{1,6})\s+(.*)$/))) {
+          out.push({ t: "h", lv: m[1].length, text: m[2].trim() }); i++;
+        } else if (/^(-{3,}|\*{3,})$/.test(t)) {
+          out.push({ t: "hr" }); i++;
+        } else if (t.startsWith(">")) {
+          const q = [];
+          for (; i < lines.length && lines[i].trim().startsWith(">"); i++) q.push(lines[i].trim().replace(/^>\s?/, ""));
+          out.push({ t: "quote", lines: q.filter(Boolean) });
+        } else if (t.startsWith("|")) {
+          const rows = [];
+          for (; i < lines.length && lines[i].trim().startsWith("|"); i++) {
+            const cells = lines[i].trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
+            if (!cells.every(c => /^:?-+:?$/.test(c))) rows.push(cells);
+          }
+          out.push({ t: "table", rows });
+        } else if ((m = line.match(DOC_LI))) {
+          const ind = m[1].length, ordered = !!m[3], items = [];
+          while (i < lines.length) {
+            // a blank line between two items keeps one list
+            let j = i; while (j < lines.length && !lines[j].trim()) j++;
+            const mm = j < lines.length && lines[j].match(DOC_LI);
+            if (!mm || mm[1].length !== ind || !!mm[3] !== ordered) break;
+            i = j + 1;
+            const kids = [];
+            while (i < lines.length) {
+              if (!lines[i].trim()) {
+                let n = i; while (n < lines.length && !lines[n].trim()) n++;
+                if (n < lines.length && docIndent(lines[n]) > ind && !(DOC_LI.test(lines[n]) && docIndent(lines[n]) === ind)) { for (; i < n; i++) kids.push(""); continue; }
+                break;
+              }
+              if (docIndent(lines[i]) > ind) { kids.push(lines[i]); i++; } else break;
+            }
+            const cut = Math.min(...kids.filter(l => l.trim()).map(docIndent), 99);
+            items.push(docBlocks([mm[4], ...kids.map(l => l.slice(Math.min(cut, docIndent(l))))]));
+            if (items.length === 1) items.start = mm[3] ? +mm[3] : 1;
+          }
+          out.push({ t: "list", ordered, start: items.start, items });
+        } else {
+          const para = [];
+          for (; i < lines.length && (para.length === 0 || !starts(lines[i])); i++) para.push(lines[i].trim());
+          out.push({ t: "p", text: para.join(" ") });
+        }
+      }
+      return out;
+    }
+    function docParse(md) {
+      const blocks = docBlocks(String(md).split("\n")), seen = {}, toc = [];
+      blocks.forEach(b => {
+        if (b.t === "h") {
+          let id = docSlug(b.text);
+          seen[id] = (seen[id] || 0) + 1;
+          if (seen[id] > 1) id += `-${seen[id]}`;
+          b.id = id;
+          if (b.lv === 2 || b.lv === 3) toc.push({ id, lv: b.lv, text: b.text.replace(/[`*]/g, ""), figs: 0 });
+        } else if (b.t === "fig" && toc.length) toc[toc.length - 1].figs++;
+      });
+      return { blocks, toc };
+    }
+
+    /** One diagram: the drawing (fit to the panel, or full size), and its mermaid source behind a toggle. */
+    function DocFig({ d, id }) {
+      const [src, setSrc] = useState(false), [zoom, setZoom] = useState(false);
+      if (!d) return null;
+      return (
+        <figure className={`sdd-fig${zoom ? " is-zoom" : ""}`} aria-label={d.title}>
+          <div className="sdd-fig-bar">
+            <b>{d.title}</b>
+            {d.svg && <button aria-pressed={zoom} onClick={() => setZoom(z => !z)} title="Full size, scroll sideways">{zoom ? "Fit" : "Full size"}</button>}
+            <button aria-pressed={src} onClick={() => setSrc(s => !s)} title="The diagram as written in the document (mermaid)">Source</button>
+          </div>
+          {d.stale && <div className="sdd-fig-stale">This drawing is from an older version of the diagram: the source below is current.</div>}
+          {d.svg && <div className="sdd-fig-art" dangerouslySetInnerHTML={{ __html: d.svg }} />}
+          {(src || !d.svg) && <pre><span className="sdd-lang">mermaid</span><code>{d.source}</code></pre>}
+        </figure>
+      );
+    }
+
+    function docRender(blocks, ctx, key = "b") {
+      return blocks.map((b, i) => {
+        const k = `${key}.${i}`;
+        switch (b.t) {
+          case "h": {
+            const H = `h${Math.min(b.lv, 4)}`;
+            if (b.lv === 1) return <h1 key={k}>{docInline(b.text, k, ctx)}</h1>;
+            return <H key={k} id={b.id}>{docInline(b.text, k, ctx)}<a className="sdd-hash" href={`#docs/${b.id}`} aria-label="Link to this section"
+              onClick={(e) => { e.preventDefault(); ctx.go(b.id); }}>#</a></H>;
+          }
+          case "p": return <p key={k}>{docInline(b.text, k, ctx)}</p>;
+          case "hr": return <hr key={k} />;
+          case "quote": return <blockquote key={k}>{b.lines.map((l, j) => <p key={j}>{docInline(l, `${k}q${j}`, ctx)}</p>)}</blockquote>;
+          case "code": return <pre key={k}>{b.lang && <span className="sdd-lang">{b.lang}</span>}<code>{b.body}</code></pre>;
+          case "fig": return <DocFig key={k} id={b.id} d={ctx.figs[b.id]} />;
+          case "table": {
+            const [head, ...body] = b.rows;
+            return (
+              <div key={k} className="lj-tbl-wrap"><table>
+                <thead><tr>{head.map((c, j) => <th key={j}>{docInline(c, `${k}h${j}`, ctx)}</th>)}</tr></thead>
+                <tbody>{body.map((r, j) => <tr key={j}>{r.map((c, n) => <td key={n}>{docInline(c, `${k}r${j}c${n}`, ctx)}</td>)}</tr>)}</tbody>
+              </table></div>
+            );
+          }
+          case "list": {
+            const items = b.items.map((it, j) => <li key={j}>{docRender(it, ctx, `${k}i${j}`)}</li>);
+            return b.ordered ? <ol key={k} start={b.start}>{items}</ol> : <ul key={k}>{items}</ul>;
+          }
+          default: return null;
+        }
+      });
+    }
+
+    /** The Docs tab: pick a document (one per project), its contents at the side, the document in its own scrolling panel. */
+    function Docs({ anchor, onAnchor }) {
+      const [docId, setDocId] = useState(DOCS[0].id);
+      const doc = DOCS.find(d => d.id === docId) || DOCS[0], D = doc.data;
+      const { blocks, toc } = useMemo(() => docParse(D.markdown), [D]);
+      const panel = useRef(null), tocRef = useRef(null);
+      const [on, setOn] = useState(null);
+      const go = useCallback((id, smooth = true) => {
+        const p = panel.current, el = p && document.getElementById(id);
+        if (!el || !p.contains(el)) return;
+        const r = p.getBoundingClientRect();
+        if (r.top > 80) window.scrollBy({ top: r.top - 63, behavior: smooth ? "smooth" : "auto" });   // bring the panel up under the bar first
+        // glide over short distances; jump across long ones (the document is tens of thousands of pixels tall)
+        const top = el.offsetTop - 10;
+        p.scrollTo({ top, behavior: smooth && Math.abs(top - p.scrollTop) < 2400 ? "smooth" : "auto" });
+        setOn(id); onAnchor(id);
+      }, [onAnchor]);
+      const ctx = useMemo(() => ({ go, figs: D.diagrams || {}, project: doc.project, dir: (D.source || "").replace(/[^/]*$/, "") }), [go, D, doc]);
+      const body = useMemo(() => docRender(blocks, ctx), [blocks, ctx]);
+      // a link straight to a section (#docs/<id>) lands there
+      useEffect(() => { if (anchor) requestAnimationFrame(() => go(anchor, false)); }, [docId]);
+      // the contents follow your reading: the section at the top of the panel is lit, and kept in view in the list
+      useEffect(() => {
+        const p = panel.current;
+        if (!p) return;
+        const hs = [...p.querySelectorAll("h2[id], h3[id]")];
+        let raf = 0;
+        const spy = () => {
+          cancelAnimationFrame(raf);
+          raf = requestAnimationFrame(() => {
+            const y = p.scrollTop + 48;
+            let cur = hs.length ? hs[0].id : null;
+            for (const h of hs) { if (h.offsetTop <= y) cur = h.id; else break; }
+            setOn(cur);
+          });
+        };
+        p.addEventListener("scroll", spy, { passive: true });
+        spy();
+        return () => { p.removeEventListener("scroll", spy); cancelAnimationFrame(raf); };
+      }, [blocks]);
+      useEffect(() => {
+        const t = tocRef.current, a = t && t.querySelector("a.is-on");
+        if (!a) return;
+        const ar = a.getBoundingClientRect(), tr = t.getBoundingClientRect();
+        if (ar.top < tr.top + 30 || ar.bottom > tr.bottom - 30) t.scrollTop += ar.top - tr.top - t.clientHeight / 2;
+      }, [on]);
+      const nFigs = Object.keys(D.diagrams || {}).length;
+      return (
+        <div className="sdd">
+          <div className="cn-controls" style={{ marginBottom: 0 }}>
+            <div className="cn-seg" role="group" aria-label="Which document">
+              <span className="cn-seg-label">Document</span>
+              {DOCS.map(d => (
+                <button key={d.id} aria-pressed={d.id === doc.id} onClick={() => d.id !== doc.id && setDocId(d.id)} title={d.data.title}>
+                  <i className="lj-dot" aria-hidden="true" style={{ background: `rgb(${projTint(d.project)})` }} />{d.project} · {d.label}</button>
+              ))}
+            </div>
+          </div>
+          <div className="sdd-layout">
+            <nav className="sdd-toc" ref={tocRef} aria-label="Contents">
+              <h2>Contents</h2>
+              <ol>
+                {toc.map(h => (
+                  <li key={h.id} className={`lv${h.lv}`}>
+                    <a href={`#docs/${h.id}`} className={on === h.id ? "is-on" : undefined} aria-current={on === h.id ? "location" : undefined}
+                      onClick={(e) => { e.preventDefault(); go(h.id); }}>{h.text}{h.figs > 0 && <span className="dg" title={plural(h.figs, "diagram")}>{"◆".repeat(Math.min(h.figs, 4))}</span>}</a>
+                  </li>
+                ))}
+              </ol>
+            </nav>
+            <article className="sdd-panel" ref={panel} tabIndex={0} aria-label={D.title}>
+              <p className="sdd-meta">
+                <ProjBadges list={[doc.project]} />
+                {D.version && <span><b>{D.version}</b></span>}
+                {D.updated && <span>updated <b>{D.updated}</b></span>}
+                <span><b>{nFigs}</b> diagrams</span>
+                <span title={`Copied by scripts/sync-sdd.js from ${D.source}`}>synced <b>{D.lastSynced}</b> from <b style={{ textTransform: "none" }}>{D.source}</b></span>
+              </p>
+              <div className="lj-md sdd-doc">{body}</div>
+            </article>
+          </div>
+        </div>
+      );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
     // THE APP — four tabs: Journal and Study over one constellation, the Journey tree, and Stats;
     // the address bar remembers the tab, the project switch on Journey and Stats, and the open note:
     // #journal/<id>, #study/<id>, #journey[/chairon][/<stop>], #stats[/chairon|/combined][/<id>]
@@ -3563,14 +3862,15 @@
     const STATS_DEFAULT = ST_VIEWS[0] || null;
     function readHash() {
       const parts = location.hash.replace(/^#\/?/, "").split("/").map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } });
-      const m = ["study", "journey", "stats"].includes(parts[0]) ? parts[0] : "journal";
+      const m = ["study", "journey", "stats"].includes(parts[0]) || (parts[0] === "docs" && DOCS.length) ? parts[0] : "journal";
       const subs = m === "journey" ? JOURNEY_NAMES : m === "stats" ? ST_VIEWS : [];
       const sub = parts[1] && subs.find(v => projSlug(v) === parts[1].toLowerCase());
       const d = sub ? parts[2] : parts[1];
       // a stop id picks its own journey (old links like #journey/j-fetch keep working)
       const owner = m === "journey" && d ? jtOwner(d, sub) : null;
       const id = d && (CN_GRAPH.byId[d] || owner) ? d : null;
-      return { mode: m, id, journey: owner || (m === "journey" && sub) || null, stats: (m === "stats" && sub) || null };
+      return { mode: m, id, journey: owner || (m === "journey" && sub) || null, stats: (m === "stats" && sub) || null,
+        doc: (m === "docs" && parts[1] && parts[1].startsWith("sdd-") && parts[1]) || null };
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
@@ -3613,6 +3913,7 @@
       { id: "journey", label: "Journey", more: "How I got here" },
       { id: "stats", label: "Stats", more: "How I'm leveling up" },
       { id: "study", label: "Study", more: "Spaced review" },
+      ...(DOCS.length ? [{ id: "docs", label: "Docs", more: "How it's built" }] : []),
     ];
 
     /** The chart's facts, under the title: how many clusters, topics and notes (for the chosen project), and per project. */
@@ -3678,6 +3979,7 @@
       const [project, setProjectState] = useState(loadProject);       // the Project filter on Journal and Study
       const [journeyName, setJourneyName] = useState(first.journey || JOURNEY_DEFAULT);
       const [statsName, setStatsName] = useState(first.stats || STATS_DEFAULT);
+      const [docAnchor, setDocAnchor] = useState(first.doc);    // the Docs tab's section, #docs/<id>
       const [hashTick, setHashTick] = useState(0);   // bumped on every hash change, so the address is tidied even when nothing else moved
       const setProject = (p) => { setProjectState(p); try { localStorage.setItem(PROJECT_KEY, p); } catch (e) { /* storage blocked */ } };
       const [progress, setProgress] = useState(loadProgress);
@@ -3688,14 +3990,16 @@
       useEffect(() => {
         const sub = mode === "journey" && journeyName && journeyName !== JOURNEY_DEFAULT ? journeyName :
           mode === "stats" && statsName && statsName !== STATS_DEFAULT ? statsName : null;
-        const h = `#${mode}${sub ? "/" + projSlug(sub) : ""}${openId ? "/" + encodeURIComponent(openId) : ""}`;
+        const h = mode === "docs" ? `#docs${docAnchor ? "/" + docAnchor : ""}` :
+          `#${mode}${sub ? "/" + projSlug(sub) : ""}${openId ? "/" + encodeURIComponent(openId) : ""}`;
         if (location.hash !== h) history.replaceState(null, "", h);
-      }, [mode, openId, journeyName, statsName, hashTick]);
+      }, [mode, openId, journeyName, statsName, docAnchor, hashTick]);
       useEffect(() => {
         const on = () => {
           const r = readHash(); setMode(r.mode); if (r.id) openWin(r.id); else setWins([]); setHashTick(t => t + 1);
           if (r.mode === "journey") setJourneyName(r.journey || JOURNEY_DEFAULT);
           if (r.mode === "stats") setStatsName(r.stats || STATS_DEFAULT);
+          if (r.mode === "docs") setDocAnchor(r.doc);
         };
         window.addEventListener("hashchange", on);
         return () => window.removeEventListener("hashchange", on);
@@ -3734,7 +4038,7 @@
       };
 
       const node = openId ? CN_GRAPH.byId[openId] : null;
-      const study = mode === "study", journey = mode === "journey", stats = mode === "stats";
+      const study = mode === "study", journey = mode === "journey", stats = mode === "stats", docs = mode === "docs";
       const JT = (journeyName && JTS[journeyName]) || JT_NONE;
       // a journey stop opens in its own journey's drawer (the one showing, if it has it)
       const stopOwner = openId ? jtOwner(openId, journeyName) : null;
@@ -3773,14 +4077,16 @@
             <div className="lj-wrap">
               <header className="lj-head">
                 <h1>{TITLE}<span className="lj-h1-dash" aria-hidden="true">—</span><span className="lj-h1-more">{tab.more}</span></h1>
-                <p className="lj-sub">{stats
+                <p className="lj-sub">{docs
+                  ? `The design documents of the projects I build, whole and as written in their repos: every section, table and code block, and the diagrams drawn out. The contents at the side follow along as you read.`
+                  : stats
                   ? `Progress while building ${statsView && statsView.project ? statsView.project : ST_SETS.map(x => x.name).join(" and ")}. Skill levels come from milestones in ${statsView && statsView.project ? "the project's plan" : "each project's plan"}, and each one counts only with a commit or a note as proof. XP comes from every note, review question and study session${statsView && statsView.project ? ` from ${statsView.project}` : ""}, so it moves even on days no milestone is earned.`
                   : journey
                   ? `What I did${JOURNEY_NAMES.length > 1 && journeyName ? ` on ${journeyName}` : ""}, from the first idea to today, as a tree that runs top to bottom. Lines show what grew out of what; the dashed arrows mark where I went back${journeyName === "Hexmoire" ? ": I wrote code before designing the tables, stepped back, and later returned to Docker to understand it properly" : " to an earlier stop"}.`
                   : study
                   ? `The same stars, question first. Answer from memory, then reveal. Good pushes a note further out (1, 2, 4, 8, 16, 32 days); Again brings it back. Progress is saved in this browser only.${project !== "all" ? ` Showing ${project}'s notes only.` : ""}`
                   : `Grouped by topic, from every project I build. Each star is a note: what I learned, the questions I asked, and the mistakes I made along the way.`}</p>
-                {!journey && !stats && <ChartFacts project={project} />}
+                {!journey && !stats && !docs && <ChartFacts project={project} />}
               </header>
               {study && (
                 <div className="lj-studybar">
@@ -3801,13 +4107,14 @@
               )}
             </div>
             {/* kept mounted while hidden, so coming back doesn't lay the chart out again */}
-            <div style={{ display: journey || stats ? "none" : undefined }}>
+            <div style={{ display: journey || stats || docs ? "none" : undefined }}>
               <Constellation mode={mode} states={states} selected={openId} onOpen={(n) => setOpenId(n.id)} project={project} onProject={setProject} />
               <Index mode={mode} progress={progress} onOpen={(n) => setOpenId(n.id)} project={project} />
             </div>
             {journey && <div className="lj-wrap"><Journey JT={JT} name={journeyName} onProject={(p) => { setJourneyName(p); if (openId && !JTS[p].by[openId]) setOpenId(null); }}
               selected={openId} onOpenStop={setOpenId} /></div>}
             {stats && <div className="lj-wrap"><Stats progress={progress} view={statsName} onView={setStatsName} onOpen={(n) => setOpenId(n.id)} /></div>}
+            {docs && <div className="lj-wrap"><Docs anchor={docAnchor} onAnchor={setDocAnchor} /></div>}
           </main>
           {stopOwner && <StopDrawer z={17 + wins.length} JT={JTS[stopOwner]} name={stopOwner} stop={JTS[stopOwner].by[openId]} onOpen={(n) => setOpenId(n.id)}
             onOpenStop={(id) => { const o = jtOwner(id, stopOwner); if (o && o !== journeyName) setJourneyName(o); setOpenId(id); }} onClose={() => setOpenId(null)} />}

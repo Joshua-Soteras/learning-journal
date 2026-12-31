@@ -17,7 +17,7 @@
 
 window.JOURNAL_CHAIRON = {
   asOf: "2026-12-31",
-  source: { project: "ChAIron", path: "chairon/docs/journal/journal.md", lastSynced: "2026-12-31" },
+  source: { project: "ChAIron", path: "chairon/docs/journal/journal.md", lastSynced: "2026-12-31", synced: "journal through 473b92f (Dec 31 session summary, eval splits); SDD v0.5.1 (real-data findings, dedup_desc, QFX post-v1, §9.2 eval splits); ROADMAP at 7c31d4a (#7 → PR #23, #9 AGPL); handoff 2026-12-31" },
 
   // ═══════════════════════════════════════════════════════════════════════
   // ADD — entries that go into clusters and topics journal.js already has
@@ -887,6 +887,32 @@ Backed by: isolation; dependency injection over patching; defense in depth (test
           ],
           lesson: "Tests prove the cases you thought of; layer defenses for the ones you didn't.",
         },
+        {
+          id: "ch-fake-vs-real-data", label: "Fake vs real data", title: "Fake data tests the code; real data tests the rules",
+          date: "2026-12-31", project: "ChAIron", commits: ["3ec1b24"],
+          notes: `Learned from the merchant regex (see "Real data vs the regex") and the real-data check of the 10 spec decisions.
+
+- **Synthetic data** checks the **logic**: does the code do what the spec says? It's safe to commit, to share with cloud AI assistants, and has an answer key. But it only contains what its author imagined
+- **Real data** checks the **rules**: are the spec's assumptions about the world true? It found the pending \`POS DEBIT\` rows, glued authorization codes, a "REFUND" that was a charge, and no 1,000-row cap
+- Data written alongside the code **grades its own homework**: the prototype fit the fake data because they came from the same head
+- How the real check stayed private (constraint C-6): anonymized CSVs in the repo root, blocked by \`.gitignore\` (\`*.csv\`); **read-only scripts** in a scratchpad; only **counts and patterns** written into the SDD, described with made-up names (chain names fine, people and local businesses not)
+- Then every pattern found becomes a **new synthetic fixture** (#22), so the fake data gets better and the tests can run anywhere
+
+| | Synthetic | Real (mine) |
+| --- | --- | --- |
+| Tests | the code | the rules and assumptions |
+| Commit it? | yes | never |
+| Answer key | built in | I label it |
+| Finds | logic bugs | surprises |
+
+Principles: test on real data before trusting a rule · privacy by design (C-6) · turn every surprise into a fixture.`,
+          prompts: [
+            { q: "What does synthetic data test, and what does real data test?", a: "Synthetic data tests the code against the spec; real data tests whether the spec's rules match the world." },
+            { q: "How was the real export checked without breaking C-6?", a: "Gitignored files, read-only local scripts, and only counts and patterns (with made-up names) written into the docs." },
+            { q: "What happens to a pattern real data reveals?", a: "It becomes a new synthetic edge fixture with made-up names, so the tests can check it anywhere." },
+          ],
+          lesson: "Fake data tests the code; real data tests the rules.",
+        },
       ],
     },
 
@@ -1120,6 +1146,60 @@ The fixture agent's 10 unclear spec spots went into SDD §9.1.`,
           ],
           lesson: "Parallel agents need separate checkouts and a place to record what they find.",
         },
+        {
+          id: "ch-last-responsible", label: "Last responsible moment", title: "\"Isn't this ingestion?\": deciding at the last responsible moment",
+          date: "2026-12-31", project: "ChAIron", commits: ["3ec1b24"],
+          notes: `Question 4 had grown into "rules or a local LLM for merchant names?", with an LM Studio experiment planned before anything else. My observation: **isn't the duplicate check ingestion?**
+
+- Duplicate check = **ingestion (M1)**, \`ingestion/dedup.py\`. Merchant recognition = **categorization (M2)**, \`categorize/merchants.py\`. Different modules, different milestones
+- So the experiment **wasn't blocking** M0 or M1. Close the part ingestion needs now (the frozen \`dedup_desc\`), decide the rest in M2, with the eval set and more real data
+- New order: close question 4 for ingestion → finish M0 → M1 → M2 (with the experiment and ADR-0011)
+
+**Last responsible moment** (lean software): decide when not deciding would start to cost something, not earlier.
+
+- **Use it when**: the decision can be separated, and later you'll know more (here: labelled data, an eval script, measured speed)
+- **Benefits**: decisions made with real evidence; no work spent on an option you'd drop; the schedule isn't blocked
+- **Costs**: the "last responsible" moment is easy to miss, so write the deferred decision down with its trigger (it's a checkbox under M2 in the roadmap)
+- vs "decide everything up front": fine when choices are tangled together; here a clean module border made them separable
+
+Principles: separation of concerns makes decisions separable · scope by module, not by topic.`,
+          asked: [
+            { q: "Isn't this ingestion?", a: "The duplicate check is (M1); merchant recognition is categorization (M2). So only the dedup part had to be decided now; the LLM question moved to M2." },
+          ],
+          prompts: [
+            { q: "What is the 'last responsible moment'?", a: "Deciding when not deciding would start to cost something: as late as is safe, so you decide with the most evidence." },
+            { q: "Why could merchant recognition wait until M2?", a: "It lives in categorize/, not ingestion/; the duplicate check doesn't depend on it once dedup_desc is frozen and minimal." },
+            { q: "What's the risk of deferring, and how is it handled?", a: "Missing the moment; the deferred decision is written down with its trigger (an M2 roadmap checkbox → ADR-0011)." },
+          ],
+          lesson: "If a clean border separates two decisions, make only the one that's due.",
+        },
+        {
+          id: "ch-q-license", label: "License: AGPL", title: "Which license? AGPL-3.0-or-later (issue #9)",
+          date: "2026-12-31", project: "ChAIron", commits: ["b3b9d88"], guess: null,
+          notes: `An open question since Dec 27 (SRS OI-4: AGPL-3.0 or MIT). **Decided 2026-12-31: AGPL-3.0-or-later** (branch \`chore/m0-license\`, PR #21).
+
+- What it says: anyone may use, study, modify and share ChAIron. If you distribute a modified version, **or run one as a network service for others**, you must publish your source under the same license
+- The "network service" clause is what AGPL adds over GPL: a company can't take ChAIron, host it as a paid service and keep its changes closed
+- **MIT**, the alternative: do anything, just keep the notice. Easier for companies to adopt, but changes can go closed
+- Done in one commit: \`LICENSE\`, a License section in the README, the SPDX id \`AGPL-3.0-or-later\` in \`pyproject.toml\` and \`package.json\`, OI-4 closed in the SRS
+- Related ground rule: **clean-room**. Many similar apps (sAIve and others) are GPL/AGPL, so ChAIron copies no code, only ideas, logged in the ideas backlog
+
+| | MIT (permissive) | GPL (copyleft) | AGPL (network copyleft) |
+| --- | --- | --- | --- |
+| Use, modify, sell | yes | yes | yes |
+| Must share changes when distributing | no | yes | yes |
+| Must share changes when hosting as a service | no | no | yes |
+| Best for | wide adoption, libraries | apps you want kept open | self-hosted or web apps you want kept open |`,
+          asked: [
+            { q: "Which license should ChAIron use?", a: "AGPL-3.0-or-later: free to use and change, but modified versions, including ones run as a hosted service, must stay open." },
+          ],
+          prompts: [
+            { q: "What does AGPL add over GPL?", a: "The network clause: running a modified version as a service for others counts as distributing it, so the source must be shared." },
+            { q: "Why might someone pick MIT instead?", a: "It's permissive: easiest for companies to adopt, at the cost that changes can stay closed." },
+            { q: "What does 'or-later' in AGPL-3.0-or-later mean?", a: "Users may also follow any later version of the AGPL the FSF publishes." },
+          ],
+          lesson: "For a self-hosted app, the network clause is what keeps it open.",
+        },
       ],
     },
 
@@ -1149,16 +1229,16 @@ The badge shows "degraded" until the database is wired up (#3 step 6), because t
     {
       cluster: "open",
       entries: [
-        { id: "ch-q-fitid", label: "Stable Chase FITID?", title: "Does Chase keep the same FITID when you download the same transactions again?", date: "2026-12-27", project: "ChAIron", guess: null, from: "chairon journal.md, What QFX is" },
-        { id: "ch-q-chase-check", label: "Check my own export", title: "With my own export (never shared): what's the earliest selectable date, what's the savings CSV header, and do FITIDs match across two downloads?", date: "2026-12-27", project: "ChAIron", guess: null, from: "chairon journal.md, Chase export formats and limits" },
-        { id: "ch-q-license", label: "Which license?", title: "Which license should ChAIron use? (issue #9)", date: "2026-12-27", project: "ChAIron", guess: null, from: "chairon journal.md, Writing the planning docs" },
-        { id: "ch-q-normalize-desc", label: "normalize_desc rules", title: "Exactly what does normalize_desc strip, and in what order? (Spec question 4, the one still pending: research says split a frozen dedup key from an evolving merchant key)", date: "2026-12-29", project: "ChAIron", guess: null, from: "chairon journal.md, Questions log; fixture decisions (#7)" },
-        { id: "ch-q-kpi", label: "KPI formulas", title: "What are the exact formulas for the dashboard KPIs?", date: "2026-12-29", project: "ChAIron", guess: null, from: "chairon journal.md, Questions log" },
+        { id: "ch-q-fitid", label: "Stable Chase FITID?", title: "Does Chase keep the same FITID when you download the same transactions again? (Only matters after v1, now that QFX is optional)", date: "2026-12-27", project: "ChAIron", guess: null, from: "chairon journal.md, What QFX is" },
+        { id: "ch-q-chase-check", label: "Check my own export", title: "Does a second export of my own (never shared) confirm what the first showed: a 12-month default for checking, 25 months for savings, no range picker, no row cap? (Savings header: confirmed same as checking, 2026-12-31)", date: "2026-12-27", project: "ChAIron", guess: null, from: "chairon journal.md, Chase export formats and limits" },
         { id: "ch-q-cloud-backlog", label: "Cloud hosting idea?", title: "Should cloud hosting (my own copy, or a hosted service) go in the ideas backlog?", date: "2026-12-29", project: "ChAIron", guess: null, from: "chairon journal.md, Hosting, phone access, AWS" },
         { id: "ch-q-harness", label: "Why a harness?", title: "What is an agent harness, and why does an agent need one?", date: "2026-12-31", project: "ChAIron", guess: null, from: "chairon journal_2.md, December 31st (Agents)" },
         { id: "ch-q-agents-talk", label: "How agents talk", title: "How do agents (and subagents) talk to one another?", date: "2026-12-31", project: "ChAIron", guess: null, from: "chairon journal_2.md, December 31st (Agents)" },
         { id: "ch-q-context-fill", label: "What fills context", title: "What is an agent's context, and what decides what fills it?", date: "2026-12-31", project: "ChAIron", guess: null, from: "chairon journal_2.md, December 31st (Agents)" },
         { id: "ch-q-partial-index", label: "Partial unique index", title: "How do I write the partial unique index that stops two top-level categories sharing a name (as its own migration)?", date: "2026-12-31", project: "ChAIron", guess: null, from: "chairon journal.md, Seeding the default categories (#4)" },
+        { id: "ch-q-pending-text", label: "Pending text changes?", title: "Does Chase rewrite a pending row's description (the POS DEBIT form) once it posts? Re-download the same dates a few days later and compare (locally)", date: "2026-12-31", project: "ChAIron", guess: null, from: "SDD v0.5 §4.2; chairon journal.md, Session summary 2026-12-31" },
+        { id: "ch-q-merchant-llm", label: "Rules or LLM for merchants?", title: "Rules-first or LLM-first merchant recognition? (LM Studio experiment on ~100 real descriptions in M2, then ADR-0011)", date: "2026-12-31", project: "ChAIron", guess: null, from: "SDD v0.5 §2.3; session handoff 2026-12-31 §6" },
+        { id: "ch-q-docker-scope", label: "How much Docker in M0?", title: "Keep Docker (#6) minimal in M0, one Dockerfile + compose to prove the packaging, or move it to M5?", date: "2026-12-31", project: "ChAIron", guess: null, from: "session handoff 2026-12-31 §9.5" },
         { id: "ch-q-httpx2", label: "When to move to httpx2", title: "When should the backend switch from httpx to httpx2? (revisit when adding the LLM libraries)", date: "2026-12-28", project: "ChAIron", guess: null, from: "chairon journal.md, Section 6" },
       ],
     },
@@ -2121,7 +2201,9 @@ Example (made up):
 </STMTTRN>
 \`\`\`
 
-QFX gives every transaction a \`FITID\`, which can make duplicate detection exact, unlike CSV.`,
+QFX gives every transaction a \`FITID\`, which can make duplicate detection exact, unlike CSV.
+
+Update (2026-12-31, SDD v0.5.1): QFX is now **post-v1 and optional**. v1 imports Chase CSV only (see "CSV only for v1").`,
               asked: [
                 { q: "What is QFX?", a: "A structured transaction file for Quicken: OFX (Open Financial Exchange) with a small Quicken addition. Every value has a label, like <TRNAMT> for the amount." },
               ],
@@ -2139,7 +2221,9 @@ QFX gives every transaction a \`FITID\`, which can make duplicate detection exac
 - The OFX spec says it should be unique and stable, but nobody could confirm Chase keeps it the same across downloads
 - If it changes, FITID-only dedup imports everything twice
 
-So FITID is a **supporting signal**, not the dedup key (see the dedup entries). Checking two of my own downloads locally (never shared) is still on the list.`,
+So FITID is a **supporting signal**, not the dedup key (see the dedup entries).
+
+Update (2026-12-31): with QFX moved to post-v1, FITID doesn't matter for v1 at all. Checking it across two downloads waits until a QFX adapter is built.`,
               asked: [
                 { q: "What is a FITID?", a: "The bank's own ID for one transaction in a QFX/OFX file, meant to stay the same forever." },
                 { q: "Why not trust it?", a: "Nobody confirmed Chase keeps it stable across downloads. If it changes, FITID-only dedup imports everything twice." },
@@ -2161,10 +2245,17 @@ So FITID is a **supporting signal**, not the dedup key (see the dedup entries). 
 - Result: 24 months fits, so **no PDF parsing for v1** (issue #10 mostly answered)
 - Chase may silently cut a download at about **1,000 rows** (unverified). Download in 6–12 month chunks with some overlap
 
-So the import preview warns near 1,000 rows (see "Import checks").`,
+So the import preview warns near 1,000 rows (see "Import checks").
+
+**What my own export showed** (2026-12-31, checked locally with read-only scripts, never committed; SDD v0.5 §4.3):
+
+- The default checking CSV (no range picker) covered **12 months**; savings covered **25 months**. One export each, so "observed", not a rule
+- **No 1,000-row cap**: one checking file had **1,504 rows**. The near-cap warning was dropped; balance continuity and coverage gaps still catch a cut file
+- Lesson: research said "about 1,000 rows (unverified)". One real file settled it`,
               prompts: [
                 { q: "How far back do Chase's CSV/QFX activity downloads go, and PDF statements?", a: "About 2 years for activity downloads; up to 7 years for PDF statements." },
                 { q: "Why download in 6–12 month chunks with overlap?", a: "Chase may silently cap a download at about 1,000 rows; overlap means dedup can stitch the chunks without gaps." },
+                { q: "Did the ~1,000-row cap show up in a real export?", a: "No: one checking CSV had 1,504 rows, so the near-cap warning was dropped. The default range was 12 months for checking, 25 for savings." },
               ],
               lesson: "Scope v1 to what the data source gives you: 24 months of CSV means no PDF parser.",
             },
@@ -2178,10 +2269,59 @@ Details,Posting Date,Description,Amount,Type,Balance,Check or Slip #
 - Rows often end with an **extra empty field** (a trailing comma)
 - The \`Type\` column must accept values we haven't seen
 - No account number and no row ID in the file (see "CSV shape → tables")
-- The savings account's header still needs checking against a real export (locally, never shared)`,
+- The savings header **is** identical to checking (confirmed against my own export, locally, 2026-12-31)
+- \`Details\` values: \`DEBIT\`, \`CREDIT\`, \`CHECK\`, \`DSLIP\` (\`DSLIP\` = a check deposit, confirmed)
+- In the real file every row had 8 fields against a 7-column header: the trailing comma is on every row, not just some`,
               prompts: [
                 { q: "Name two quirks of the Chase CSV a parser must handle.", a: "Rows may end with an extra empty field, and the Type column can contain values you haven't seen." },
               ],
+            },
+            {
+              id: "ch-csv-only-v1", label: "CSV only for v1", title: "Why v1 imports Chase CSV only, and QFX waits until after v1",
+              date: "2026-12-31", project: "ChAIron", commits: ["4fb8328"],
+              notes: `**Decision (SDD v0.5.1):** v1 imports Chase checking and savings **CSV only**. QFX/OFX moved to **post-v1, optional**.
+
+Why:
+
+- Chase's CSV has **more** of what ChAIron needs: full descriptions (QFX \`NAME\` stops at 32 characters), the detailed \`Type\` column, and a running \`Balance\` on every row (QFX has one ending balance), which the continuity check needs
+- QFX's selling point, the \`FITID\`, was never proven stable across Chase downloads, so it was only ever a supporting signal
+- Dropping it removes a whole problem from v1: matching the same transaction across a CSV and a QFX file (their descriptions differ)
+- OFX is a **cross-bank** standard, so it's worth most once a second bank is supported. The design is kept in the SDD, marked post-v1
+
+Principles: YAGNI (don't build the second format before the first works) · scope v1 to the richest source · keep the design, defer the build.`,
+              prompts: [
+                { q: "Give two things Chase's CSV has that its QFX lacks.", a: "Full descriptions (QFX NAME stops at 32 characters), the detailed Type column, and a running Balance on every row." },
+                { q: "What problem disappears from v1 when QFX is dropped?", a: "Matching the same transaction across a CSV file and a QFX file, whose descriptions differ." },
+                { q: "When does a QFX/OFX adapter become worth building?", a: "When a second bank is supported, since OFX is a cross-bank standard." },
+              ],
+              lesson: "Build the richest source first; a second format is a second problem.",
+            },
+            {
+              id: "ch-type-first", label: "Type column first", title: "Classify a row by the bank's own type field before reading its text",
+              date: "2026-12-31", project: "ChAIron", commits: ["3ec1b24"],
+              notes: `A real-data finding (SDD v0.5 §2.2, §4.3): each adapter maps the bank's structured type field to a **row kind** (\`card\`, \`p2p\`, \`transfer\`, \`ach\`, \`check\`, \`atm\`, \`fee\`, \`interest\`, \`other\`) **before** looking at the description. Text patterns are only the fallback.
+
+| Chase \`Type\` | Row kind |
+| --- | --- |
+| \`DEBIT_CARD\` | card (a positive amount = a refund) |
+| \`ACCT_XFER\` | transfer |
+| \`QUICKPAY_*\`, \`CHASE_TO_PARTNERFI\`, \`PARTNERFI_TO_CHASE\` | p2p (Zelle) |
+| \`ACH_DEBIT\` / \`ACH_CREDIT\` | ach (payroll, utilities) |
+| \`CHECK_DEPOSIT\` | check |
+| \`MISC_CREDIT\` | interest (savings) |
+
+- It explained a mystery: Zelle had **two text formats** because Chase uses two Zelle types (with another bank, or not)
+- \`Type\` is an **open set**: unknown values are stored as-is and never rejected
+- **Transfers pair by a shared reference:** Chase prints the same \`TRANSACTION#\` on both sides (checking and savings), an exact key. Opposite amounts within ±3 days is the fallback
+- Every future bank adapter follows the same rule
+
+Principle: **structured data before text.** A column the bank fills in is more reliable than a pattern guessed from a description.`,
+              prompts: [
+                { q: "Why classify a row by Chase's Type column before its description?", a: "A field the bank fills in is reliable; text patterns are guesses. Text is only the fallback." },
+                { q: "How are transfers between checking and savings paired first?", a: "By the TRANSACTION# that Chase prints on both sides; opposite amounts within ±3 days is the fallback." },
+                { q: "What does ChAIron do with a Type value it has never seen?", a: "Stores it as-is and maps it to 'other'; it's never rejected (Type is an open set)." },
+              ],
+              lesson: "Read the structured columns before you parse the text.",
             },
           ],
         },
@@ -2220,7 +2360,9 @@ dedup_key = date + amount + description + occurrence count
 - When the content key and FITID disagree, **flag the row for review** instead of guessing
 - Stored as \`UNIQUE (account_id, dedup_key)\`
 
-See SDD §4.2.`,
+See SDD §4.2.
+
+Update (2026-12-31, SDD v0.5): the description part is now \`dedup_desc\`, minimal and frozen (see "dedup_desc (decided)"), and FITID is post-v1 along with QFX, so in v1 the content key is the only rule.`,
               prompts: [
                 { q: "What makes up ChAIron's dedup key?", a: "Date + amount + description + occurrence count, unique per account." },
                 { q: "What happens when the content key and the FITID disagree?", a: "The row is flagged for review." },
@@ -2234,18 +2376,44 @@ See SDD §4.2.`,
 
 - **warns near 1,000 rows** (Chase may have silently cut the file)
 - shows **coverage gaps** per account (months with no data)
-- checks the **running balance** to find missing rows: if the balance column jumps by more than the rows explain, something is missing`,
+- checks the **running balance** to find missing rows: if the balance column jumps by more than the rows explain, something is missing
+
+Update (2026-12-31, SDD v0.5 §4.5): the **near-cap warning was dropped**. A real checking export had 1,504 rows, so a warning at 950 would fire on normal files. Coverage gaps and the balance check still catch a cut file; FR-ING-13 needs revising in the SRS.`,
               prompts: [
                 { q: "How can a running balance column reveal missing rows?", a: "Each row's balance should equal the previous balance plus its amount; a jump the rows don't explain means rows are missing." },
-                { q: "Why warn when a file has close to 1,000 rows?", a: "Chase may silently cap downloads around 1,000 rows, so the file could be cut short." },
+                { q: "Why was the near-1,000-rows warning dropped?", a: "A real checking export had 1,504 rows, so no cap exists as far as we know; the warning would fire on normal files." },
               ],
+            },
+            {
+              id: "ch-pending-rows", label: "Pending rows", title: "Pending rows: why a re-import could duplicate even with a frozen key",
+              date: "2026-12-31", project: "ChAIron", commits: ["3ec1b24"],
+              notes: `A real-data finding (SDD v0.5 §4.2), still a **hypothesis**:
+
+- The newest day's rows had a **blank \`Balance\`**
+- The only rows in an odd form, \`POS DEBIT <name> … <card last 4>\` (\`Type = MISC_DEBIT\`, about 260 spaces of padding), were **exactly those rows**
+- So Chase probably shows **not-yet-posted** transactions in a different text form that changes once they post
+- Risk: import today, re-import next week, and the posted version has new text, so a new \`dedup_key\`. A duplicate, even though the key function never changed
+
+**Rule until confirmed:**
+
+- Rows with a blank \`Balance\` on the newest date of a file are **pending** (\`is_pending = 1\`, left out of every total)
+- On a later import, a posted row with the same account + amount within 5 days of a pending row **replaces** it instead of being added
+- To confirm: download the same dates again a few days later and compare (locally, never committed)
+
+Principles: a hypothesis gets a test, not just a rule · the data's own signals (blank balance, an odd Type) beat guesses.`,
+              prompts: [
+                { q: "What two signals in the real export suggested pending rows?", a: "A blank Balance on the newest day, and those rows alone used the odd 'POS DEBIT … last 4' form with Type MISC_DEBIT." },
+                { q: "Why can a pending row cause a duplicate even with a frozen dedup key?", a: "Its text changes when it posts, so the posted row gets a different key and looks new." },
+                { q: "What happens to a pending row on a later import?", a: "A posted row with the same account and amount within 5 days replaces it." },
+              ],
+              lesson: "A frozen key only helps if the input text is frozen too.",
             },
           ],
         },
         // ── Spec decisions: journal entry 2026-12-31 (#7) + my Data handling notes in journal_2.
         {
           id: "money-spec", label: "Spec decisions (#7)",
-          blurb: "The questions the synthetic fixtures raised, and how they were decided (SDD v0.4): running balance, what one subscription is, refunds, card payments, anomalies, malformed rows.",
+          blurb: "The questions the synthetic fixtures raised, and how they were decided (SDD v0.4–v0.5): running balance, what one subscription is, refunds, card payments, anomalies, malformed rows, KPIs, the frozen dedup_desc.",
           entries: [
             {
               id: "ch-fixtures-exam", label: "Fixtures as an exam", title: "Fixtures + an answer key: an exam for the whole app",
@@ -2255,8 +2423,8 @@ See SDD §4.2.`,
 - Passing means import, categorization, recurring detection, analytics and the chat tools all agree, **to the exact cent**
 - Writing the user's questions first exposed design gaps: cancelled subscriptions (Q9), who paid me back (Q17) and money moved to savings (Q18) couldn't be answered by the planned tools
 - Added: \`get_reimbursements\`, \`get_transfers\`, \`get_income_summary\`, and \`include_ended\` on \`get_recurring_charges\`
-- 9 of the 10 spec questions are decided (SDD v0.4). Still pending: \`normalize_desc\`
-- Consequence: the answer key was built on the old rules, so it must be **regenerated** (savings rate, anomalies, discretionary spending, any total with a refund)
+- 9 of the 10 spec questions were decided in SDD v0.4; the 10th (\`normalize_desc\`) in v0.5, after a check against my real export (no decision reversed)
+- Consequence: the answer key was built on the old rules, so it must be **regenerated** (savings rate, anomalies, discretionary spending, any total with a refund). That's now issue #22, with new edge fixtures for the real-data patterns (made-up names)
 
 This also answers my own question, "can we check the math is right with the data given?": yes, because the data was generated, every total has a known answer to compare against.
 
@@ -2311,6 +2479,7 @@ My design idea (journal_2): after a CSV loads, show the warnings, what was proce
 - **Amount is what we watch, not what defines it**, so a big price increase doesn't split one subscription in two (this replaces the ±10% price tolerance idea)
 - Kindle vs Amazon Music: different merchants, so two subscriptions. \`parent_merchant_id\` still rolls both up under Amazon
 - Known limit: two services with the same price and billing day look identical in bank data; the user splits them
+- Real-data finding (SDD v0.5 §2.4): grouping runs on \`merchant_id\` **after** merchant recognition, never on raw text. One AI subscription appeared under two descriptions, and a music service's text carried a new receipt ID every month
 
 From my own notes: **subscriptions vs recurring charges** are different things. A loan payment and a Netflix subscription both repeat monthly, but only one is a service you can cancel. Grouping by merchant and rhythm finds both; the category tells them apart.`,
               asked: [
@@ -2337,7 +2506,9 @@ From my own notes: **subscriptions vs recurring charges** are different things. 
 
 - Paying the card moves money **between my own accounts**; the spending is the card purchases themselves
 - Counting the payment too would double count once card statements are imported
-- Until then, payments are left out of spending and shown separately as "card payments"`,
+- Until then, payments are left out of spending and shown separately as "card payments"
+
+**How a refund is detected** (real-data finding, SDD v0.5 §4.4): a **positive amount on a card row**, never the word "refund". In my export, a row containing "REFUND" was a −$34.02 charge for a refund-protection fee; the one real refund was a positive \`DEBIT_CARD\` row.`,
               asked: [
                 { q: "Why is a refund not income?", a: "It's my money coming back: it nets down the original purchase's category. Income > Refund is only a flagged fallback." },
                 { q: "How should payments to an external credit card be handled?", a: "As transfers: left out of spending, shown separately as card payments, so card statements don't double count later." },
@@ -2346,6 +2517,7 @@ From my own notes: **subscriptions vs recurring charges** are different things. 
               prompts: [
                 { q: "Where does a $30 refund from a store go?", a: "Into the original purchase's category, reducing that spending; Income > Refund only if the original is unknown." },
                 { q: "Why are credit card payments transfers, not spending?", a: "Money moves between my own accounts; the spending is the card purchases, so counting both double counts." },
+                { q: "How does ChAIron detect a refund?", a: "A positive amount on a card row; never the word 'refund' (a real row with REFUND in it was a fee charge)." },
               ],
               lesson: "Count money once, where it was actually spent.",
             },
@@ -2386,23 +2558,57 @@ Contrast with the running-balance check: a balance break is a **warning** (the r
               lesson: "Fail loudly: silently wrong is worse than refused.",
             },
             {
-              id: "ch-normalize-desc", label: "normalize_desc (pending)", title: "normalize_desc: split the dedup key from the merchant key (research, not adopted yet)",
-              date: "2026-12-31", project: "ChAIron",
-              notes: `The one spec question still open. The research recommendation (\`research_notes/merchant-description-normalization.md\`), **not yet adopted**:
+              id: "ch-normalize-desc", label: "dedup_desc (decided)", title: "Question 4 decided: a minimal, frozen dedup_desc; merchant cleanup moves to M2",
+              date: "2026-12-31", project: "ChAIron", commits: ["3ec1b24"], guess: null,
+              notes: `The last of the 10 spec questions. **Decided** in SDD v0.5 §4.2 (it replaces \`normalize_desc\`).
 
-- **Split it in two:**
-  - a **frozen** dedup key: only case, spacing and Unicode cleanup, versioned
-  - an **evolving** merchant key: strips prefixes, IDs, store numbers, city/state
-- Why: if merchant rules change the dedup key, re-importing a file makes old rows look new (duplicates)
-- Don't truncate. If a limit forces it, truncate as the **very last** step (cutting first keeps the prefix and date and loses the merchant)
-- Fuzzy-matching pitfall: \`token_set_ratio\` scores "amazon" vs "amazon music" as 100 and would merge a company with its services. Merges are hard to undo; a split costs one alias row
+**The duplicate check uses \`dedup_desc\` (\`dedup_v1\`, frozen):** Unicode NFKC, collapse whitespace, trim, uppercase. **Nothing else**: no stripping, no 32-character cut.
 
-Backed by: single responsibility (one function, one job) · idempotent imports.`,
+\`\`\`
+dedup_key = sha256(posted_date | amount_cents | dedup_desc(description) | n)
+\`\`\`
+
+- **Why minimal:** every stored key depends on it. If merchant rules kept changing the key, re-importing a file would make old rows look new (duplicates)
+- **Why no 32-character cut:** in my real export it made **23 different transactions** share a key with another row (14 checking, 9 savings), so they'd have been skipped as duplicates
+- The \`n\` counter stays: the real export had **13 genuinely identical same-day rows**
+- **Correction I learned:** the SDD already had two functions (§4.2 for dedup, §2.3 Tier 0 for merchants). The problem was that \`normalize_desc\` did merchant-style stripping inside a key that's stored forever
+- **Merchant recognition** (all the aggressive cleanup: prefixes, store numbers, city/state) is a separate, evolving step, and whether it's rules or a local LLM is **deferred to M2** (see "Decide at the last responsible moment")
+- Pending rows are handled by their own rule (see "Pending rows")
+
+Backed by: separation of concerns (dedup vs recognition) · determinism and versioning of stored keys (see "Frozen, versioned keys") · test on real data.`,
+              asked: [
+                { q: "Exactly what does normalize_desc strip, and in what order?", a: "Answered by splitting it: the duplicate check's dedup_desc strips nothing (Unicode, whitespace, trim, uppercase only) and never truncates; all stripping belongs to merchant recognition, decided in M2." },
+              ],
               prompts: [
+                { q: "What does dedup_desc do, and what does it deliberately not do?", a: "Unicode NFKC, collapse whitespace, trim, uppercase. No stripping and no truncation." },
+                { q: "Why was the 32-character cut dropped?", a: "On real data it made 23 different transactions share a key with another row, so they'd be skipped as duplicates." },
                 { q: "Why split normalize_desc into a dedup key and a merchant key?", a: "Merchant rules keep improving; if they changed the dedup key, re-imports would make old rows look new. The dedup key stays frozen." },
                 { q: "Why is token_set_ratio dangerous for merchant matching?", a: "It scores 'amazon' vs 'amazon music' as 100, merging a company with its services; merges are hard to undo." },
               ],
               lesson: "Keys used for identity must never change; keys used for display can evolve.",
+            },
+            {
+              id: "ch-q-kpi", label: "KPI formulas", title: "The KPI formulas: savings rate and discretionary spending",
+              date: "2026-12-31", project: "ChAIron", commits: ["36539fa"], guess: null,
+              notes: `An open question since Dec 29, answered in SDD v0.4 §2.5 (spec question 10):
+
+- **Savings rate** = (income − spending) ÷ income for the period, after the standard filters
+  - transfers excluded from both sides; refunds and reimbursements already netted out of spending
+  - income of 0 → shown as "—", never a divide-by-zero
+- **Discretionary spending** = expenses whose category (the subcategory, if set) has \`is_fixed = 0\`
+  - with the seeded taxonomy, Car payment and Health > Insurance are fixed even though their parents aren't
+- Real-data twist: in my export, incoming Zelle over 12 months was more than payroll. So **what counts as income** decides the savings rate; incoming P2P now waits for review (see "Incoming P2P")
+
+Example (made up): income $4,000, spending $3,000 → savings rate 25%.`,
+              asked: [
+                { q: "What are the exact formulas for the dashboard KPIs?", a: "Savings rate = (income − spending) ÷ income after the standard filters (— if income is 0); discretionary = expenses whose category has is_fixed = 0, at subcategory level." },
+              ],
+              prompts: [
+                { q: "Income $5,000, spending $4,000. Savings rate?", a: "(5,000 − 4,000) ÷ 5,000 = 20%." },
+                { q: "Why does the discretionary check use the subcategory's is_fixed?", a: "A parent can be partly fixed: Car payment and Health > Insurance are fixed though Transportation and Health aren't." },
+                { q: "Why did incoming Zelle matter for the savings rate?", a: "It was bigger than payroll in the real export, so counting or not counting it as income swings the rate." },
+              ],
+              lesson: "A ratio is only as honest as the definition of its denominator.",
             },
           ],
         },
@@ -2424,7 +2630,7 @@ Backed by: single responsibility (one function, one job) · idempotent imports.`
 - 3. **Rules engine** (Tier 1, \`rules\`)
   - good: Predictable, explainable; weak: Someone writes the rules
 - 4. **Fuzzy matching** (RapidFuzz ≥ 92) (Tier 1.5, \`corrections\`)
-  - good: Catches small variations; weak: Can join different businesses
+  - good: Catches small variations; weak: Can join different businesses (the planned \`token_set_ratio\` scores amazon / amazon music at 100: see "token_set vs token_sort")
 - 5. **ML / LLM classification** (Tier 2)
   - good: Handles new names; weak: Can be wrong, not repeatable
 - 6. **Human in the loop** (Tier 3, Judgment queue)
@@ -2518,6 +2724,81 @@ Philosophies: build vs buy (Plaid is "buy"; ChAIron builds because local-first i
                 { q: "Plaid learns from everyone; what does ChAIron learn from, and what's the trade-off?", a: "From my own corrections. Lower day-one accuracy, but personal categories and the data never leaves my machine." },
               ],
               lesson: "Build when the thing you'd buy breaks your core promise.",
+            },
+            {
+              id: "ch-real-data-patterns", label: "Real data vs the regex", title: "What my real export did to the merchant regex: 297 keys for ~230 merchants",
+              date: "2026-12-31", project: "ChAIron", commits: ["3ec1b24"],
+              notes: `The research agent's regex prototype (\`merchant_key\`) looked great on the fake data: **56 keys for 55 merchants**. On my real anonymized Chase files (1,824 rows, checked locally, never committed) it gave **297 keys for about 230 merchants** (the 230 is an estimate by eye, not measured). 0 crashes.
+
+Patterns the fake data didn't have:
+
+- **Alphanumeric reference IDs** after the name: a music service got a new key every month (×11)
+- A **6-digit authorization code after, or glued to, the state** (\`CA123456\`): city and state weren't stripped (a fuel chain ×10, a grocery chain ×7). The biggest single cause
+- **Store numbers before the name**, digits glued to it
+- Chase **cuts names at about 22 characters**, mid-word, at inconsistent points: no rule can fix that
+- The \`POS DEBIT\` form: prefix, about 260 spaces of padding, card last 4 at the end (these turned out to be the pending rows)
+- **Two Zelle formats**, depending on the reference style (explained by the \`Type\` column)
+
+**Fails in the safe direction:** almost every error was a **split** (one merchant, many keys), not a **merge** (two merchants, one key). See "Fail in the safe direction".
+
+What it changed: merchant recognition (rules vs a local LLM) is decided in M2 with an eval on labelled real descriptions; new synthetic edge fixtures copy these patterns with made-up names (#22).`,
+              misstep: {
+                believed: "A regex prototype that gets 56 keys for 55 merchants on the fake data is nearly done.",
+                actually: "The fake data was written alongside the code, so it was grading its own homework. Real data had patterns nobody had imagined: 297 keys for ~230 merchants.",
+              },
+              prompts: [
+                { q: "What was the biggest single cause of extra merchant keys in the real data?", a: "A 6-digit authorization code after or glued to the state, which stopped city/state from being stripped." },
+                { q: "Why can't rules fix Chase cutting names at ~22 characters?", a: "The cut lands mid-word at inconsistent points, so the same merchant ends differently; it needs fuzzy matching or a model." },
+                { q: "Were the real-data errors mostly splits or merges?", a: "Splits: one merchant got several keys. Visible and fixable with an alias, unlike merges." },
+              ],
+              lesson: "Fake data written with the code grades its own homework.",
+            },
+            {
+              id: "ch-fuzzy-scorers", label: "token_set vs token_sort", title: "RapidFuzz scorers: why token_set_ratio says amazon = amazon music",
+              date: "2026-12-31", project: "ChAIron", commits: ["3ec1b24"],
+              notes: `Tier 1.5 (correction memory) planned \`token_set_ratio ≥ 92\` against merchants I've corrected. Reproduced with RapidFuzz 4.0.1:
+
+| Pair | \`token_set_ratio\` | \`token_sort_ratio\` |
+| --- | --- | --- |
+| amazon / amazon music | 100 | 67 |
+| uber / uber eats | 100 | 62 |
+| apple / apple music | 100 | 62 |
+| starbucks / starbucks coffee | 100 | 72 |
+
+- \`token_set_ratio\` compares the shared words with the leftovers, so if one name's words are a **subset** of the other's, it scores 100. That merges a company with its services
+- \`token_sort_ratio\` sorts the words and compares whole strings: subsets score low. But it also rejects Starbucks / Starbucks Coffee, which **is** the same merchant
+- So the stricter scorer needs a "**generic extra words**" rule (coffee, store, inc…), and a match is **never** auto-merged into a parent merchant; unsure cases go to the model or to me
+- Roadmap (M2): replace \`token_set_ratio ≥ 92\`
+
+When to use which: \`token_set_ratio\` when extra words don't matter (searching, "does this contain that?"); \`token_sort_ratio\` when word order varies but every word counts (identity); plain \`ratio\` for near-identical strings (typos).`,
+              prompts: [
+                { q: "Why does token_set_ratio score amazon vs amazon music at 100?", a: "When one name's words are a subset of the other's, the shared part matches perfectly, so it scores 100." },
+                { q: "What's the catch with switching to token_sort_ratio?", a: "It also rejects real matches like Starbucks / Starbucks Coffee (72), so a generic-extra-words rule is needed." },
+                { q: "When is token_set_ratio the right scorer?", a: "When extra words don't matter, like search or 'does this contain that'; not for deciding identity." },
+              ],
+              lesson: "Know what your similarity score counts as 'the same'.",
+            },
+            {
+              id: "ch-incoming-p2p", label: "Incoming P2P", title: "Incoming Zelle: review once, then remember per person",
+              date: "2026-12-31", project: "ChAIron", commits: ["3ec1b24"],
+              notes: `Decided 2026-12-31 (SDD v0.5 §2.3), from the real export: incoming Zelle over 12 months was **more than payroll**. Guessing silently whether it's income would swing the savings rate.
+
+- The **first** payment from each counterparty goes to the Judgment queue with a pre-filled suggestion:
+  - **reimbursement** if it's a fraction of an expense I paid shortly before
+  - **income** if the same amount arrives from the same person on a schedule
+  - otherwise no suggestion
+- Choices: income, reimbursement (link it), gift, own-account transfer, ignore
+- The answer is **remembered per counterparty**, like a merchant alias, so later payments are categorized automatically
+- Until reviewed, incoming P2P is **excluded from income** and shown as "waiting for review"
+- Outgoing P2P was already flagged for review
+
+Principles: ask once, remember forever · don't let a guess move a headline number · machine suggests, human confirms.`,
+              prompts: [
+                { q: "Why does incoming Zelle go to review instead of counting as income?", a: "In the real export it was bigger than payroll, so a silent guess would swing the savings rate." },
+                { q: "How does ChAIron avoid asking about the same person every time?", a: "The answer is remembered per counterparty, like a merchant alias." },
+                { q: "What happens to an unreviewed incoming Zelle payment in the totals?", a: "It's excluded from income and shown as waiting for review." },
+              ],
+              lesson: "Ask once, remember forever; never let a guess move a headline number.",
             },
           ],
         },
@@ -2741,6 +3022,105 @@ Install later, when building \`llm/\`: \`uv add ollama openai\` inside \`backend
                 { q: "What does ChAIron do when no model is available?", a: "Runs in reduced mode: everything that doesn't need the model still works (ADR-0009)." },
               ],
               lesson: "Degrade gracefully: the AI is a feature, not a dependency.",
+            },
+          ],
+        },
+        {
+          id: "llm-eval", label: "Evaluating the AI",
+          blurb: "How to score the categorizer honestly: train, validation and test splits, leakage, and metrics that mean something (SDD §9.2).",
+          entries: [
+            {
+              id: "ch-eval-splits", label: "Train / val / test", title: "Train, validation, test: three splits, and how big each should be",
+              date: "2026-12-31", project: "ChAIron", commits: ["c5da9bd"],
+              notes: `A data science refresher for the M2 eval script (SDD §9.2, a **suggestion**, not adopted yet).
+
+| Split | Used for | Share | Rule |
+| --- | --- | --- | --- |
+| **Train** | Build from it: rules, aliases, few-shot examples | ~70% | Look as much as I like |
+| **Validation** (dev) | Compare versions (prompt A vs B, model X vs Y), tune \`REVIEW_THRESHOLD\`, read the mistakes | ~15% | Run often |
+| **Test** (holdout) | The final score before calling M2 done | ~15% | Never read while building; **score once** |
+
+- Common shares: **70/15/15** or **80/10/10**. With big data the test share can shrink: the **count** of test rows matters, not the percentage (aim for ≥ ~10 rows per category)
+- **Small data** (the ~200-string eval set): **5-fold cross-validation** on train + validation (each fold takes a turn as validation), test stays separate
+- **ChAIron doesn't train a model.** "Training" = anything built by **looking at data**: rules, aliases, prompt wording, few-shot examples, \`REVIEW_THRESHOLD\`, confidence weights. Rows that shaped those choices can't also grade them
+- Score the test set **once**. Change the system after that and the old test set has become validation: a fresh holdout is needed for an honest number
+
+Principles: generalization over memorization · grade on what you didn't tune on.`,
+              asked: [
+                { q: "If we have a whole true dataset, how should we split it up? How much should be training vs testing?", a: "Three splits: train (~70%), validation (~15%, tune as often as I like), test (~15%, scored once). With little data, 5-fold cross-validation on train + validation; with lots, the test count matters more than its share." },
+              ],
+              prompts: [
+                { q: "What's the difference between the validation set and the test set?", a: "Validation is for tuning and comparing versions, used often; test is the final score, never looked at while building and scored once." },
+                { q: "ChAIron trains no model. What counts as 'training' for it?", a: "Anything built by looking at data: rules, aliases, prompt wording, few-shot examples, REVIEW_THRESHOLD, confidence weights." },
+                { q: "You scored the test set, then changed the prompt. What's the test set now?", a: "Validation: it influenced a decision. An honest score needs a fresh holdout." },
+                { q: "When use k-fold cross-validation instead of one validation split?", a: "When labelled data is small (~200 rows): every row gets a turn in validation, so the estimate is less noisy." },
+              ],
+              lesson: "Grade on what you didn't tune on, and only once.",
+            },
+            {
+              id: "ch-eval-leakage", label: "Leakage", title: "Leakage: split by merchant and by time, or the test measures memory",
+              date: "2026-12-31", project: "ChAIron", commits: ["c5da9bd"],
+              notes: `**Leakage** = information from the test set sneaks into building the system, so the score looks better than real use will be.
+
+\`\`\`
+labelled rows → drop exact duplicates → split by TIME (newest months = test)
+                                      → older months: group by MERCHANT → train / validation
+\`\`\`
+
+- **Group by merchant, not by row.** 50 Starbucks rows are near-copies. If some land in train and some in test, the test measures memorization. Put all of a merchant's rows in one split (\`GroupShuffleSplit\`, \`GroupKFold\`, groups = \`merchant_key\`). Now the test measures what matters: **merchants never seen before**
+- **Split by time.** ChAIron learns from past corrections and applies them to future imports, so train on older months and test on the newest. The future never leaks into the past
+- **Stratify by category** where groups allow (\`StratifiedGroupKFold\`), so rare categories (Health, Gifts) appear in every split
+- **Drop exact duplicates** before splitting
+- **Freeze the split**: a fixed seed and saved split files (\`eval/splits/{train,val,test}.jsonl\`). Never reshuffle until the score looks good
+
+| Mistake | Fix |
+| --- | --- |
+| Same merchant in train and test | Group by merchant |
+| Future rows in train | Split by time |
+| Rare categories missing from test | Stratify |
+| Reshuffling for a better score | Fixed seed, saved split files |
+| Tuning on test | Tune on validation; test once |
+
+- **Use it when**: any data has near-copies (same user, same merchant, same patient) or a time order the real system follows
+- **Cost**: grouped, time-ordered splits give a lower score than a random split. That lower number is the honest one`,
+              asked: [
+                { q: "How should we split the data so the test is honest?", a: "Drop duplicates, put the newest months in test (split by time), then split older months by merchant so no merchant is in two splits; stratify by category; freeze the split." },
+              ],
+              prompts: [
+                { q: "Why split ChAIron's eval data by merchant instead of by row?", a: "Rows from one merchant are near-copies; splitting them across train and test measures memorization, not new merchants." },
+                { q: "Why split by time?", a: "ChAIron learns from past corrections and applies them to future imports; testing on the newest months matches real use." },
+                { q: "What does 'freeze the split' mean, and why?", a: "A fixed seed and saved split files, so nobody reshuffles until the score looks good." },
+              ],
+              lesson: "Split the way the system will meet new data.",
+            },
+            {
+              id: "ch-eval-metrics", label: "Confirming results", title: "How to confirm a result: baselines, macro-F1, coverage vs accuracy, confidence intervals",
+              date: "2026-12-31", project: "ChAIron", commits: ["c5da9bd"],
+              notes: `| Check | What | Why |
+| --- | --- | --- |
+| **Baselines** | "most common category", "rules only, no LLM" | A score only means something against a simple alternative |
+| **Macro-F1** (headline) | the F1 of each category, averaged equally | Categories are imbalanced; accuracy hides failures on rare ones |
+| Detail | per-category precision and recall, a confusion matrix | Shows which categories get mixed up (Dining vs Groceries) |
+| **Coverage vs accuracy** | share auto-categorized above \`REVIEW_THRESHOLD\`, and accuracy on that share | ChAIron's real trade-off: fewer review items vs fewer wrong labels |
+| Uncertainty | bootstrap 95% confidence interval; McNemar to compare two versions | 200 rows at 90% ≈ ±4%: a 2-point gain may be noise |
+
+- **Precision** = of what I labelled Dining, how much was Dining. **Recall** = of all real Dining, how much I found. **F1** = their harmonic mean
+- **Macro** = each category counts the same; **micro**/accuracy = each row counts the same, so big categories dominate
+- Error analysis happens **only on validation**: reading test mistakes turns them into training
+- Last check on **my own labelled real rows**, kept local, never committed (C-6)
+- **Pre-register**: decide the split and the metrics **before** seeing results
+
+Example (made up): 90% accuracy looks great until the baseline "always Groceries" gets 40% and Health has recall 0.2. Macro-F1 shows that; accuracy doesn't.`,
+              asked: [
+                { q: "How do we confirm final results?", a: "Beat a baseline; report macro-F1 plus per-category precision/recall and a confusion matrix; coverage vs accuracy at the review threshold; a confidence interval; score the test set once." },
+              ],
+              prompts: [
+                { q: "Why macro-F1 instead of accuracy for ChAIron's categories?", a: "Categories are imbalanced; accuracy is dominated by big ones and hides failures on rare ones. Macro-F1 weighs each category equally." },
+                { q: "What does 'coverage vs accuracy' measure?", a: "How much is auto-categorized above the review threshold, and how accurate that part is: the trade-off between review work and wrong labels." },
+                { q: "200 test rows, 90% accuracy. How sure is that number?", a: "About ±4% (95% CI), so a 2-point gain between versions may be noise; use McNemar for a paired comparison." },
+                { q: "Why compare against a baseline?", a: "A score means nothing alone; 'most common category' or 'rules only' shows what the model actually adds." },
+              ],
+              lesson: "A score means nothing without a baseline and an error bar.",
             },
           ],
         },
@@ -3262,7 +3642,7 @@ Result: PR #18 (fixtures) and PR #17 (#3) each held only their own work.`,
     // ═══════════════════════════════════════════════════════════════════════
     {
       id: "sysdesign", label: "System design", icon: "blocks", row: 18.8,
-      blurb: "Architecture vocabulary: how a system is split, how its parts talk, keep data straight, survive failure and grow. Each note says what it is, an example, when to pick it over the others, and what it costs.",
+      blurb: "Architecture vocabulary: how a system is split, how its parts talk, keep data straight, survive failure, grow, and where an AI model fits. Each note says what it is, an example, when to pick it over the others, and what it costs.",
       topics: [
         // ── Architecture styles ──────────────────────────────────────────────
         {
@@ -3283,7 +3663,9 @@ Result: PR #18 (fixtures) and PR #17 (#3) each held only their own work.`,
 - **7. Scaling**: what happens when load grows? (vertical vs horizontal, load balancing, caching)
 - **8. Boundaries**: where do you draw the lines? (DDD, coupling and cohesion, Conway's Law, C4)
 
-Most relevant now (⭐ in the journal): modular monolith, client-server, local-first, layered, hexagonal, sync vs async, SSE, ACID, multi-tenancy, containers, IaC, CI/CD, graceful degradation, idempotency, observability, vertical vs horizontal, DDD, coupling and cohesion, ADRs.`,
+Most relevant now (⭐ in the journal): modular monolith, client-server, local-first, layered, hexagonal, sync vs async, SSE, ACID, multi-tenancy, containers, IaC, CI/CD, graceful degradation, idempotency, observability, vertical vs horizontal, DDD, coupling and cohesion, ADRs.
+
+Added later in Codex (2026-12-31, from SDD v0.5): **AI in the system** (where a model fits: extract, verify, cache; deciding by experiment), plus frozen, versioned keys (data) and failing in the safe direction (resilience).`,
               asked: [
                 { q: "Besides modular, monolith and microservices, what other terms should I look into or might I miss?", a: "Eight groups: styles, code structure, communication, data, deployment, resilience, scaling, boundaries. Section 15 of the journal marks the ones that matter for ChAIron and Hexmoire now." },
               ],
@@ -3431,7 +3813,7 @@ database           →  SQLite / Postgres
               date: "2026-12-30", project: "ChAIron",
               notes: `**What it is**: the business logic sits in the middle and knows nothing about the outside world. It defines **ports** (interfaces: "something that gives me transactions", "something that answers prompts"). **Adapters** plug real things into those ports.
 
-- Example in **ChAIron**: \`SourceAdapter\` is a port; the Chase CSV and QFX readers are adapters. \`LLMProvider\` is a port; Ollama (and maybe OpenAI later) are adapters. Swapping Ollama for another runtime touches one adapter, not the logic
+- Example in **ChAIron**: \`SourceAdapter\` is a port; the Chase CSV reader is an adapter (a QFX reader would be another, post-v1). \`LLMProvider\` is a port; Ollama (and maybe OpenAI later) are adapters. Swapping Ollama for another runtime touches one adapter, not the logic
 - Tests use a fake adapter (a fake LLM that returns fixed answers), so the core is tested without Ollama running
 - **Clean architecture / onion**: the same family with more rings (entities → use cases → interface adapters → frameworks). The one rule: **dependencies point inward**; the core never imports FastAPI, SQLAlchemy or Ollama
 - **Use it when**: something outside is likely to change or has several versions (bank formats, LLM providers, storage); you want the core testable without infrastructure
@@ -3764,6 +4146,32 @@ At full scale (added from Section 15): separate **models** and often separate **
               ],
               lesson: "Replicate for reads and safety; shard only when one machine can't hold the writes.",
             },
+            {
+              id: "ch-sd-versioned-keys", label: "Frozen, versioned keys", title: "Frozen functions and versioned derived data",
+              date: "2026-12-31", project: "ChAIron", commits: ["3ec1b24"],
+              notes: `**What it is**: once a function's **outputs are stored and compared later**, its output for a given input must **never change**. It's frozen. To change it, add a **new version** and recompute; never edit the old one.
+
+- Example in **ChAIron**: \`dedup_desc\` (\`dedup_v1\`). Every stored \`dedup_key\` depends on it. Edit it, and re-importing last month's file makes every old row look new. A change = \`dedup_v2\` **plus a migration that recomputes the stored keys**
+- Locked by **golden tests**: saved input → expected output pairs that must never change (e.g. \`"  Café  shop "\` → \`"CAFÉ SHOP"\`). A failing golden test means "you changed history", not "update the test"
+- Same idea as never editing an **applied Alembic migration**, and as the migration's **frozen snapshot** (it types its data out instead of importing app code)
+- Other examples: password hashes stored with their algorithm (\`bcrypt$…\`, \`argon2$…\`) so old ones still verify; content-addressed storage (git's object ids); API versions (\`/v1\`, \`/v2\`); cache keys that include a version
+- **Use it when**: an output is persisted and used for identity, matching, or as a key someone else stores
+- **Not needed when**: the output is recomputed every time and only displayed (a merchant's cleaned display name can keep improving)
+- **Benefits**: re-runs are reproducible; old data stays consistent; changes are explicit and reviewable
+- **Costs**: you can't just fix a small bug in place; each version is a migration; old versions stay in the code while stored data uses them
+
+Principles: determinism · immutability of what's been published · separate identity (frozen) from presentation (free to evolve).`,
+              asked: [
+                { q: "What does 'frozen' mean?", a: "Its outputs are stored and compared later, so the same input must always give the same output. Locked by golden tests; changed only by a new version (dedup_v2, recomputed in a migration), never an edit." },
+              ],
+              prompts: [
+                { q: "Why must dedup_desc never be edited in place?", a: "Every stored dedup_key depends on it; a different output makes old rows look new on re-import, creating duplicates." },
+                { q: "How do you change a frozen function correctly?", a: "Add a new version (dedup_v2) and a migration that recomputes the stored values; keep golden tests for each version." },
+                { q: "What is a golden test?", a: "A saved input → expected output pair that must never change; a failure means the function's behaviour changed." },
+                { q: "Name a non-ChAIron example of versioned derived data.", a: "Password hashes stored with their algorithm prefix, so old hashes still verify after switching algorithms." },
+              ],
+              lesson: "If someone stored your output, you can't change it; you can only add a version.",
+            },
           ],
         },
 
@@ -3972,6 +4380,29 @@ Rule: Compose until one machine isn't enough; then a managed service (ECS, Cloud
               ],
               lesson: "You can't fix what you can't see; measure it, set a target, and break it on purpose.",
             },
+            {
+              id: "ch-sd-fail-visible", label: "Fail in the safe direction", title: "Fail in the safe direction: prefer the mistake you can see",
+              date: "2026-12-31", project: "ChAIron", commits: ["3ec1b24"],
+              notes: `**What it is**: every system makes mistakes. When you can't avoid errors, design so the ones you make are **visible and recoverable**, and the dangerous kind is rare.
+
+- Example in **ChAIron**, merchant recognition on real data: almost every error was a **split** (one merchant, many keys), not a **merge** (two merchants, one key)
+  - **Split**: visible (two Spotify rows in a list), totals still correct, fixed **once** with an alias
+  - **Merge**: **silent**, hides information (Kindle + Amazon Music read as one subscription, so a second service looks like price creep), and hard to undo
+  - So: when unsure, split; **never auto-merge** into a parent merchant; ambiguous matches go to a model or to me
+- More ChAIron examples: a malformed row **blocks** the file instead of half-importing; unreviewed incoming Zelle is **excluded** from income; reduced mode keeps working without a model
+- Elsewhere: **fail-safe** (a train's brakes engage when air pressure is lost; a firewall denies by default) vs **fail-secure**/**fail-open** choices; spam filters tuned so real mail is rarely lost (a false negative is cheaper than a false positive)
+- **Use it when**: two kinds of error have very different costs (false positive vs false negative). Decide which one you'd rather make, then tilt the thresholds
+- **Benefits**: errors get noticed and fixed; trust survives mistakes
+- **Costs**: more visible errors means more review work (more splits to alias, more rows in the Judgment queue); someone has to watch the visible ones
+
+Principles: fail loudly, not silently · asymmetric error costs · safe by default.`,
+              prompts: [
+                { q: "Split vs merge: which merchant error is safer, and why?", a: "A split: it's visible, totals stay correct, one alias fixes it. A merge is silent, hides information and is hard to undo." },
+                { q: "What question do you ask to 'fail in the safe direction'?", a: "Which of the two error types is cheaper and more visible? Then tilt the rules toward making that one." },
+                { q: "Give a non-ChAIron fail-safe example.", a: "Train brakes engage when air pressure is lost; a firewall denies by default." },
+              ],
+              lesson: "When unsure, prefer the mistake you can see.",
+            },
           ],
         },
 
@@ -4130,6 +4561,79 @@ Rule: Compose until one machine isn't enough; then a managed service (ECS, Cloud
                 { q: "How do C4 diagrams and ADRs complement each other?", a: "C4 shows what the architecture is; ADRs record why each decision was made." },
               ],
               lesson: "Draw one zoom level per diagram; C4 shows what, ADRs say why.",
+            },
+          ],
+        },
+        // ── AI in the system ──────────────────────────────────────────────────
+        {
+          id: "sd-ai", label: "AI in the system",
+          blurb: "Where a model fits in an architecture: what it does, what checks it, and how to decide whether it earns its place.",
+          entries: [
+            {
+              id: "ch-sd-hybrid-ai", label: "Extract, verify, cache", title: "The LLM extracts, the rules verify, the cache remembers",
+              date: "2026-12-31", project: "ChAIron", commits: ["3ec1b24"],
+              notes: `**What it is**: a hybrid pipeline. A model does the one fuzzy job it's good at; deterministic code checks the output; a cache makes each answer a one-time cost. A candidate design for merchant recognition (SDD §2.3, decided in M2, ADR-0011 if adopted).
+
+\`\`\`
+raw description
+ ├─ dedup_desc (frozen, no model)          → duplicate check
+ ├─ alias lookup (exact)                    → hit: done
+ ├─ new text → local LLM, JSON schema:
+ │     {merchant, location, processor, reference_ids[], kind, counterparty}
+ │     + top candidate existing merchants ("pick one or say new")
+ ├─ verify: the name's words appear in the raw text → else review queue
+ └─ save alias (cache)                      → the model runs once per new description
+\`\`\`
+
+- Each part does what it's good at: frozen key (reproducible), light rules (fast, and the **reduced-mode fallback**), the model (messy, multi-bank text), the text check + review (catch **invented names**), the alias cache (fix once)
+- **Multi-bank**: a \`SourceAdapter\` per bank handles the **layout**; one shared approach handles the **description text**
+- The duplicate check **never** uses the model (it must be deterministic)
+
+**vs the alternatives**
+
+| | Rules only | LLM only | Hybrid |
+| --- | --- | --- | --- |
+| New banks, messy text | weak (overfits: 297 keys for ~230 merchants) | good | good |
+| Repeatable | yes | no | yes, after caching |
+| Invented names | never | possible | caught by the text check |
+| Works without a model | yes | no | yes (rules fallback) |
+| Cost per row | ~0 | every row | first time only |
+
+- **Use it when**: the input is messy natural text, outputs can be checked against the input, and the same inputs repeat (so caching pays)
+- **Costs**: more moving parts; the first import is slow (a guess: 0.5–2 s per description, ~1,600 descriptions ≈ 15–50 min in the background queue); needs an eval to trust
+- Same family as ChAIron's other rule: **the LLM never does math**. Models choose and extract; code computes and checks
+
+Principles: deterministic core, model at the edge · verify model output · cache expensive answers (memoization) · graceful degradation.`,
+              prompts: [
+                { q: "In 'the LLM extracts, the rules verify, the cache remembers', what does each part guard against?", a: "The LLM handles messy text rules can't; the verify step catches invented names; the cache makes it a one-time cost and keeps answers repeatable." },
+                { q: "How is a model's merchant name verified cheaply?", a: "Check that the name's words actually appear in the raw description; if not, send it to review." },
+                { q: "Why does the duplicate check never use the model?", a: "It must give the same output forever (frozen); a model isn't deterministic." },
+                { q: "When is a hybrid better than LLM-only?", a: "When outputs can be checked against the input and inputs repeat, so caching makes it fast, repeatable and safe without a model." },
+              ],
+              lesson: "Let the model do the fuzzy part; let code check it and remember it.",
+            },
+            {
+              id: "ch-sd-decide-by-eval", label: "Decide by experiment", title: "Decide by experiment: set the kill criteria before you measure",
+              date: "2026-12-31", project: "ChAIron",
+              notes: `**What it is**: when a design choice depends on facts nobody has measured (speed, accuracy), run a small, cheap experiment, and write down **in advance** what result would change the decision.
+
+- Example in **ChAIron**: rules-first or LLM-first merchant recognition? The plan: an **LM Studio experiment** on ~100 distinct real descriptions, including the hard cases, fully local
+  - Measure: accuracy, **invented names**, consistency, seconds per description
+  - **Kill criteria** written first: more than ~2 s per description, or under ~90% correct merchants on the hard cases (or frequent invented names) → **rules-first**, with the LLM only for leftovers
+  - The outcome becomes **ADR-0011**
+- Also called a **spike** (agile: a time-boxed experiment to answer a question) or a **fitness function** (evolutionary architecture: an automated check that a design still meets a goal)
+- **Use it when**: the options are close, the deciding fact is measurable, and being wrong is expensive
+- **vs deciding on opinion**: faster today, but you argue from guesses; **vs building it fully**: you'd learn the same thing at ten times the cost
+- **Benefits**: the decision is backed by evidence; criteria written first stop you from moving the goalposts after seeing the result (pre-registration)
+- **Costs**: time; a small sample can mislead (100 descriptions is a sanity check, not a verdict); the experiment must match real conditions (the same model, the same hardware)
+
+Principles: measure, don't guess · pre-register the success criteria · time-box it.`,
+              prompts: [
+                { q: "What are kill criteria, and why write them before the experiment?", a: "The results that would change the decision (e.g. > 2 s per description, < 90% correct). Written first so you can't move the goalposts after seeing the numbers." },
+                { q: "What would make ChAIron go rules-first instead of LLM-first?", a: "More than ~2 s per description, under ~90% correct merchants on hard cases, or frequent invented names." },
+                { q: "What's a spike?", a: "A time-boxed experiment that answers one design question before committing to an approach." },
+              ],
+              lesson: "Write down what would change your mind before you look.",
             },
           ],
         },
@@ -4368,9 +4872,36 @@ Rule: Compose until one machine isn't enough; then a managed service (ECS, Cloud
       commits: ["36539fa"],
     },
     {
-      id: "cj-next", label: "CI, then the answer key", after: ["cj-spec", "cj-seed", "cj-agents"], kind: "next", date: null, title: "Next: CI (#8), then regenerate the #7 answer key and add the QFX fixtures",
-      built: "Set up CI to lint and test on every push (#8). Then regenerate expected_answers.json under the new rules and add QFX fixtures (#7). Decide normalize_desc. Loose ends: the partial unique index for top-level category names; Dockerfile and Compose (#6); pick a license (#9).",
-      entries: ["ch-fixtures-exam", "ch-normalize-desc", "ch-seed-migration"],
+      id: "cj-real-data", label: "Real data vs the regex", after: ["cj-spec"], kind: "misstep", date: "2026-12-31", title: "M0: the merchant regex meets my real export (question 4)",
+      built: "The research prototype gave 56 keys for 55 merchants on the fake data, and 297 keys for ~230 merchants on my real anonymized Chase files (checked locally, never committed). Found glued authorization codes, monthly receipt IDs, ~22-character cuts, two Zelle formats, and token_set_ratio scoring amazon = amazon music. Almost every error was a split, not a merge.",
+      lesson: "Fake data tests the code; real data tests the rules.",
+      entries: ["ch-real-data-patterns", "ch-fuzzy-scorers", "ch-fake-vs-real-data", "ch-sd-fail-visible", "ch-sd-hybrid-ai", "ch-sd-decide-by-eval"],
+    },
+    {
+      id: "cj-eval", label: "Eval data splits", after: ["cj-spec"], kind: "stop", date: "2026-12-31", title: "M0: a data science refresher, train / validation / test (SDD §9.2, a suggestion)",
+      built: "Asked how to split a labelled dataset and how to confirm results. Three splits (score the test once), grouped by merchant and split by time to avoid leakage, frozen splits, baselines, macro-F1, coverage vs accuracy, confidence intervals. Written into SDD §9.2 as a suggestion for the M2 eval script.",
+      lesson: "Grade on what you didn't tune on, and only once.",
+      entries: ["ch-eval-splits", "ch-eval-leakage", "ch-eval-metrics"],
+      commits: ["c5da9bd"],
+    },
+    {
+      id: "cj-v05", label: "Decide for ingestion (v0.5)", after: ["cj-real-data"], kind: "stop", date: "2026-12-31", title: "M0: question 4 closed for ingestion, all 10 decisions re-checked on real data (SDD v0.5, v0.5.1; PR #23)",
+      built: "Asked \"isn't this ingestion?\": the duplicate check is M1, merchant recognition is M2. So question 4 closed with a minimal, frozen dedup_desc (the 32-character cut caused 23 false collisions) and the LLM question moved to M2. No decision reversed on real data; new rules: Type column first, transfers paired by TRANSACTION#, pending rows, incoming Zelle reviewed once per person, refunds by sign. QFX moved to post-v1. #7 closes with PR #23; the fixture updates moved to #22.",
+      lesson: "If a clean border separates two decisions, make only the one that's due.",
+      entries: ["ch-normalize-desc", "ch-sd-versioned-keys", "ch-last-responsible", "ch-type-first", "ch-pending-rows", "ch-incoming-p2p", "ch-csv-only-v1", "ch-chase-limits", "ch-q-kpi"],
+      commits: ["3ec1b24", "4fb8328", "7c31d4a"],
+    },
+    {
+      id: "cj-license", label: "License: AGPL", after: ["cj-spec"], kind: "stop", date: "2026-12-31", title: "M0: license chosen, AGPL-3.0-or-later (issue #9, PR #21)",
+      built: "Closed SRS OI-4: AGPL-3.0-or-later, so modified versions stay open even when run as a hosted service. LICENSE, a README section and the SPDX id in pyproject.toml and package.json, in one commit on chore/m0-license.",
+      lesson: "For a self-hosted app, the network clause is what keeps it open.",
+      entries: ["ch-q-license"],
+      commits: ["b3b9d88"],
+    },
+    {
+      id: "cj-next", label: "CI, then the fixtures", after: ["cj-v05", "cj-license", "cj-eval", "cj-agents"], kind: "next", date: null, title: "Next: CI (#8), then the fixture updates for v0.5 (#22), then M1",
+      built: "Set up CI to lint and test on every push (#8). Then update the fixtures (#22): regenerate expected_answers.json under the new rules and add edge fixtures for the real-data patterns, with made-up names. Merge PRs #21 and #23. Decide how much Docker (#6) belongs in M0. Loose end: the partial unique index for top-level category names. Then M1, Ingestion; the LM Studio merchant experiment waits for M2.",
+      entries: ["ch-fixtures-exam", "ch-fake-vs-real-data", "ch-pending-rows", "ch-seed-migration"],
     },
   ],
 };
