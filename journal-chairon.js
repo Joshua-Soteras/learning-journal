@@ -17,7 +17,7 @@
 
 window.JOURNAL_CHAIRON = {
   asOf: "2026-12-31",
-  source: { project: "ChAIron", path: "chairon/docs/journal/journal.md", lastSynced: "2026-12-31", synced: "journal through 473b92f (Dec 31 session summary, eval splits); SDD v0.5.1 (real-data findings, dedup_desc, QFX post-v1, §9.2 eval splits); ROADMAP at 7c31d4a (#7 → PR #23, #9 AGPL); handoff 2026-12-31" },
+  source: { project: "ChAIron", path: "chairon/docs/journal/journal.md", lastSynced: "2026-12-31", synced: "journal through 9be2ba4 (⭐ research entry, ingestion step by step, money.py, SQLite numbers; journal_2 answers; journal_m1.md); SDD v0.6.3 (profiles, raw rows, pending reconciliation, mark now pair later, money.py contract, #22 decisions); ROADMAP and develop at e939e1b (#22 → PR #25, money.py → PR #26)" },
 
   // ═══════════════════════════════════════════════════════════════════════
   // ADD — entries that go into clusters and topics journal.js already has
@@ -1242,6 +1242,393 @@ The badge shows "degraded" until the database is wired up (#3 step 6), because t
         { id: "ch-q-httpx2", label: "When to move to httpx2", title: "When should the backend switch from httpx to httpx2? (revisit when adding the LLM libraries)", date: "2026-12-28", project: "ChAIron", guess: null, from: "chairon journal.md, Section 6" },
       ],
     },
+    // ── Dec 31 evening sync: the ingestion research (⭐), SDD v0.6–0.6.3, money.py (#26), fixtures (#22) ──
+    {
+      cluster: "money", topic: "money-enrich",
+      entries: [
+        {
+          id: "ch-research-findings", label: "⭐ Research findings", title: "⭐ Ingestion and enrichment research: what it found, and what each finding changes",
+          date: "2026-12-31", project: "ChAIron", commits: ["8e8381a", "48545a5"],
+          notes: `**High importance: core learning material.** Source: \`research_notes/ingestion-and-enrichment-research.md\`. Tags: [doc] official docs or source · [paper] arXiv · [vendor] the company's own claim · [unverified]. The report's sources weren't independently verified; the M1 parts were adopted into SDD v0.6 the same day.
+
+**Is our design normal?** Yes. Actual Budget, Firefly III, hledger and beancount all do: per-bank mapping → internal record → dedup → rules → smart layer → review [doc]. Vendors (Plaid, MX, Tink) do better with data I can't get: card-network merchant IDs, MCC codes (the Chase CSV has none), millions of users. The weak piece is **Tier 0** (regex producing the merchant key): nobody at scale does that. So the architecture stands; only merchant recognition is redesigned.
+
+| Finding | Milestone | Change |
+| --- | --- | --- |
+| F1 The design is standard, except Tier 0 | M2 | none for M1 |
+| F2 Bank profiles as data + one generic CSV engine | M1 | SDD §2.2 |
+| F3 Keep the file sha256 and each row's original cells | M1 | §4.1, §2.2 |
+| F4 Pending → posted is its own reviewable step | M1 | §4.2 |
+| F5 Merchant recognition = find candidates, then pick | M2 | §2.3, §5.1 |
+| F6 Offline brand lists (OSM, Wikidata), optional | M2 | none unless adopted |
+| F7 Evaluate on my own labels before choosing | M2 | §9.3, ADR-0011 |
+
+**Unchanged:** frozen dedup key (the report calls content key + counter stricter than any tool it looked at: it never silently merges), integer cents, preview → atomic commit → rollback, \`Type\`-first row kinds, \`TRANSACTION#\` transfer pairing, CSV-only v1, deterministic money. The LLM only proposes a profile and chooses among candidates.
+
+**Caveats:** the 96.6% F1 (Huang et al. 2026) is a **fine-tuned** 4B model on another company's data [paper]; zero-shot on my data is unknown. Plaid's pending matcher is [unverified] (the page returned 403).
+
+Each finding has its own note: bank profiles, raw rows, pending reconciliation, candidate resolution, the ingestion eval plan, and Plaid's neural models.`,
+          asked: [
+            { q: "Is our ingestion and enrichment design normal?", a: "Yes: per-bank mapping → internal record → dedup → rules → smart layer → review is what Actual, Firefly III, hledger and beancount do. Only Tier 0 (regex making the merchant key) is unusual, and weak." },
+          ],
+          prompts: [
+            { q: "Which one piece of ChAIron's design did the research say nobody at scale does?", a: "Tier 0: regex producing the merchant key." },
+            { q: "Name the three M1 findings.", a: "Bank profiles + one generic CSV engine; keep the file hash and original cells; pending → posted as its own reviewable step." },
+            { q: "Why doesn't the 96.6% F1 paper tell you how ChAIron will do?", a: "It's a fine-tuned 4B model on another company's data; ChAIron uses a general model zero-shot on my data." },
+            { q: "What do vendors like Plaid have that a Chase CSV doesn't?", a: "Card-network merchant IDs, MCC codes and millions of users' data." },
+          ],
+          lesson: "The architecture was standard; fix the one weak ingredient, not the recipe.",
+        },
+        {
+          id: "ch-merchant-candidates", label: "Find candidates, then pick", title: "Merchant recognition: find candidates, then pick (M2, finding F5)",
+          date: "2026-12-31", project: "ChAIron", commits: ["48545a5"],
+          notes: `**Problem:** regex cleanup has to produce the exact merchant key, and on real data it over-splits (297 keys for about 230 merchants).
+
+**Solution:** shortlist known merchants, then choose one or say "new". ELI5: a police lineup vs a sketch artist. Pointing at one of five known faces is easier and safer than drawing a face from memory.
+
+1. Alias cache, keyed on lightly cleaned raw text
+2. My rules
+3. Light, high-precision cleanup + **RapidFuzz top-k** candidates. Embeddings only if the eval shows a gain (one paper says generic embeddings handle transaction text poorly)
+4. The LLM picks a candidate or "new": JSON schema + **grounding check** (the name's words must appear in the raw text; Ramp's pattern [vendor]). Reduced mode: a high fuzzy threshold, else review
+5. Category: rule > merchant's last category > classifier > LLM > review
+6. Route by **evidence** (which step decided), not the LLM's self-reported confidence
+7. Show a "new merchants this import" list
+8. Every confirmation feeds an alias, a label and a few-shot example
+
+**Best no-LLM fallback:** a tiny TF-IDF + linear classifier trained on 50+ of my own labels (the smart_importer approach), so **reduced mode gets better over time**. ELI5: a new cashier learning how you like things sorted.
+
+Offline brand lists (OSM name-suggestion-index, BSD-3; Wikidata, CC0) can suggest display names and parent companies, but likely miss online and subscription merchants [unverified].
+
+SDD change: §2.3 Tier 0 → "resolve", Tier 1.5 → "retrieve candidates"; §5.1 takes \`candidates[]\` in and returns a choice.
+
+Principles: cache the expensive step · constrain the model's choices · evidence over self-confidence · human in the loop.`,
+          prompts: [
+            { q: "Why is picking from candidates safer than generating a merchant name?", a: "The model can only choose a known merchant or say 'new', so it can't invent names; a lineup, not a sketch." },
+            { q: "What is the grounding check?", a: "The chosen name's words must appear in the raw description text." },
+            { q: "How should review routing decide, if not by the LLM's confidence?", a: "By evidence: which step decided (alias, rule, fuzzy, LLM)." },
+            { q: "What makes reduced mode improve over time?", a: "A small TF-IDF + linear classifier trained on my own corrections (after ~50 labels)." },
+          ],
+        },
+        {
+          id: "ch-plaid-neural", label: "Plaid's neural models", title: "What \"Plaid switched to neural models\" means, and how ChAIron differs",
+          date: "2026-12-31", project: "ChAIron", commits: ["8e8381a"],
+          notes: `Source: Plaid's own blog [vendor], so these are their claims.
+
+- Before 2017: keyword rules, like our regex Tier 0. Dropped because of ambiguity and format drift across about 9,600 banks
+- After: neural models trained on their own data
+  - **Embeddings**: a description becomes a vector, so similar transactions sit close together even when the text differs
+  - **Sequence models**: read the text token by token and predict merchant and category
+  - Now a **transaction foundation model**, trained with contrastive learning ("same merchant" / "not the same" pairs), with other tasks on top
+- ELI5: a neural model **learns from examples** instead of following rules you wrote
+
+| | Plaid | ChAIron M2 |
+| --- | --- | --- |
+| Model | Specialized, trained by them | General LLM used as-is (zero-shot) |
+| Training data | Millions of users' transactions | None |
+| Runs on | Their cloud | My laptop |
+| Inputs | Text plus MCC, network IDs, location | CSV text, amount, \`Type\` |
+| How it decides | Predicts directly | Picks among supplied candidates, checked by rules |
+
+- Same idea: rules don't scale; models that understand text do
+- Different: theirs is an expert trained for the job; ours is a generalist steered by candidates, a schema and checks, which is why we need guardrails (cache, candidates, grounding check, review)
+- Closest to Plaid inside ChAIron: the TF-IDF classifier trained on my corrections; aliases and few-shot examples as lightweight learning. Fine-tuning sits in between but needs many labels: out of scope
+
+**Principle: use the cheapest approach the data supports.** Huge data justifies big specialized models; one person's ~1,600 descriptions call for a general LLM + caching + a tiny classifier.`,
+          asked: [
+            { q: "What does \"Plaid switched to neural models\" mean? Is it like our approach?", a: "They replaced keyword rules with models trained on millions of transactions (embeddings, sequence models, now a transaction foundation model). Same idea as ours (rules don't scale), but theirs is a trained specialist; ours is a general LLM steered by candidates and checks." },
+          ],
+          prompts: [
+            { q: "What is an embedding, in one line?", a: "Text turned into a vector, so similar transactions sit close together even when the words differ." },
+            { q: "What is contrastive learning?", a: "Training on 'same' and 'not the same' pairs so the model learns what makes two things match." },
+            { q: "Why doesn't ChAIron train its own model like Plaid?", a: "One person's ~1,600 descriptions can't justify it: use the cheapest approach the data supports." },
+          ],
+        },
+        {
+          id: "ch-enrich-vs-ingest", label: "Enrichment vs ingestion", title: "What data enrichment is, and why ingestion doesn't do it",
+          date: "2026-12-31", project: "ChAIron", commits: ["9be2ba4"],
+          notes: `**Enrichment** = adding information the bank didn't give you, by interpreting, looking up or guessing: merchant "Starbucks", category Coffee, parent company, logo, "recurring subscription". Plaid sells it as "Enrich".
+
+- **Ingestion (M1)** = get the bank's facts in exactly right, exactly once: read, convert, validate, dedup. Certain answers
+- **Enrichment (M2 categorization, M3 recurring)** = interpretations: best guesses that can improve and be corrected
+- **Grey area kept in M1:** \`row_kind\` from \`Type\`, \`is_pending\`, transfer pairing. They're mechanical, from clear bank signals, so they stay in ingestion, logged and reversible
+
+In M1 the description is stored untouched; the only transformation is \`dedup_desc\` inside the dedup hash:
+
+<<diagram:desc-text-m1>>
+
+Principle: **separate facts from interpretations.** Facts don't change once correct; interpretations can be re-run, which is why we keep the raw rows.`,
+          asked: [
+            { q: "What is data enrichment, and do we do it during ingestion?", a: "Adding what the bank didn't give (merchant, category, parent company, recurring). No: that's M2/M3. Ingestion keeps the bank's facts exact; only mechanical derivations like row kind and pending stay in M1." },
+          ],
+          prompts: [
+            { q: "Give three examples of enrichment.", a: "Clean merchant name, category, parent company (also logo, 'recurring')." },
+            { q: "Why do row_kind and is_pending stay in M1 if they're derived?", a: "They're mechanical, from clear bank signals (the Type column, a blank balance), logged and reversible." },
+            { q: "What's the only change made to the description text in M1?", a: "dedup_desc (collapse spaces + uppercase), used only inside the dedup hash; the stored text is untouched." },
+          ],
+          lesson: "Facts in M1, interpretations later; keep the raw data so interpretations can be re-run.",
+        },
+      ],
+    },
+    {
+      cluster: "money", topic: "money-import",
+      entries: [
+        {
+          id: "ch-raw-rows", label: "Keep the raw rows", title: "Keep the file hash and each row's original cells (finding F3)",
+          date: "2026-12-31", project: "ChAIron", commits: ["48545a5"],
+          notes: `**Problem:** if parsing has a bug or the rules improve, I'd need to download the file again, and Chase checking history only goes back about a year by default.
+
+**Solution:** keep each file's sha256 and each row's original cells, so data can be re-derived later.
+
+- ELI5: keeping photo negatives. If a print comes out wrong, make a new one from the negative; no need to retake the photo
+- The sha256 rejects a second upload of the exact same file instantly (\`import_batches.file_sha256\` already exists)
+- The original cells let a fixed profile or a new merchant-recognition version recompute values
+- Planned M1 migration: \`transactions.raw_cells_json\`
+
+Principle: keep the raw data; derived values can be recomputed.`,
+          prompts: [
+            { q: "Why keep each row's original cells?", a: "A fixed profile or better merchant recognition can re-derive data without a new download (Chase keeps only ~12 months of checking)." },
+            { q: "What does the file's sha256 give you?", a: "An exact re-upload is rejected instantly." },
+          ],
+        },
+        {
+          id: "ch-pending-reconcile", label: "Pending → posted", title: "Pending → posted reconciliation: replace, ask, or expire (finding F4, SDD v0.6 §4.2)",
+          date: "2026-12-31", project: "ChAIron", commits: ["48545a5"],
+          notes: `Replaces the simpler rule in "Pending rows" (same account + amount within 5 days replaces it).
+
+**Problem:** a pending purchase can come back with different text or a different amount, and get counted twice. Posting removes the pending row and adds a new one; name and amount can change (tips, holds); some pending rows just vanish (Plaid [doc]).
+
+ELI5: a restaurant bill. The card first shows the pre-tip amount; later the final amount. It's one dinner, so swap the slip, and ask if you're not sure which slip it was.
+
+Procedure (modeled on Actual Budget's source):
+
+1. A profile hook detects pending rows (Chase: blank \`Balance\` on the newest day)
+2. Candidates: same account, within 7 days, equal amount (card rows: up to +25% / +$20 for tips)
+3. Exactly one candidate with an equal amount → replace automatically (\`replaced_by_id\`), keeping the old row for audit
+4. Several candidates or a changed amount → review
+5. No match after 10 days → expired
+
+- A separate step after dedup: it never touches the frozen \`dedup_key\`
+- Also warn on "overlap with 0 duplicates", a sign the bank changed its text
+- The thresholds are borrowed or guessed: confirm with a repeat download
+
+Principles: separation of concerns · reversible actions · ask when ambiguous.`,
+          prompts: [
+            { q: "Why is pending → posted a separate step from dedup?", a: "The posted row can have different text and amount, so its dedup_key differs; matching it is a judgment, kept apart from the frozen key." },
+            { q: "When does a pending row get replaced automatically?", a: "Exactly one candidate (same account, ≤ 7 days) with an equal amount." },
+            { q: "What happens to a pending row nobody matches?", a: "After 10 days it's marked expired." },
+            { q: "What does 'overlap with 0 duplicates' warn about?", a: "Two files cover the same dates but nothing matched: the bank probably changed its text." },
+          ],
+        },
+        {
+          id: "ch-transfers-mark-pair", label: "Mark now, pair later", title: "Transfers: mark now, pair later (SDD v0.6.2)",
+          date: "2026-12-31", project: "ChAIron", commits: ["48545a5"],
+          notes: `Accounts are imported independently, so a transfer mustn't need its other half to be recognized.
+
+1. **At import, from the row itself:** a row whose profile maps its bank type to \`transfer\` (Chase \`ACCT_XFER\`) gets \`is_transfer = 1\`, \`transfer_pair_id = NULL\` ("other side not in ChAIron"). Excluded from spending and income right away
+2. **Pair whenever the other account is imported**, in that batch's preview, against rows already stored: shared \`TRANSACTION#\` first (case-insensitive), then opposite amount within ±3 days. Pairing only adds links, is logged, and is undone by rolling back its batch. Totals don't move: both sides were already excluded
+3. **Ambiguous amount-only matches** (more than one candidate) go to review
+4. **No structured type** (future banks): text patterns or the LLM's \`is_transfer_guess\` propose; always reviewed
+5. **Preview prompt:** a transfer to an account ending not yet in ChAIron shows "Add that account?"
+
+**Real-data check** (counts only): every \`ACCT_XFER\` row was an own-account transfer; every row had a unique \`TRANSACTION#\` in mixed case. 154/154 paired by reference; the amount ±3 days fallback also found 154, but **29 rows had more than one candidate**, so the reference must come first.
+
+Principles: decide from the row's own facts · links are additive and reversible · ask when ambiguous.`,
+          prompts: [
+            { q: "Why mark a transfer at import instead of waiting for its pair?", a: "Accounts are imported separately; the row's own Type already says it's a transfer, so it's excluded from totals immediately." },
+            { q: "Why must the shared TRANSACTION# come before amount matching?", a: "Amount ±3 days found the pairs too, but 29 rows had several candidates; the reference is unambiguous." },
+            { q: "Does pairing change any totals?", a: "No: both sides were already excluded; pairing only adds links." },
+          ],
+        },
+      ],
+    },
+    {
+      cluster: "money", topic: "money-spec",
+      entries: [
+        {
+          id: "ch-fixture-rebuild", label: "Fixture rebuild (#22)", title: "Fixture rebuild (#22): the decisions it forced (SDD v0.6.3)",
+          date: "2026-12-31", project: "ChAIron", commits: ["85c2668", "48545a5"],
+          notes: `Regenerating \`expected_answers.json\` under the v0.5 rules raised five more questions. Decided 2026-12-31:
+
+| Question | Decision | SDD |
+| --- | --- | --- |
+| Variable bills vs price creep | > 10% spread → **variable**; alert only at ~30% above the 3-month average | §2.4 |
+| Anomaly with a $0 baseline | Flag at ≥ $50 | §5.2 |
+| When is a subscription "ended"? | More than 7 days past \`next_expected_date\` | §2.4 |
+| Fee reversals | Net inside Fees & Charges, never income | §4.4 rule 9 |
+| Merchant totals | Net of refunds, **before** reimbursements | §4.4 rule 10 |
+
+- Rule 10's reason: a roommate paying back half the rent reduces my *Housing* spending, but I still paid the landlord the full rent, so the merchant total stays gross
+- New edge fixtures 35–42 (made-up names): pending \`POS DEBIT\` rows and their later posted form, both Zelle reference styles, transfers sharing \`TRANSACTION#\` on both sides, a "REFUND" charge vs a real refund, a monthly-changing receipt ID, a glued auth code
+- The near-cap files were renamed \`large_*\`: no row cap was observed
+
+Principle: the answer key is the spec written as numbers; every rule it needs must be written down first.`,
+          prompts: [
+            { q: "When is a recurring bill 'variable', and how does it alert?", a: "Amounts spread more than 10%; it alerts only at ~30% above its 3-month average, never charge to charge." },
+            { q: "Why are merchant totals counted before reimbursements?", a: "I still paid that merchant in full; reimbursements reduce category spending, not what the merchant got." },
+            { q: "When is a subscription reported as ended?", a: "More than 7 days past next_expected_date with no new charge." },
+          ],
+        },
+      ],
+    },
+    {
+      cluster: "llm", topic: "llm-eval",
+      entries: [
+        {
+          id: "ch-eval-ingest", label: "Eval plan (adopted)", title: "How to evaluate merchant recognition before choosing (finding F7, SDD §9.3)",
+          date: "2026-12-31", project: "ChAIron", commits: ["48545a5"],
+          notes: `**Problem:** vendor accuracy numbers don't transfer (94% for one customer, 86% for another [vendor]).
+
+**Solution:** measure on my own labelled data before choosing a design. ELI5: a driving test on a route you never practised; passing on the practice route proves little.
+
+- Label about 300–500 unique real descriptions (locally, never committed)
+- Score **merges** (precision, the worse error) and **splits** (recall) separately
+- Category accuracy plus **dollar-weighted** accuracy
+- Review rate vs precision curve; LLM calls and time on my laptop
+- Split by merchant and by newest months; never use test items as aliases or few-shot examples
+- Score twice: an empty alias table (day 1) and a trained one (steady state)
+- Baseline first, then record results in ADR-0011
+
+Adopted as SDD §9.3 (v0.6); §9.2's split advice stays a suggestion.`,
+          prompts: [
+            { q: "Why score merges and splits separately?", a: "A merge (two merchants made one) corrupts totals silently and is the worse error; a split is only untidy." },
+            { q: "Why score with an empty alias table as well as a trained one?", a: "Day 1 and steady state behave very differently; both matter." },
+            { q: "Why can't you use a vendor's accuracy number?", a: "It doesn't transfer: the same vendor reports 94% for one customer and 86% for another." },
+          ],
+        },
+      ],
+    },
+    {
+      cluster: "sysdesign", topic: "sd-code",
+      entries: [
+        {
+          id: "ch-sd-declarative", label: "Config as data", title: "Data-driven (declarative) configuration: mechanism vs policy, the universal remote",
+          date: "2026-12-31", project: "ChAIron", commits: ["9be2ba4"],
+          notes: `**What it is:** describe *what* something looks like in data, and let one generic engine decide *how* to handle it. Also called separating **mechanism** (the engine: how to read any CSV) from **policy** (the profile: what Chase's CSV looks like), or the interpreter approach. ELI5: a universal TV remote plus a code sheet per brand.
+
+**ChAIron's three pieces (M1):**
+
+- \`profiles/chase_csv.toml\` = the code sheet (data): header, column map, date format \`%m/%d/%Y\`, sign rule, \`Type\` → row kind, hook names
+- \`profile.py\` = reads and checks it
+- \`csv_engine.py\` = the remote: any CSV + a profile → \`RawTxn\` rows
+
+**Examples elsewhere:** hledger \`.rules\` files, Firefly III import configs, GnuCash presets, GitHub Actions YAML, nginx config.
+
+**When to use it vs the alternative (one code adapter per bank):**
+
+| | Profile + engine | Code adapter per bank |
+| --- | --- | --- |
+| New bank | Fill a form / write a file | Write and test new Python |
+| Special cases | Named hooks | Anywhere in the adapter |
+| Risk | Engine must cover enough cases | Each adapter has its own bugs |
+| Fits | Many similar layouts (CSV) | Truly different formats (OFX, PDF: the \`SourceAdapter\` protocol stays for these) |
+
+**Benefits:** open/closed principle (the engine is closed to change, open to extension); one tested engine; a header fingerprint makes a changed layout fail visibly instead of misparsing.
+**Costs:** a config language to design and validate; logic creeps into config if you're not strict (so logic lives in hooks, never in the TOML).
+
+An unknown layout → a mapping form; the LLM may pre-fill it once, but deterministic gates must prove it (rows parse, dates plausible, the balance reconciles) and the user confirms. **The LLM never parses rows.**`,
+          asked: [
+            { q: "What is the \"universal remote + code sheet\" practice called?", a: "Data-driven (declarative) configuration: mechanism (engine) separated from policy (profile); the open/closed principle. Examples: hledger rules files, Firefly III configs, GitHub Actions YAML." },
+          ],
+          prompts: [
+            { q: "In ChAIron's M1, which file is the 'remote' and which is the 'code sheet'?", a: "csv_engine.py is the remote; profiles/chase_csv.toml is the code sheet (profile.py reads and checks it)." },
+            { q: "What's the difference between mechanism and policy?", a: "Mechanism is how to do it generically (read any CSV); policy is the specific facts (what Chase's CSV looks like)." },
+            { q: "Why does a header fingerprint matter?", a: "A renamed or added column changes it, so the user sees 'unknown layout' instead of silently misparsed data." },
+            { q: "Why does the SourceAdapter protocol survive?", a: "For non-tabular formats (OFX/QFX, PDF) post-v1, which a CSV profile can't describe." },
+          ],
+          lesson: "Adding a bank should mean filling a form, not writing code.",
+        },
+        {
+          id: "ch-sd-hooks", label: "Hooks", title: "Hooks: named places to plug custom behaviour into generic code",
+          date: "2026-12-31", project: "ChAIron", commits: ["9be2ba4"],
+          notes: `**What it is:** a named spot where generic code lets you plug in custom behaviour. ELI5: a coat hook on a wall; the wall (engine) is the same for everyone, you hang your own coat (Chase's pending logic).
+
+**Examples:** git hooks (\`pre-commit\`), pytest hooks (\`conftest.py\`), WordPress actions and filters, Claude Code hooks. (React "hooks" use the word differently.)
+
+**In ChAIron:** \`ingestion/hooks/chase.py\` holds \`detect_pending\` (blank balance on the newest day) and \`extract_transaction_ref\` (\`TRANSACTION#\` for transfer pairing). They run **after** all rows are read, because they need the whole file. The profile only **names** them; the engine looks them up in a \`HOOKS\` table.
+
+**When to use it:** a generic engine with a few bank-specific exceptions. **Alternative:** subclass the engine per bank (template method) or put logic in the config (rejected: config holds facts, not logic).
+
+**Benefits:** bank-specific code stays out of the engine; each hook is unit-tested alone; the profile stays pure data.
+**Costs:** indirection (you follow a name to find the code); a registry to keep in sync.`,
+          asked: [
+            { q: "What is the hooks/ folder, and why is it called that?", a: "A hook is a named spot where generic code lets you plug in custom behaviour (like git or pytest hooks). One file per bank keeps bank logic out of the engine and tested alone; the TOML only names the hook." },
+          ],
+          prompts: [
+            { q: "Why do Chase's hooks run after all rows are read?", a: "Pending detection needs the whole file (the newest day's blank balances)." },
+            { q: "Why isn't hook logic written inside the TOML profile?", a: "Config holds facts, not logic; logic stays in tested Python and the profile only names it." },
+          ],
+        },
+        {
+          id: "ch-sd-di", label: "Dependency injection", title: "How the profile reaches csv_engine.py: dependency injection",
+          date: "2026-12-31", project: "ChAIron", commits: ["9be2ba4"],
+          notes: `\`\`\`
+name    = fingerprint.find_profile(header)      # which layout is this?
+profile = profile.load(name)                   # TOML → Pydantic Profile (fails clearly on a typo)
+rows    = csv_engine.parse(file_bytes, profile)
+\`\`\`
+
+- \`profile.load\` reads the TOML with \`tomllib\` (built into Python 3.11+) into a Pydantic \`Profile\`, so a missing field fails before the import starts
+- The engine **receives** the profile as an argument instead of finding it itself: **dependency injection**
+- Inside the engine: \`money.to_cents()\` once per money cell; the hooks named in the profile run after all rows
+
+**When to use DI:** anything you'll want to test with a fake (a fake profile, a fake LLM provider, a temp database). **Alternative:** the engine imports a global or reads a file path itself: simpler to write, harder to test.
+**Benefits:** easy tests, swappable parts, explicit inputs. **Costs:** more arguments to pass around.`,
+          asked: [
+            { q: "How does the profile get loaded for csv_engine.py?", a: "service.py asks fingerprint.py which profile matches the header, profile.load() reads the TOML into a Pydantic Profile, and it's passed to csv_engine.parse(file, profile): dependency injection." },
+          ],
+          prompts: [
+            { q: "What does dependency injection mean for csv_engine.py?", a: "It receives the profile as an argument instead of loading it itself, so a test can hand it a fake profile." },
+            { q: "Why load the TOML into a Pydantic model?", a: "A typo or missing field fails clearly before the import starts." },
+          ],
+        },
+      ],
+    },
+    {
+      cluster: "sysdesign", topic: "sd-data",
+      entries: [
+        {
+          id: "ch-sd-canonical", label: "Canonical data model", title: "RawTxn, the \"standard form\": a canonical data model",
+          date: "2026-12-31", project: "ChAIron", commits: ["9be2ba4"],
+          notes: `**What it is:** one internal shape that every input is converted into, so everything downstream is written once. Also: internal representation, a contract between steps. ELI5: an airport baggage tag; the system reads only the standard tag, not each airline's labels.
+
+**In ChAIron:** \`RawTxn\` is a Pydantic model with the fields every transaction must have (\`posted_date\`, \`amount_cents: int\`, \`raw_description\`, \`row_kind\`, \`balance_cents\`, \`is_pending\`), with types; anything that doesn't fit is rejected. Every bank's file becomes the same list of \`RawTxn\`, so validate, dedup, pending and transfers never need to know the bank. "Raw" = bank facts only: no merchant, no category.
+
+**Examples elsewhere:** OFX itself (a canonical format between banks and apps), LLVM IR between languages and CPUs, an ETL "staging" schema.
+
+**When to use it:** many sources, many consumers (N × M adapters become N + M). **Alternative:** each step handles each bank's shape: fine for one source, explodes with more.
+**Benefits:** steps are bank-agnostic and tested once; validation at the border. **Costs:** the model must be general enough; fields one bank has and others lack need a home (\`source_type\`, the raw cells).`,
+          asked: [
+            { q: "What is RawTxn, the \"standard form\"?", a: "A Pydantic model with the fields every transaction must have; every bank's file becomes the same list of RawTxn so later steps are written once. Textbook name: canonical data model." },
+          ],
+          prompts: [
+            { q: "Why does a canonical model turn N × M adapters into N + M?", a: "Each source converts into one shape and each consumer reads one shape, instead of every consumer handling every source." },
+            { q: "What does 'Raw' in RawTxn mean?", a: "Bank facts only, not yet enriched: no merchant, no category." },
+          ],
+        },
+      ],
+    },
+    {
+      cluster: "sysdesign", topic: "sd-ai",
+      entries: [
+        {
+          id: "ch-sd-llm-where", label: "Where the LLM is", title: "Where the LLM is (and isn't) in M1 and M2",
+          date: "2026-12-31", project: "ChAIron", commits: ["8e8381a", "48545a5"],
+          notes: `<<diagram:llm-where-m1>>
+
+- **M1 ingestion:** no LLM in the normal path. Parsing, money, dedup, pending, transfers and checks are plain, deterministic code
+- **Optional, later:** an unknown layout → the LLM pre-fills the mapping form (header + a few rows, once) → \`validate.py\` proves it (the balance must reconcile under the chosen sign and order) → I confirm → saved as a profile
+- **M2 categorize:** \`llm/\` (LM Studio) is called by \`categorize/\` for **new** descriptions only: it picks a merchant from candidates or "new", then a category; cached as aliases, so each description costs one call
+
+Rejected: the LLM parsing rows. Money and dedup must be deterministic.
+
+Principles: deterministic core, probabilistic edge · the model proposes, code verifies, I confirm · cache the expensive step.`,
+          prompts: [
+            { q: "Where does M1 ingestion use the LLM?", a: "Nowhere in the normal path; only optionally, to pre-fill the mapping form for an unknown layout, which validation must prove." },
+            { q: "Why is each description only one LLM call?", a: "The answer is cached as an alias; the next time the description is seen, no call is made." },
+          ],
+        },
+      ],
+    },
   ],
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -2161,6 +2548,192 @@ Backed by: 12-factor config (same code everywhere, only environment variables di
               { q: "What did I decide about who writes the code for issue #3?", a: "A mix: Claude Code explains each step first, then I choose per step whether to hand-write it or let Claude Code write it." },
             ],
             lesson: "Guess first, type it myself, then check.",
+          },
+        ],
+      },
+    },
+    // ── Dec 31 evening sync: M1's ingestion pipeline and money.py ──
+    {
+      cluster: "money",
+      topic: {
+        id: "money-m1", label: "M1 ingestion pipeline",
+        blurb: "How a Chase CSV becomes transactions in M1: the file map, the flow, and one row followed through it.",
+        entries: [
+          {
+            id: "ch-m1-file-map", label: "M1 file map", title: "The M1 file map: what each ingestion file does (SDD v0.6 §2.2)",
+            date: "2026-12-31", project: "ChAIron", commits: ["8e8381a", "48545a5"],
+            notes: `Proposed in \`journal_m1.md\` §3, adopted into SDD v0.6 §2.2. ✅ exists today · 🆕 built in M1 · ◻ empty placeholder today.
+
+\`\`\`
+backend/app/
+├── core/config.py ✅ · db.py ✅ · db_health.py ✅ · money.py ✅ (#26)
+├── domain/models.py ✅ (15 tables)
+├── ingestion/ ◻
+│   ├── schemas.py 🆕       RawTxn, ParsedFile, ImportPreview
+│   ├── profiles/*.toml 🆕  chase_csv.toml ("code sheet" per layout)
+│   ├── profile.py 🆕       load + validate a profile
+│   ├── fingerprint.py 🆕   header hash → profile
+│   ├── csv_engine.py 🆕    any CSV + profile → RawTxn (description copied as-is)
+│   ├── hooks/chase.py 🆕   pending detection, TRANSACTION# extraction
+│   ├── validate.py 🆕      malformed rows (block), balance continuity, coverage
+│   ├── dedup.py 🆕         dedup_desc (frozen) + dedup_key
+│   ├── pending.py 🆕       pending→posted reconciliation
+│   ├── transfers.py 🆕     TRANSACTION# first, then amount ±3 days
+│   ├── service.py 🆕       preview → commit (one DB transaction) → rollback
+│   └── adapters/ ◻         non-tabular formats (OFX/PDF), post-v1
+├── api/imports.py 🆕       POST /imports · GET /imports/{id} · commit · rollback
+└── categorize/ ◻ + llm/    M2: merchants, categories, LLM calls
+\`\`\`
+
+<<diagram:ingestion-m1>>
+
+| Question | File |
+| --- | --- |
+| Which bank is this file? | \`fingerprint.py\` → \`profiles/*.toml\` |
+| Who reads the CSV? | \`csv_engine.py\` (cells → RawTxn; description copied as-is) |
+| Who converts money? | \`money.py\` |
+| Who knows Chase quirks? | \`hooks/chase.py\` |
+| Who rejects bad files, checks balances? | \`validate.py\` |
+| Who "cleans" text in M1? | only \`dedup.py\` (\`dedup_desc\`: spaces + uppercase, for the key) |
+| Who spots duplicates? | \`dedup.py\` + \`UNIQUE(account_id, dedup_key)\` |
+| Who handles pending? | \`hooks/chase.py\` (detect) + \`pending.py\` (match) |
+| Who pairs transfers? | \`transfers.py\` |
+| Who runs it all, saves, undoes? | \`service.py\` |
+| Where is the LLM? | not in M1 (optional profile pre-fill later); M2 \`categorize/\` + \`llm/\` |`,
+            prompts: [
+              { q: "Which file is the 'conductor' of an import?", a: "service.py: preview → commit (one DB transaction) → rollback." },
+              { q: "Which two files handle pending rows, and how do they split the work?", a: "hooks/chase.py detects them; pending.py matches them to posted rows." },
+              { q: "Who is allowed to change description text in M1?", a: "Only dedup.py, and only inside the dedup hash (dedup_desc)." },
+              { q: "What happens when validate.py finds a malformed row?", a: "The whole file is blocked." },
+            ],
+          },
+          {
+            id: "ch-ingest-walkthrough", label: "One row, step by step", title: "One made-up row through ingestion, levels 1–2",
+            date: "2026-12-31", project: "ChAIron", commits: ["9be2ba4"],
+            notes: `Following a made-up row: \`DEBIT,11/07/2026,STARBUCKS STORE 12345 SEATTLE WA,-7.95,DEBIT_CARD,1234.56,,\`
+
+- \`api/imports.py\` = the front door (receives the upload). \`service.py\` = the manager (calls every step in order; saves nothing until commit)
+- \`fingerprint.py\`: hashes only the header row → "this is the Chase checking layout". A changed header → "unknown layout", not wrong data. Like recognizing a form by its layout before reading any numbers
+- \`profile.py\` + \`profiles/chase_csv.toml\`: the profile is facts, no code. \`profile.py\` loads it and checks it's complete
+- \`csv_engine.py\`: follows the profile row by row → one \`RawTxn\` per row. Date text → date; \`-7.95\` and \`1234.56\` → \`money.py\` → \`-795\`, \`123456\`; description copied exactly; \`DEBIT_CARD\` → \`card\`
+- \`hooks/chase.py\`: after all rows: \`detect_pending\`, \`extract_transaction_ref\`
+- Level 2 does **not** clean descriptions or pick merchants: that's M2
+
+Principle: M1 must be exact; merchant naming is a best guess, so it waits.`,
+            prompts: [
+              { q: "What does fingerprint.py hash, and why only that?", a: "Only the header row: it identifies the layout before any data is read." },
+              { q: "What does csv_engine.py turn DEBIT_CARD into?", a: "The row kind card (from the profile's Type → row kind map)." },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      cluster: "money",
+      topic: {
+        id: "money-cents", label: "Money as numbers",
+        blurb: "Why every amount is a whole number of cents, and the one module allowed to convert.",
+        entries: [
+          {
+            id: "ch-money-py", label: "money.py", title: "money.py: text ⇄ integer cents, the only place that converts (#26)",
+            date: "2026-12-31", project: "ChAIron", commits: ["b4a9707"],
+            notes: `**Job:** turn CSV text (\`"-7.95"\`) into an exact whole number of cents (\`-795\`), and back into \`"-$7.95"\` for display. ELI5: a bank teller who counts every coin, writes one clean number, and refuses anything that looks wrong.
+
+| Function | For | Examples |
+| --- | --- | --- |
+| \`to_cents(text)\` | the Amount cell | \`"-7.95"\` → -795 · \`"$1,234.56"\` → 123456 · \`"(7.95)"\` → -795 · \`"12"\` → 1200 · \`".50"\` → 50 · \`"2.675"\` → error |
+| \`to_cents_or_none(text)\` | the Balance cell (blank on pending rows) | \`""\` or \`" "\` → None |
+| \`format_cents(cents)\` | display only | -795 → \`"-$7.95"\` · 0 → \`"$0.00"\` |
+
+\`to_cents\` steps: strip spaces → \`(7.95)\` means negative → remove one \`$\` (before or after the sign) → a strict regex (correct thousands commas only: \`"1,2.50"\` is a broken file) → \`Decimal\` (exact, never float) → refuse more than 2 decimals (**fail loudly instead of rounding**) → × 100 → int → sign.
+
+**Type guards:** \`to_cents\` accepts only \`str\` and \`format_cents\` only \`int\` (and rejects \`bool\`, which is an int subclass in Python), so an amount can't be converted twice by mistake. Errors are a \`MoneyParseError\` whose message says why.
+
+**Rule of thumb:** text → cents at the front door (the engine), cents → dollars at the exit (display). Everything in between is whole-number math.
+
+Its own file because one rule in one place means dedup, balance checks and reports can never disagree; table tests are easy; required by ADR-0006 / FR-ING-04. Merged as PR #26, the first M1 code.`,
+            asked: [
+              { q: "How does money.py work?", a: "It reads the text with Decimal (exact), strips $ and commas, treats (7.95) as negative, refuses more than 2 decimals, and multiplies by 100 into whole cents. Only format_cents turns cents back into dollars, for display." },
+            ],
+            prompts: [
+              { q: "What does to_cents('2.675') do, and why?", a: "Raises an error: a fraction of a cent means a wrong file or profile, and rounding would hide it." },
+              { q: "Why does format_cents reject True?", a: "bool is a subclass of int in Python, so it would otherwise format as $0.01." },
+              { q: "Where is text allowed to become cents, and cents become text?", a: "Text → cents only in the CSV engine via money.py; cents → text only in format_cents for display." },
+              { q: "Why does to_cents accept only strings?", a: "So an amount that's already cents can't be converted a second time." },
+            ],
+            lesson: "Convert once at the door, once at the exit; integers in between.",
+          },
+          {
+            id: "ch-float-cents", label: "Why not 7.95?", title: "Why money can't be stored as 7.95 (floats are binary)",
+            date: "2026-12-31", project: "ChAIron", commits: ["9be2ba4"],
+            notes: `- Floats are binary; most cents values can't be written exactly (like 1/3 in decimal)
+- \`7.95\` is really stored as \`7.95000000000000017763568394002504646778106689453125\`
+- \`0.1 + 0.2 == 0.3\` is \`False\` (it's \`0.30000000000000004\`); in cents, \`10 + 20 == 30\` is always true
+- That breaks **balance continuity** (exact equality), the **dedup key** (the amount is in the hash) and **totals** (penny drift)
+
+ELI5: count pennies instead of weighing dollars on a scale.`,
+            asked: [
+              { q: "Why can't money.py just store 7.95 as 7.95?", a: "Floats are binary and approximate: 7.95 is really 7.9500000000000001776…, and 0.1 + 0.2 == 0.3 is False. That breaks balance checks, dedup keys and totals." },
+            ],
+            prompts: [
+              { q: "Which three ChAIron checks would floats break?", a: "Balance continuity (exact equality), the dedup key (amount is hashed), and totals (penny drift)." },
+              { q: "What is 0.1 + 0.2 in binary floating point?", a: "0.30000000000000004." },
+            ],
+          },
+          {
+            id: "ch-cents-unit", label: "$1.01 or $101?", title: "If 1.01 becomes 101, how do we know it's $1.01? (the unit is a rule)",
+            date: "2026-12-31", project: "ChAIron", commits: ["9be2ba4"],
+            notes: `- The unit is fixed by a **rule**, not guessed from the number. The column is \`amount_cents\`, so \`101\` always means $1.01; $101 is stored as \`10100\`
+- The CSV is always dollars, so \`to_cents\` always × 100 (\`"101"\` → \`10100\`, \`"1.01"\` → \`101\`); display always ÷ 100
+- The real risk is code **forgetting** the unit: converting twice, mixing dollars and cents, forgetting to convert on display
+
+**Guards:**
+
+- One front door and one exit (only \`money.py\` converts)
+- Every money name ends in \`_cents\`
+- Types: \`to_cents\` takes text, \`format_cents\` takes an int (optionally \`Cents = NewType("Cents", int)\`)
+- Table tests
+- The balance continuity check catches any ×100 mistake
+
+Story: NASA's Mars Climate Orbiter (1999) was lost because two teams' software used different units (pound-force seconds vs newton seconds). ELI5: a ruler marked only in millimeters.
+
+Principle: **make the unit part of the name and the type** so it can't be lost.`,
+            asked: [
+              { q: "If 1.01 becomes 101, how do we know it's $1.01 and not $101?", a: "The unit is a rule, not a guess: columns end in _cents, so 101 always = $1.01 and $101 = 10100. Only money.py converts; tests and the balance check catch ×100 mistakes." },
+            ],
+            prompts: [
+              { q: "How is $101 stored?", a: "10100 (cents)." },
+              { q: "Name three guards against mixing dollars and cents.", a: "Only money.py converts; every money name ends in _cents; type-checked inputs (str in, int out); plus table tests and the balance check." },
+              { q: "What lost the Mars Climate Orbiter?", a: "Two teams' software used different units." },
+            ],
+          },
+          {
+            id: "ch-sqlite-numbers", label: "SQLite and decimals", title: "Doesn't SQLite handle money? How SQLite stores numbers (checked in its docs)",
+            date: "2026-12-31", project: "ChAIron", commits: ["9be2ba4"],
+            notes: `Checked in SQLite's own docs (sqlite.org/floatingpoint.html, datatype3.html):
+
+- **INTEGER** is exact (64-bit); **REAL** is IEEE 754 binary64. Quote: "Floating point values are approximate. If you need an exact answer, you should not use binary-64 floating-point values, in SQLite or in any other product"
+- SQLite's own example is prices: only .00, .25, .50 and .75 are exact; \`47.49\` is stored as \`47.49000000000000198951966012828052043914794921875\`
+- \`DECIMAL(10,2)\` / \`NUMERIC\` columns aren't real decimals: text is converted to INTEGER or REAL. Twist: \`'101.00'\` becomes the integer \`101\` but \`'1.01'\` becomes a real, so one column can mix types, exactly the 101-vs-1.01 ambiguity
+- The exact \`decimal\` extension isn't in the standard build (CLI only), so Python's \`sqlite3\` doesn't have it, and text numbers don't sort or \`SUM()\` normally
+- SQLite has **no money type and no units**: \`101\` is just 101
+
+Verdict: \`INTEGER\` cents, as ADR-0006 already said; the docs agree. (Unverified, from memory: SQLAlchemy's \`Numeric\` warns that SQLite has no native Decimal.)
+
+| Option | Exact? | Sums and sorts? | Verdict |
+| --- | --- | --- | --- |
+| REAL | no | yes | ✗ |
+| NUMERIC / DECIMAL | no (becomes INTEGER or REAL) | yes | ✗ |
+| TEXT + decimal extension | yes | no, and not in Python's build | ✗ |
+| INTEGER cents | yes | yes | ✓ |`,
+            asked: [
+              { q: "Doesn't SQLite already account for money/decimal data?", a: "No: REAL is approximate, DECIMAL/NUMERIC columns quietly become REAL (or mix INTEGER and REAL), the exact decimal extension isn't in Python's build, and SQLite has no units. So INTEGER cents (ADR-0006)." },
+            ],
+            prompts: [
+              { q: "What does SQLite do with a value in a DECIMAL(10,2) column?", a: "Converts it to INTEGER or REAL (type affinity); it isn't an exact decimal, and one column can mix both." },
+              { q: "Which cent values can a binary float store exactly?", a: "Only .00, .25, .50 and .75." },
+              { q: "Why not use SQLite's decimal extension?", a: "It's not in the standard build (so not in Python's sqlite3), and text numbers don't sort or SUM() normally." },
+            ],
           },
         ],
       },
@@ -4899,9 +5472,44 @@ Principles: measure, don't guess · pre-register the success criteria · time-bo
       commits: ["b3b9d88"],
     },
     {
-      id: "cj-next", label: "CI, then the fixtures", after: ["cj-v05", "cj-license", "cj-eval", "cj-agents"], kind: "next", date: null, title: "Next: CI (#8), then the fixture updates for v0.5 (#22), then M1",
-      built: "Set up CI to lint and test on every push (#8). Then update the fixtures (#22): regenerate expected_answers.json under the new rules and add edge fixtures for the real-data patterns, with made-up names. Merge PRs #21 and #23. Decide how much Docker (#6) belongs in M0. Loose end: the partial unique index for top-level category names. Then M1, Ingestion; the LM Studio merchant experiment waits for M2.",
-      entries: ["ch-fixtures-exam", "ch-fake-vs-real-data", "ch-pending-rows", "ch-seed-migration"],
+      id: "cj-research", label: "⭐ Ingestion research", after: ["cj-v05", "cj-eval"], kind: "stop", date: "2026-12-31", title: "M0: ⭐ the ingestion and enrichment research, and what \"Plaid switched to neural models\" means",
+      built: "Read the research report against our design. The architecture is standard (Actual, Firefly III, hledger, beancount); only Tier 0's regex merchant key is weak. Seven findings: bank profiles + one engine, keep raw rows, pending → posted as its own step, candidate-based merchant recognition, optional brand lists, and an eval on my own labels. Started journal_m1.md for M1 notes.",
+      lesson: "The recipe was fine; fix the one ingredient measured by hand.",
+      entries: ["ch-research-findings", "ch-merchant-candidates", "ch-plaid-neural", "ch-eval-ingest"],
+      commits: ["8e8381a"],
+    },
+    {
+      id: "cj-v06", label: "SDD v0.6: profiles", after: ["cj-research"], kind: "stop", date: "2026-12-31", title: "M0: SDD v0.6–0.6.2 adopts the research: bank profiles, raw rows, pending reconciliation, mark now pair later (PR #24)",
+      built: "CSV ingestion became one generic engine + a TOML profile per bank layout, found by header fingerprint, with named hooks and a mapping form for unknown layouts. Raw cells kept; pending → posted replaces, asks or expires; transfers marked at import and paired when the other account arrives (154/154 by TRANSACTION#). The M1 file map and its diagram went into §2.2; the eval plan became §9.3.",
+      lesson: "Adding a bank should mean filling a form, not writing code.",
+      entries: ["ch-m1-file-map", "ch-sd-declarative", "ch-raw-rows", "ch-pending-reconcile", "ch-transfers-mark-pair", "ch-sd-llm-where"],
+      commits: ["48545a5"],
+    },
+    {
+      id: "cj-fixtures", label: "Fixtures rebuilt (#22)", after: ["cj-v06"], kind: "stop", date: "2026-12-31", title: "M0: fixtures rebuilt for the v0.5 rules, and the decisions that forced (#22, PR #25, SDD v0.6.3)",
+      built: "Regenerated the answer key under the new rules and added edge fixtures 35–42 for the real-data patterns, with made-up names. Five more rules written down first: variable bills vs price creep, $0-baseline anomalies, 'ended' = 7 days past the expected date, fee reversals net inside Fees, merchant totals before reimbursements.",
+      lesson: "The answer key is the spec written as numbers.",
+      entries: ["ch-fixture-rebuild", "ch-fixtures-exam"],
+      commits: ["85c2668"],
+    },
+    {
+      id: "cj-step2", label: "Ingestion step by step", after: ["cj-v06"], kind: "stop", date: "2026-12-31", title: "M1: the ingestion pipeline step by step: profiles, RawTxn, hooks, enrichment",
+      built: "Followed one made-up row through the M1 design and asked what each piece is called: data-driven configuration (mechanism vs policy), dependency injection for the profile, RawTxn as a canonical data model, hooks, and why enrichment isn't ingestion.",
+      lesson: "Facts in M1, interpretations later.",
+      entries: ["ch-ingest-walkthrough", "ch-sd-declarative", "ch-sd-di", "ch-sd-canonical", "ch-sd-hooks", "ch-enrich-vs-ingest"],
+      commits: ["9be2ba4"],
+    },
+    {
+      id: "cj-money", label: "money.py (#26)", after: ["cj-step2"], kind: "stop", date: "2026-12-31", title: "M1: money.py, text ⇄ integer cents, and how SQLite stores numbers (PR #26, SDD v0.6.1)",
+      built: "The first M1 code: to_cents, to_cents_or_none and format_cents, strict parsing that refuses fractions of a cent, type guards so nothing converts twice, and table tests. Checked SQLite's docs: REAL is approximate, NUMERIC isn't a decimal, so INTEGER cents.",
+      lesson: "Convert once at the door, once at the exit; integers in between.",
+      entries: ["ch-money-py", "ch-float-cents", "ch-cents-unit", "ch-sqlite-numbers"],
+      commits: ["b4a9707"],
+    },
+    {
+      id: "cj-next", label: "CI, then the engine", after: ["cj-money", "cj-fixtures", "cj-license", "cj-agents"], kind: "next", date: null, title: "Next: CI (#8), then M1 step 2: schemas, the Chase profile and the CSV engine",
+      built: "Set up CI to lint and test on every push (#8) and decide how much Docker (#6) belongs in M0. Then M1: schemas.py (RawTxn), profiles/chase_csv.toml + profile.py, fingerprint.py, csv_engine.py and hooks/chase.py; the raw_cells_json + pending migration. Loose ends: the partial unique index for top-level category names; re-download the same dates to confirm the pending hypothesis.",
+      entries: ["ch-m1-file-map", "ch-pending-reconcile", "ch-q-pending-text", "ch-seed-migration"],
     },
   ],
 };

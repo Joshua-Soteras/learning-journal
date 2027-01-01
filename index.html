@@ -464,7 +464,7 @@
     .sdd-doc s { color: #7f95a4; }
     .sdd-doc a { color: var(--glow); }
     .sdd-ref { color: #cfe0ff; border-bottom: 1px dotted rgba(168, 208, 255, 0.6); cursor: help; }
-    .sdd-doc pre { position: relative; }
+    .sdd-doc pre, .sdd-fig pre { position: relative; }
     .sdd-lang { position: absolute; top: 6px; right: 10px; font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: #5f98ee; }
     .sdd-doc table { font-size: 12px; }
     .sdd-fig { margin: 6px 0 18px; border: 1px solid rgba(168, 208, 255, 0.2); border-radius: 10px; background: #0b151a; overflow: hidden; }
@@ -1025,7 +1025,13 @@
       const lines = String(text || "").split("\n"), out = [];
       for (let i = 0; i < lines.length;) {
         const line = lines[i];
-        if (line.trim().startsWith("```")) {
+        const fig = line.trim().match(/^<<diagram:([\w-]+)>>$/);
+        if (fig) {
+          // a drawing from sdd-chairon.js (one of the SDD's, or one made for a note)
+          const d = window.SDD_CHAIRON && window.SDD_CHAIRON.diagrams && window.SDD_CHAIRON.diagrams[fig[1]];
+          out.push(d ? <DocFig key={out.length} d={d} id={fig[1]} /> : <p key={out.length}><i>(diagram {fig[1]} not found)</i></p>);
+          i++;
+        } else if (line.trim().startsWith("```")) {
           const body = [];
           for (i++; i < lines.length && !lines[i].trim().startsWith("```"); i++) body.push(lines[i]);
           i++;
@@ -1061,7 +1067,7 @@
           i++;
         } else {
           const para = [];
-          for (; i < lines.length && lines[i].trim() && !/^\s*- /.test(lines[i]) && !lines[i].trim().startsWith("```") && !lines[i].trim().startsWith("|"); i++) para.push(lines[i].trim());
+          for (; i < lines.length && lines[i].trim() && !/^\s*- /.test(lines[i]) && !lines[i].trim().startsWith("```") && !lines[i].trim().startsWith("|") && !lines[i].trim().startsWith("<<diagram:"); i++) para.push(lines[i].trim());
           out.push(<p key={out.length}>{inline(para.join(" "), out.length)}</p>);
         }
       }
@@ -1795,15 +1801,9 @@
       return <g transform={`scale(${CN_SCALE.topic})`}>{node.lit ? <CnMedallion spin={RM_SPINS[node.i % RM_SPINS.length]} icon={node.cluster && node.cluster.icon} /> : <CnSealed seed={11 + node.i} icon={node.cluster && node.cluster.icon} />}</g>;
     });
 
-    const CN_DRIFT_PX = 3, CN_WAVE = 2 * Math.PI / 2200;
-    const CN_DRIFT_MS = 80;   // time between drift-only redraws (about 12 a second)
     const CN_RESIZE_WAIT = 250;
     const CN_SLICE_MS = 8;   // how long the layout search works before letting the browser paint again   // how long the width must hold still before the chart is laid out again
     const cnLayoutCache = new Map();   // "view|width" → a finished layout, so going back to a width is instant
-    const cnDrift = (x, y, t) => [
-      CN_DRIFT_PX * Math.sin(t * 0.35 + x * CN_WAVE + y * CN_WAVE * 0.6),
-      CN_DRIFT_PX * Math.cos(t * 0.29 + y * CN_WAVE - x * CN_WAVE * 0.4),
-    ];
 
     // stars the reader dragged stay where they were dropped, in this browser: x as a share of the
     // chart's width (so it survives a resize), y in pixels; kept apart for the wide and compact charts
@@ -1875,7 +1875,6 @@
       const [, setFrame] = useState(0);
       const [size, setSize] = useState(null);
       const [hover, setHover] = useState(null);
-      const [paused, setPaused] = useState(false);
       const [dragging, setDragging] = useState(false);
       const [pinCount, setPinCount] = useState(0);
       const [tips, setTips] = useState(loadTips);         // the tips already learned
@@ -1903,8 +1902,7 @@
       const viewRef = useRef(view);
       const projectRef = useRef(project);
       const [reveal, setReveal] = useState(null);  // the topic whose entries are fanned out
-      const t = useRef(0);
-      const moving = !paused && !RM_CALM;
+      const wake = useRef(() => {});   // starts the drawing loop again after it has gone quiet
       // on the compact chart an entry isn't drawn: aim at its topic (or cluster) instead
       const pick = (id) => !id ? null : G.byId[id] ? id : CN_GRAPH.byId[id] ? CN_GRAPH.byId[id].parent : null;
       const live = S.current && S.current.G === G;
@@ -2056,33 +2054,30 @@
 
       useEffect(() => {
         if (!size) return;
-        let raf, prev = performance.now(), seen = true, drawn = 0;
-        const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; });
+        // the stars hold still: the loop only runs while there is something to draw, every frame while the layout
+        // settles or a star is dragged, and not at all otherwise (a frame asked for with nothing to draw still costs
+        // the page a style and layout pass). A drag, or the chart coming back into view, wakes it
+        let raf = 0, seen = true;
+        const frame = () => { if (!raf) raf = requestAnimationFrame(tick); };
+        const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) frame(); });
         io.observe(box.current);
-        const tick = (now) => {
-          const dt = Math.min(0.1, (now - prev) / 1000);
-          prev = now;
+        const tick = () => {
+          raf = 0;
           const s = S.current, settling = s.alpha > 0.004;
           if (settling) {
             cnTick(s, 0, s.height);
             if (s.alpha <= 0.004 && !drag.current) { cnRelax(s, 120, 0, s.height); labels.current = s.spots; }
           }
-          if (moving) t.current += dt;
-          // settling and dragging redraw every frame; the drift alone moves about a pixel a second, so a dozen
-          // redraws a second look the same and cost a fifth as much
-          const due = settling || drag.current || (moving && now - drawn >= CN_DRIFT_MS);
-          if (seen && !document.hidden && due && !chartingRef.current) { drawn = now; setFrame(f => f + 1); }
-          raf = requestAnimationFrame(tick);
+          const due = settling || drag.current;
+          if (seen && !document.hidden && due && !chartingRef.current) setFrame(f => f + 1);
+          if (due) frame();
         };
-        raf = requestAnimationFrame(tick);
-        return () => { cancelAnimationFrame(raf); io.disconnect(); };
-      }, [size, moving]);
+        wake.current = frame;
+        frame();
+        return () => { cancelAnimationFrame(raf); io.disconnect(); wake.current = () => {}; };
+      }, [size]);
 
-      const pts = S.current ? S.current.sim.map(p => {
-        if (!moving || p.fixed) return [p.x, p.y];
-        const [dx, dy] = cnDrift(p.x, p.y, t.current);
-        return [p.x + dx, p.y + dy];
-      }) : [];
+      const pts = S.current ? S.current.sim.map(p => [p.x, p.y]) : [];
       // focused mode: the hovered topic's entries stand in a column beside it, one row each, names facing
       // out, on the side with room; any star under the column steps aside (its parent too, if need be)
       const revPos = {};
@@ -2149,6 +2144,7 @@
         p.x = Math.max(CN_PAD, Math.min(size.w - CN_PAD, x));
         p.y = Math.max(CN_PAD, Math.min(size.h - CN_PAD, y));
         if (!S.current.tree) S.current.alpha = Math.max(S.current.alpha, 0.3);
+        wake.current();
         if (hover !== d.n.id) setHover(d.n.id);
       };
       const onUp = () => {
@@ -2255,7 +2251,7 @@
       };
 
       return (
-        <div className={`cn-graph${moving ? " rm-motion" : ""}${dragging ? " cn-dragging" : ""}`} onPointerLeave={(e) => { if (e.pointerType === "mouse" && !drag.current) { setHover(null); setReveal(null); } }}>
+        <div className={`cn-graph${RM_CALM ? "" : " rm-motion"}${dragging ? " cn-dragging" : ""}`} onPointerLeave={(e) => { if (e.pointerType === "mouse" && !drag.current) { setHover(null); setReveal(null); } }}>
           <div className={`cn-layout${side ? "" : " is-folded"}`}>
           {/* folded away: a small tab in the chart's corner brings the window back */}
           {!side && (
@@ -2282,8 +2278,6 @@
                   choices={["all", ...PROJECTS].map(p => ({ id: p, text: p === "all" ? "All" : p, dot: p === "all" ? null : `rgb(${projTint(p)})` }))} />}
                 <OptionRow label="View" value={view} onChange={setView}
                   choices={[{ id: "constellation", text: "Constellation" }, { id: "tree", text: "Tree" }]} />
-                {!RM_CALM && <OptionRow label="Drift" value={paused ? "off" : "on"} onChange={(v) => setPaused(v === "off")}
-                  choices={[{ id: "on", text: "On" }, { id: "off", text: "Off" }]} />}
                 {pinCount > 0 && (
                   <li className="cn-opt">
                     <span className="cn-opt-sword" aria-hidden="true"><SwordPointer /></span>
@@ -2478,7 +2472,6 @@
                 <li>Click <b>‹ ›</b> or the choice to change a setting; or focus a row and use <kbd>←</kbd><kbd>→</kbd></li>
                 {MULTI && <li><b>Project</b>: one project's notes; the rest fade</li>}
                 <li><b>View</b>: <b>Constellation</b> groups by cluster; <b>Tree</b> lists every note top to bottom</li>
-                {!RM_CALM && <li><b>Drift</b>: the stars' slow sway; <b>Off</b> holds them still</li>}
               </ul>
               <button className="cn-help-replay" onClick={() => { setTips({}); try { localStorage.removeItem(TIPS_KEY); } catch (e) { /* blocked */ } setHelp(false); }}>Show the tips again</button>
             </FloatWin>
@@ -3724,11 +3717,11 @@
           <div className="sdd-fig-bar">
             <b>{d.title}</b>
             {d.svg && <button aria-pressed={zoom} onClick={() => setZoom(z => !z)} title="Full size, scroll sideways">{zoom ? "Fit" : "Full size"}</button>}
-            <button aria-pressed={src} onClick={() => setSrc(s => !s)} title="The diagram as written in the document (mermaid)">Source</button>
+            <button aria-pressed={src} onClick={() => setSrc(s => !s)} title={d.note ? `The diagram as written in the journal (${d.from})` : "The diagram as written in the document (mermaid)"}>Source</button>
           </div>
           {d.stale && <div className="sdd-fig-stale">This drawing is from an older version of the diagram: the source below is current.</div>}
           {d.svg && <div className="sdd-fig-art" dangerouslySetInnerHTML={{ __html: d.svg }} />}
-          {(src || !d.svg) && <pre><span className="sdd-lang">mermaid</span><code>{d.source}</code></pre>}
+          {(src || !d.svg) && <pre><span className="sdd-lang">{d.lang || "mermaid"}</span><code>{d.source}</code></pre>}
         </figure>
       );
     }
@@ -3812,7 +3805,7 @@
         const ar = a.getBoundingClientRect(), tr = t.getBoundingClientRect();
         if (ar.top < tr.top + 30 || ar.bottom > tr.bottom - 30) t.scrollTop += ar.top - tr.top - t.clientHeight / 2;
       }, [on]);
-      const nFigs = Object.keys(D.diagrams || {}).length;
+      const nFigs = Object.values(D.diagrams || {}).filter(d => !d.note).length;   // drawings made for journal notes ride along but aren't the SDD's
       return (
         <div className="sdd">
           <div className="cn-controls" style={{ marginBottom: 0 }}>

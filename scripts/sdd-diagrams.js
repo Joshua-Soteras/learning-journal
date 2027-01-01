@@ -85,7 +85,7 @@ function shape(n) {
   } else {
     o.push(`<rect x="${r(L)}" y="${r(T)}" width="${r(w)}" height="${r(h)}" rx="${n.shape === "round" ? r(h / 2) : 6}" fill="${fill}" stroke="${stroke}" stroke-width="1.4"/>`);
   }
-  lines.forEach((l, i) => o.push(`<text x="${r(x)}" y="${r(ty + i * LH)}" text-anchor="middle" font-size="${FS}" fill="${i === 0 ? C.text : C.sub}"${i === 0 ? ' font-weight="600"' : ""}>${esc(l)}</text>`));
+  lines.forEach((l, i) => o.push(`<text x="${r(x)}" y="${r(ty + i * LH)}" text-anchor="middle" xml:space="preserve" font-size="${FS}" fill="${i === 0 ? C.text : C.sub}"${i === 0 ? ' font-weight="600"' : ""}>${esc(l)}</text>`));
   return o.join("");
 }
 
@@ -140,8 +140,39 @@ function seq(id, title, parts, gaps, steps) {
   }
 }
 
-// ── the ten diagrams, in the SDD's order ─────────────────────────────────────
+// ── the eleven diagrams, in the SDD's order ──────────────────────────────────
 const DIAGRAMS = [
+  {
+    id: "ingestion-m1", section: "2.2", title: "One Chase CSV through M1's ingestion modules", hash: "e0e21f6dd0",
+    svg: (id) => {
+      const X = 430;
+      const nodes = [
+        { id: "F", x: 250, y: 36, t: "Chase CSV", shape: "round" },
+        { id: "API", x: 250, y: 112, t: "api/imports.py" },
+        { id: "S", x: 250, y: 188, t: "service.py" },
+        { id: "FP", x: 110, y: 286, t: "fingerprint.py" },
+        { id: "P", x: 110, y: 384, t: "profile.py\n+ profiles/*.toml" },
+        { id: "E", x: X, y: 286, t: "csv_engine.py" },
+        { id: "M", x: 690, y: 232, t: "money.py" },
+        { id: "H", x: 690, y: 316, t: "hooks/chase.py" },
+        { id: "V", x: X, y: 400, t: "validate.py" },
+        { id: "XB", x: 690, y: 400, t: "block file", tone: "err" },
+        { id: "D", x: X, y: 482, t: "dedup.py" },
+        { id: "PD", x: X, y: 560, t: "pending.py" },
+        { id: "T", x: X, y: 638, t: "transfers.py" },
+        { id: "PV", x: X, y: 728, t: "import_batch\nstatus=preview", tone: "gold" },
+        { id: "CM", x: X, y: 836, t: "commit: one DB transaction", tone: "ok" },
+        { id: "Q", x: X, y: 926, t: "M2: categorization queue", tone: "violet" },
+      ];
+      const edges = [
+        { from: "F", to: "API" }, { from: "API", to: "S" }, { from: "S", to: "FP" }, { from: "FP", to: "P" },
+        { from: "S", to: "E" }, { from: "E", to: "M" }, { from: "E", to: "H" }, { from: "E", to: "V" },
+        { from: "V", to: "XB", label: "malformed" }, { from: "V", to: "D" }, { from: "D", to: "PD" }, { from: "PD", to: "T" },
+        { from: "T", to: "PV" }, { from: "PV", to: "CM", label: "user confirms" }, { from: "CM", to: "Q", dashed: true },
+      ];
+      return flow(id, "Flowchart: a Chase CSV goes from the imports API to the service, which finds its profile by header fingerprint and runs the CSV engine (money, Chase hooks, validation, dedup, pending, transfers) into a preview batch; the user confirms and one DB transaction commits it, queued for M2 categorization", 820, 966, nodes, edges);
+    },
+  },
   {
     id: "schema-rounds", section: "4.6", title: "How the schema grew, round by round", hash: "b22eeba8b7",
     svg: (id) => {
@@ -341,4 +372,66 @@ const DIAGRAMS = [
   },
 ];
 
-module.exports = { DIAGRAMS };
+// ── drawings for journal notes (not in the SDD) ──────────────────────────────
+// A note shows one with a line <<diagram:ID>>. `source` is the plain-text version from the journal it was
+// drawn from (chairon/docs/journal/journal_m1.md), shown behind the Source toggle.
+const NOTE_DIAGRAMS = [
+  {
+    id: "desc-text-m1", title: "What happens to the description text in M1", from: "journal_m1.md §3, diagram 2",
+    source: ` CSV cell: "TST* JUNIPER CAFE   BERKELEY CA 11/07"
+      │
+      ├──► stored UNTOUCHED as raw_description (and in the raw-cell copy)
+      │
+      └──► dedup.py: dedup_desc = collapse spaces + uppercase ONLY
+               "TST* JUNIPER CAFE BERKELEY CA 11/07"
+               → used only inside the dedup_key hash, never shown
+ NOT in M1: stripping "TST*", city, dates → turning it into "Juniper Cafe"
+            = merchant recognition = M2 (categorize/)`,
+    svg: (id) => flow(id, "Flowchart: a made-up CSV description is stored untouched as raw_description; dedup.py only collapses spaces and uppercases it for the dedup_key hash; turning it into a merchant name is M2", 840, 380, [
+      { id: "CELL", x: 420, y: 44, t: "CSV cell (made up)\nTST* JUNIPER CAFE   BERKELEY CA 11/07", shape: "round" },
+      { id: "RAW", x: 200, y: 170, t: "raw_description\nstored untouched\n(+ the raw-cell copy)", shape: "cyl" },
+      { id: "DD", x: 620, y: 170, t: "dedup.py: dedup_desc\ncollapse spaces + uppercase only" },
+      { id: "KEY", x: 620, y: 300, t: "TST* JUNIPER CAFE BERKELEY CA 11/07\nonly inside the dedup_key hash,\nnever shown", tone: "gold" },
+      { id: "MER", x: 200, y: 310, t: "\"Juniper Cafe\"\nmerchant recognition\ncategorize/", tone: "violet" },
+    ], [
+      { from: "CELL", to: "RAW", label: "as-is" }, { from: "CELL", to: "DD" }, { from: "DD", to: "KEY" },
+      { from: "RAW", to: "MER", dashed: true, label: "M2, not M1" },
+    ]),
+  },
+  {
+    id: "llm-where-m1", title: "Where the LLM is (and isn't)", from: "journal_m1.md §3, diagram 3",
+    source: ` M1 ingestion:  NO LLM in the normal path. Parsing, money, dedup, pending,
+                transfers and checks are all plain, deterministic code.
+                Optional later: unknown bank layout → LLM PRE-FILLS the mapping
+                form (reads the header + a few rows once) → validate.py proves
+                it with the balance check → user confirms → saved as a profile.
+ M2 categorize: llm/ provider (LM Studio) is called by categorize/ for NEW
+                descriptions only: picks a merchant from candidates or "new",
+                then category; cached as aliases, so each description costs one call.`,
+    svg: (id) => flow(id, "Flowchart: in M1 ingestion no LLM runs in the normal path, only an optional pre-fill of the mapping form for an unknown layout that validate.py must prove and the user confirms; in M2 the LLM is called for new descriptions only, picks among candidates, and the answer is cached as an alias", 980, 500, [
+      { id: "CSV", x: 95, y: 88, t: "Chase CSV" },
+      { id: "DET", x: 375, y: 88, t: "plain, deterministic code\nparse · money · dedup\npending · transfers · checks", tone: "ok" },
+      { id: "TX", x: 700, y: 88, t: "transactions", shape: "cyl" },
+      { id: "UNK", x: 122, y: 188, t: "unknown layout?", shape: "diamond" },
+      { id: "L1", x: 390, y: 188, t: "LLM pre-fills\nthe mapping form (once)", tone: "violet" },
+      { id: "VAL", x: 635, y: 188, t: "validate.py\nbalance must reconcile" },
+      { id: "OK", x: 860, y: 188, t: "user confirms\n→ saved profile", tone: "gold" },
+      { id: "NEW", x: 110, y: 330, t: "new description" },
+      { id: "CAND", x: 350, y: 330, t: "categorize/\nrules + fuzzy candidates" },
+      { id: "L2", x: 610, y: 330, t: "llm/ (LM Studio)\npicks one or \"new\"", tone: "violet" },
+      { id: "CAT", x: 850, y: 330, t: "merchant\n+ category" },
+      { id: "SEEN", x: 110, y: 440, t: "seen before" },
+      { id: "AL", x: 610, y: 440, t: "alias cache", shape: "cyl" },
+    ], [
+      { from: "CSV", to: "DET" }, { from: "DET", to: "TX" },
+      { from: "UNK", to: "L1", label: "optional", dashed: true }, { from: "L1", to: "VAL" }, { from: "VAL", to: "OK" },
+      { from: "NEW", to: "CAND" }, { from: "CAND", to: "L2" }, { from: "L2", to: "CAT" },
+      { from: "CAT", to: "AL", via: [[850, 440]], label: "cached" }, { from: "SEEN", to: "AL", label: "no LLM call" },
+    ], [
+      { x: 14, y: 14, w: 952, h: 232, t: "M1 INGESTION: no LLM in the normal path" },
+      { x: 14, y: 262, w: 952, h: 224, t: "M2 CATEGORIZE: the LLM, for new descriptions only" },
+    ]),
+  },
+];
+
+module.exports = { DIAGRAMS, NOTE_DIAGRAMS };
