@@ -524,6 +524,229 @@ rebase:    develop: A───B───c1'──c2'──c3'  replayed on top, 
       ]);
     },
   },
+  {
+    id: "git-pull-modes", title: "What git pull does: fetch, then integrate", from: "git-pull manual (checked 2027-01-01), for the note What git pull does",
+    source: `git pull  =  git fetch  +  integrate
+
+ GitHub (origin) ──fetch──► origin/main updated locally
+                                  │
+                      did both sides move?
+                  no ─┘                 └─ yes
+          fast-forward                     --rebase     replay my commits on top
+          (move the pointer)               --no-rebase  merge commit
+                                           --ff-only    (the default) refuse: choose one`,
+    svg: (id) => flow(id, "Flowchart: git pull first fetches from GitHub, then if only the remote moved it fast-forwards; if both sides moved, --rebase replays local commits, --no-rebase makes a merge commit, and the default --ff-only refuses", 900, 400, [
+      { id: "GH", x: 140, y: 70, t: "GitHub (origin)", shape: "cyl" },
+      { id: "F", x: 140, y: 210, t: "1. git fetch\ndownload new commits,\nupdate origin/main" },
+      { id: "D", x: 400, y: 210, t: "2. did both\nsides move?", shape: "diamond" },
+      { id: "FF", x: 720, y: 60, t: "fast-forward\nmove my branch's pointer", tone: "ok" },
+      { id: "RB", x: 720, y: 160, t: "--rebase\nreplay my commits on top" },
+      { id: "MG", x: 720, y: 255, t: "--no-rebase\nmake a merge commit" },
+      { id: "ER", x: 720, y: 350, t: "--ff-only (the default)\nrefuse: pick one of the above", tone: "err" },
+    ], [
+      { from: "GH", to: "F" }, { from: "F", to: "D" },
+      { from: "D", to: "FF", label: "no, only\nthe remote", at: [545, 100] },
+      { from: "D", to: "RB", label: "yes", at: [560, 178] },
+      { from: "D", to: "MG" }, { from: "D", to: "ER" },
+    ]),
+  },
+  {
+    id: "fk-on-delete", title: "Deleting a parent row: the five ON DELETE actions", from: "Postgres docs, CREATE TABLE and Constraints (checked 2027-01-01), for the note ON DELETE RESTRICT vs CASCADE",
+    source: `DELETE FROM documents WHERE id = 1;     child rows still point at id 1
+   │
+   ├─ NO ACTION (default) ─► error (the check can be deferred to end of transaction)
+   ├─ RESTRICT ────────────► error, checked at once
+   ├─ CASCADE ─────────────► child rows deleted too
+   ├─ SET NULL ────────────► child FK column = NULL
+   └─ SET DEFAULT ─────────► child FK column = its default (must exist in the parent)`,
+    svg: (id) => {
+      const o = (k, y, t, tone) => ({ id: k, x: 650, y, t, tone, w: 380 });
+      return flow(id, "Flowchart: deleting a parent row that child rows point at; NO ACTION and RESTRICT raise an error, CASCADE deletes the children, SET NULL and SET DEFAULT change the children's foreign key column", 900, 440, [
+        { id: "P", x: 170, y: 150, t: "DELETE a parent row\n(documents, id = 1)", shape: "cyl" },
+        { id: "C", x: 170, y: 320, t: "child rows\nstill point at id 1" },
+        o("NA", 50, "NO ACTION (default)\nerror; the check can be deferred", "err"),
+        o("RE", 135, "RESTRICT\nerror, checked at once", "err"),
+        o("CA", 220, "CASCADE\nthe child rows are deleted too", "violet"),
+        o("SN", 305, "SET NULL\nchild FK column becomes NULL"),
+        o("SD", 394, "SET DEFAULT\nchild FK column gets its default\n(which must exist in the parent)"),
+      ], [
+        { from: "C", to: "P", dashed: true, label: "FK" },
+        { from: "P", to: "NA", toPt: "l" }, { from: "P", to: "RE", toPt: "l" }, { from: "P", to: "CA", toPt: "l" },
+        { from: "P", to: "SN", toPt: "l" }, { from: "P", to: "SD", toPt: "l" },
+      ]);
+    },
+  },
+  {
+    id: "env-two-jobs", title: "Two kinds of env file in Compose", from: "Compose docs, Environment variables (checked 2027-01-01), for the note .env and .env.example",
+    source: `COMPOSE'S OWN PLACEHOLDERS (interpolation)
+  shell variables ──(win)──┐
+  .env (project folder) ───┴─► Compose fills $\{VAR} in compose.yaml ─► resolved model
+                                                                        (docker compose config)
+INSIDE THE CONTAINER (highest first)
+  environment:  ──► container environment
+  env_file:     ──►
+  image ENV     ──► (lowest)`,
+    svg: (id) => flow(id, "Flowchart: shell variables and the .env file fill the placeholders in compose.yaml; separately, environment:, env_file: and the image's ENV set the container's variables, in that order of precedence", 920, 440, [
+      { id: "SH", x: 140, y: 80, t: "shell variables" },
+      { id: "DE", x: 140, y: 160, t: ".env\n(project folder)", tone: "gold" },
+      { id: "IN", x: 440, y: 120, t: "Compose fills ${VAR}\nin compose.yaml" },
+      { id: "CF", x: 750, y: 120, t: "resolved compose file\n(docker compose config)" },
+      { id: "EV", x: 140, y: 285, t: "environment:\n(in compose.yaml)" },
+      { id: "EF", x: 140, y: 365, t: "env_file: app.env", tone: "gold" },
+      { id: "IM", x: 440, y: 395, t: "image ENV" },
+      { id: "CT", x: 750, y: 325, t: "container\nenvironment", shape: "cyl" },
+    ], [
+      { from: "SH", to: "IN", label: "wins" }, { from: "DE", to: "IN" }, { from: "IN", to: "CF" },
+      { from: "EV", to: "CT", label: "1st", at: [300, 298] }, { from: "EF", to: "CT", label: "2nd", at: [420, 350] },
+      { from: "IM", to: "CT", dashed: true, label: "3rd" },
+    ], [
+      { x: 20, y: 24, w: 880, h: 180, t: "COMPOSE'S OWN PLACEHOLDERS (.env)" },
+      { x: 20, y: 222, w: 880, h: 204, t: "INSIDE THE CONTAINER (env_file: and friends)" },
+    ]),
+  },
+  {
+    id: "compose-lifecycle", title: "Compose commands and what survives them", from: "Compose docs, Getting started (checked 2027-01-01), for the note A session, start to finish",
+    source: `nothing ──up -d──► running ──down──► containers + network removed, VOLUME KEPT
+                     │  ▲                       │
+                stop │  │ start                 └──up -d──► running again, same data
+                     ▼  │
+                   stopped (containers kept)
+           running ──down -v──► everything removed, VOLUME DELETED (data gone)`,
+    svg: (id) => flow(id, "State diagram: up -d starts the stack; stop and start pause and resume it with containers kept; down removes containers and the network but keeps the named volume, so up -d brings the data back; down -v also deletes the volume", 920, 420, [
+      { id: "N", x: 110, y: 110, t: "nothing yet", shape: "round" },
+      { id: "R", x: 420, y: 110, t: "running\ncontainers + network + volume", tone: "ok" },
+      { id: "S", x: 420, y: 330, t: "stopped\ncontainers kept" },
+      { id: "D", x: 770, y: 110, t: "after down\ncontainers + network gone\nvolume KEPT", tone: "gold" },
+      { id: "G", x: 770, y: 330, t: "after down -v\nvolume DELETED\n(the data is gone)", tone: "err" },
+    ], [
+      { from: "N", to: "R", label: "up -d" },
+      { from: "R", to: "S", fromPt: "b", toPt: "t", via: [[370, 220]], label: "stop", at: [370, 220] },
+      { from: "S", to: "R", via: [[470, 220]], label: "start", at: [470, 220] },
+      { from: "R", to: "D", via: [[600, 72]], label: "down", at: [600, 72] },
+      { from: "D", to: "R", via: [[605, 180]], label: "up -d: same data", at: [610, 182], dashed: true },
+      { from: "R", to: "G", label: "down -v", at: [640, 262] },
+    ]),
+  },
+  {
+    id: "wal-vs-rollback", title: "Rollback journal vs WAL in SQLite", from: "sqlite.org/lockingv3.html and wal.html (checked 2027-01-01), for the note journal_mode = WAL",
+    source: `ROLLBACK JOURNAL (default)
+  writer ──1. copy old pages──► chairon.db-journal
+  writer ──2. write pages in place──► chairon.db   (commit needs the file to itself:
+  readers ─────────────────────────► chairon.db    readers wait during the commit)
+
+WAL
+  writer ──append new pages──► chairon.db-wal ──checkpoint──► chairon.db
+  readers ──newest pages from the WAL, the rest from the main file
+  one writer at a time; readers and the writer never block each other`,
+    svg: (id) => flow(id, "Flowchart: in rollback-journal mode the writer saves old pages to a journal and writes into the database file, so readers wait during the commit; in WAL mode the writer appends to the WAL file, readers read the WAL and the main file, and a checkpoint copies pages back", 940, 480, [
+      { id: "W1", x: 120, y: 95, t: "writer" },
+      { id: "J", x: 470, y: 80, t: "chairon.db-journal\nold pages, for undo", shape: "cyl" },
+      { id: "DB1", x: 790, y: 125, t: "chairon.db", shape: "cyl" },
+      { id: "R1", x: 470, y: 180, t: "readers", tone: "err" },
+      { id: "W2", x: 120, y: 305, t: "writer" },
+      { id: "WAL", x: 470, y: 305, t: "chairon.db-wal\nnew pages appended", shape: "cyl" },
+      { id: "DB2", x: 790, y: 305, t: "chairon.db", shape: "cyl" },
+      { id: "R2", x: 470, y: 420, t: "readers", tone: "ok" },
+    ], [
+      { from: "W1", to: "J", label: "1. save old pages", at: [290, 86] },
+      { from: "W1", to: "DB1", via: [[120, 140], [640, 140]], label: "2. write in place", at: [290, 140] },
+      { from: "R1", to: "DB1", dashed: true, label: "wait while\nit commits", at: [625, 172] },
+      { from: "W2", to: "WAL", label: "append" },
+      { from: "WAL", to: "DB2", label: "checkpoint" },
+      { from: "R2", to: "WAL", label: "newest pages", at: [470, 366] },
+      { from: "R2", to: "DB2", label: "the rest", at: [660, 375] },
+    ], [
+      { x: 20, y: 14, w: 900, h: 208, t: "ROLLBACK JOURNAL (default): the commit needs the file to itself" },
+      { x: 20, y: 238, w: 900, h: 226, t: "WAL: one writer, many readers, nobody waits" },
+    ]),
+  },
+  {
+    id: "batch-recreate", title: "Alembic batch mode on SQLite: move and copy", from: "Alembic docs, Running Batch Migrations for SQLite (checked 2027-01-01), for the note Alembic with SQLite: three things to know",
+    source: `with op.batch_alter_table("accounts") as batch_op:  ...
+  1. CREATE a temp table with the new shape   (built from the REFLECTED old table)
+  2. INSERT INTO temp SELECT ... FROM accounts
+  3. DROP TABLE accounts
+  4. RENAME temp → accounts
+  reflected → named CHECKs come along (1.7+); unnamed CHECKs are dropped (warning since 1.20)`,
+    svg: (id) => flow(id, "Flowchart: batch mode creates a temporary table with the new shape from the reflected old table, copies the rows, drops the old table and renames the new one; named CHECK constraints are kept, unnamed ones are dropped", 900, 400, [
+      { id: "OLD", x: 110, y: 90, t: "accounts\n(old shape)", shape: "cyl" },
+      { id: "S1", x: 400, y: 90, t: "1. CREATE temp table\nwith the new shape" },
+      { id: "S2", x: 730, y: 90, t: "2. copy the rows\nINSERT ... SELECT" },
+      { id: "S3", x: 730, y: 220, t: "3. DROP the old table" },
+      { id: "S4", x: 400, y: 220, t: "4. RENAME temp to accounts", tone: "ok" },
+      { id: "CK", x: 400, y: 340, t: "named CHECKs: kept (Alembic 1.7+)\nunnamed CHECKs: dropped (warning since 1.20)", tone: "err" },
+    ], [
+      { from: "OLD", to: "S1", label: "reflect" }, { from: "S1", to: "S2" }, { from: "S2", to: "S3" }, { from: "S3", to: "S4" },
+      { from: "OLD", to: "CK", via: [[110, 340]], dashed: true, label: "constraints copied\nfrom the reflection", at: [110, 250] },
+    ]),
+  },
+  {
+    id: "alembic-chain", title: "Alembic's chain of migrations", from: "Alembic docs and journal_2 notes, for the note Migrations: git for the database's shape",
+    source: ` rev 1  ◄──down_revision──  rev 2  ◄──down_revision──  rev 3
+ initial schema              (e.g. seed rows)            newest = head
+                                  ▲
+               alembic_version table: "rev 2"   (where THIS database is)
+
+ alembic upgrade head  → runs rev 3's upgrade(), then sets alembic_version = rev 3
+ alembic downgrade -1  → runs rev 2's downgrade(), then sets alembic_version = rev 1`,
+    svg: (id) => flow(id, "Diagram: three migration files linked backwards by down_revision; the database's alembic_version table points at rev 2; upgrade head runs rev 3's upgrade and moves the pointer; head is the newest file", 900, 360, [
+      { id: "R1", x: 130, y: 90, t: "rev 1\ninitial schema" },
+      { id: "R2", x: 450, y: 90, t: "rev 2\ne.g. seed rows" },
+      { id: "R3", x: 770, y: 90, t: "rev 3\nthe newest file", tone: "gold" },
+      { id: "AV", x: 450, y: 245, t: "alembic_version table\nversion_num = rev 2\n(where this database is)", shape: "cyl" },
+      { id: "HD", x: 770, y: 245, t: "head\n= the newest file", shape: "round" },
+    ], [
+      { from: "R2", to: "R1", label: "down_revision" }, { from: "R3", to: "R2", label: "down_revision" },
+      { from: "AV", to: "R2", dashed: true }, { from: "HD", to: "R3", dashed: true },
+      { from: "AV", to: "R3", via: [[620, 180]], label: "upgrade head:\nrun rev 3's upgrade()", at: [620, 180] },
+    ]),
+  },
+  {
+    id: "git-three-places", title: "The three places a change lives, and the commands between them", from: "git-restore and git-reset manuals (checked 2027-01-01), for the note The three places a change lives",
+    source: ` working dir ──git add──► staging ──git commit──► local repo ──git push──► GitHub
+ working dir ◄─git restore── staging ◄─git restore --staged── (last commit)
+                (discard edits)        (unstage; edits stay)       ◄─git fetch/pull── GitHub
+ git diff = working dir vs staging      git diff --staged = staging vs last commit`,
+    svg: (id) => flow(id, "Diagram: git add moves changes from the working directory to staging, git commit to the local repository, git push to GitHub; git restore --staged unstages, git restore discards working-directory edits, and git fetch or pull brings commits back from GitHub", 960, 340, [
+      { id: "WD", x: 110, y: 170, t: "working\ndirectory\n(files on disk)" },
+      { id: "ST", x: 360, y: 170, t: "staging area\n(the index)" },
+      { id: "RP", x: 610, y: 170, t: "local repo\n(commits)", shape: "cyl" },
+      { id: "GH", x: 850, y: 170, t: "GitHub\n(origin)", shape: "cyl" },
+    ], [
+      { from: "WD", to: "ST", label: "git add" },
+      { from: "ST", to: "RP", label: "git commit" },
+      { from: "RP", to: "GH", label: "git push" },
+      { from: "ST", to: "WD", fromPt: "t", toPt: "t", via: [[360, 70], [110, 70]], label: "git restore <file>\n(discard edits)", at: [235, 70] },
+      { from: "RP", to: "ST", fromPt: "b", toPt: "b", via: [[610, 275], [360, 275]], label: "git restore --staged\n(unstage)", at: [485, 275] },
+      { from: "GH", to: "RP", fromPt: "t", toPt: "t", via: [[850, 70], [610, 70]], label: "git fetch / pull", at: [730, 70] },
+    ]),
+  },
+  {
+    id: "fastapi-stack", title: "Who does what when a request reaches ChAIron's backend", from: "FastAPI docs (TestClient, Concurrency) and the note FastAPI, uvicorn, pydantic-settings: who does what",
+    source: ` browser / curl ──HTTP──► uvicorn (ASGI server, :8000)
+                                  │ ASGI
+                        ┌─ Starlette: routing, requests, responses ─┐
+   TestClient (httpx) ──┤  FastAPI: Pydantic validation, Depends(), /docs  ◄── Settings (pydantic-settings)
+   (no network)         └─ your route: GET /api/health ─────────────┘
+                                  └──► httpx.AsyncClient ──► LLM server (outgoing)`,
+    svg: (id) => flow(id, "Flowchart: a browser request goes to uvicorn, which passes it over ASGI to Starlette, then FastAPI's validation and dependencies, then the route; TestClient calls the app directly without the network; Settings come from pydantic-settings; the route uses httpx for outgoing calls to the LLM server", 960, 450, [
+      { id: "CL", x: 150, y: 60, t: "browser / curl\n(HealthBadge)" },
+      { id: "UV", x: 480, y: 60, t: "uvicorn\nASGI server on :8000" },
+      { id: "ST", x: 480, y: 170, t: "Starlette\nrouting, requests, responses" },
+      { id: "FA", x: 480, y: 270, t: "FastAPI\nPydantic validation, Depends(), /docs" },
+      { id: "RT", x: 480, y: 375, t: "your route\nGET /api/health", tone: "gold" },
+      { id: "TC", x: 150, y: 220, t: "TestClient\n(built on httpx)", tone: "violet" },
+      { id: "SE", x: 860, y: 170, t: "pydantic-settings\nSettings from .env" },
+      { id: "HX", x: 860, y: 375, t: "httpx.AsyncClient\nto the LLM server" },
+    ], [
+      { from: "CL", to: "UV", label: "HTTP" }, { from: "UV", to: "ST", label: "ASGI" }, { from: "ST", to: "FA" }, { from: "FA", to: "RT" },
+      { from: "TC", to: "ST", dashed: true, label: "no uvicorn,\nno network", at: [262, 204] },
+      { from: "SE", to: "FA", label: "Depends(get_settings)", at: [745, 222] },
+      { from: "RT", to: "HX", label: "outgoing" },
+    ], [
+      { x: 310, y: 118, w: 460, h: 312, t: "THE APP" },
+    ]),
+  },
 ];
 
 module.exports = { DIAGRAMS, NOTE_DIAGRAMS };

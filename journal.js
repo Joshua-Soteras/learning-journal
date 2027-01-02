@@ -249,8 +249,20 @@ History is kept as rows: a new rulebook version is a new row, and the old one be
               notes: `- **PK (primary key)**: identifies the row. \`UNIQUE\` plus \`NOT NULL\`, one per table.
 - **UK (unique key)**: values can't repeat across rows. Example: a link is stored only once.
 - **FK (foreign key)**: points to a key in another table, and that value must exist there.
-  - The parent (referenced) table has to exist before the child table can point at it.`,
+  - The parent (referenced) table has to exist before the child table can point at it.
+
+Two gotchas (checked in the Postgres docs, "Constraints"):
+
+- **UNIQUE allows many NULLs.** Two NULLs don't count as equal, so a \`UNIQUE\` column can hold several rows with NULL. Add \`NULLS NOT DISTINCT\` to allow only one. Other databases treat NULLs differently here (the SQL standard leaves it open), so check before relying on it
+- **A foreign key doesn't index the child column.** The parent's column always has an index (it must be a PK or UNIQUE). The child's column doesn't get one automatically. Deleting a parent row makes Postgres look through the child table for rows pointing at it, so index FK columns you delete through or join on
+
+\`\`\`sql
+CREATE TABLE products (sku text UNIQUE NULLS NOT DISTINCT);   -- one NULL at most
+CREATE INDEX ON child_table (parent_id);                      -- index the FK column yourself
+\`\`\``,
               prompts: [
+                { q: "Does declaring a foreign key create an index on the child column in Postgres?", a: "No. The referenced (parent) column is indexed because it must be a PK or UNIQUE, but the referencing column isn't. Add an index if you delete parents or join through it." },
+                { q: "Can a UNIQUE column hold two NULLs in Postgres?", a: "Yes, by default NULLs aren't equal to each other. UNIQUE NULLS NOT DISTINCT allows only one." },
                 { q: "What two constraints does a PRIMARY KEY combine?", a: "UNIQUE and NOT NULL." },
                 { q: "How is a UNIQUE key different from a primary key?", a: "A table has one primary key, which identifies the row; it can have many UNIQUE keys, which only stop values repeating (and can allow NULL)." },
                 { q: "Why must the parent table be created before a table with a foreign key to it?", a: "The foreign key references the parent's key; it can't point at a table that doesn't exist yet." },
@@ -288,11 +300,27 @@ Docs: postgresql.org/docs/current/ddl-constraints.html`,
 - **RESTRICT**: refused. In Hexmoire, \`documents\` holds the id the other tables reference; you can't delete a document until the rows linked to it are deleted first.
 - **CASCADE**: the delete goes through, and every row that points to it is deleted too.
 
-Hexmoire uses **RESTRICT**: deleting rules history by accident would be worse than an error.`,
+Hexmoire uses **RESTRICT**: deleting rules history by accident would be worse than an error.
+
+The full list (checked in the Postgres docs, CREATE TABLE and "Constraints"):
+
+| Action | Delete the parent row and… |
+| --- | --- |
+| \`NO ACTION\` (the default) | error if child rows still point at it. The check can be **deferred** to the end of the transaction, so a later statement can fix things first |
+| \`RESTRICT\` | error, straight away. Can't be deferred: stricter than NO ACTION |
+| \`CASCADE\` | the child rows are deleted too |
+| \`SET NULL\` | the children's FK column becomes NULL (it must allow NULL) |
+| \`SET DEFAULT\` | the children's FK column gets its default. That default must exist in the parent table, or the delete fails |
+
+<<diagram:fk-on-delete>>
+
+- Leaving out \`ON DELETE\` gives NO ACTION. Unless the constraint is deferred, it behaves like RESTRICT in practice
+- The same options exist for \`ON UPDATE\` (when the parent's key value changes)`,
               asked: [
                 { q: "What is RESTRICT vs CASCADE?", a: "RESTRICT refuses to delete a row others point to. CASCADE deletes the dependents too." },
               ],
               prompts: [
+                { q: "What's the difference between ON DELETE NO ACTION and RESTRICT?", a: "Both refuse the delete while children exist. NO ACTION (the default) can be deferred to the end of the transaction; RESTRICT is checked immediately and can't be deferred." },
                 { q: "You delete a document that has versions. What happens under RESTRICT? Under CASCADE?", a: "RESTRICT: the delete is refused. CASCADE: the document and all its versions are deleted." },
                 { q: "Which one does Hexmoire use, and why?", a: "RESTRICT, so history can't be wiped out by one accidental delete." },
               ],
@@ -441,8 +469,26 @@ docker compose exec db psql -U hexmoire -d hexmoire -c "INSERT INTO documents (k
               date: "2026-12-21", project: "Hexmoire",
               notes: `ACID is how a database handles transactions: **A**tomic, **C**onsistent, **I**solated, **D**urable.
 
-\`BEGIN\` / \`COMMIT\` / \`ROLLBACK\` group statements so they all succeed or all undo. That's the A.`,
+\`BEGIN\` / \`COMMIT\` / \`ROLLBACK\` group statements so they all succeed or all undo. That's the A.
+
+The other three letters:
+
+- **C**onsistent: a transaction moves the database from one valid state to another. Every constraint (NOT NULL, UNIQUE, FK, CHECK) holds at the end, or the whole transaction is rejected
+- **I**solated: transactions running at the same time don't see each other's half-finished work. How strictly is set by the **isolation level**
+- **D**urable: once \`COMMIT\` returns, the change survives a crash or a power cut
+
+Example: moving a rule from one document version to another is two statements (delete the old link, insert the new one). Inside one transaction, nobody ever sees the rule linked to neither or both.
+
+\`\`\`sql
+BEGIN;
+DELETE FROM links WHERE id = 1;
+INSERT INTO links (rule_id, version_id) VALUES (7, 2);
+COMMIT;      -- or ROLLBACK; and neither change happened
+\`\`\`
+
+How Postgres delivers each letter is still in Open questions ("ACID in Postgres").`,
               prompts: [
+                { q: "What do the C, I and D in ACID mean?", a: "Consistent: constraints hold after every transaction. Isolated: concurrent transactions don't see each other's unfinished work. Durable: once COMMIT returns, the change survives a crash." },
                 { q: "What does ACID stand for?", a: "Atomic, Consistent, Isolated, Durable." },
                 { q: "Which statements make a group of changes atomic?", a: "BEGIN … COMMIT, or ROLLBACK to undo all of them." },
               ],
@@ -669,8 +715,20 @@ Other top-level keys: \`networks\`, \`configs\`, \`secrets\`. Validate the file 
               notes: `- A **named volume** keeps data outside the container, so it survives the container being removed.
 - Postgres 18 images keep data under \`/var/lib/postgresql\` (the path changed in 18; check the image docs).
 - A **bind mount** maps a host file or folder into the container. It needs an absolute path, which is why \`$(pwd)\` is used with \`docker run\`.
-- \`:ro\` mounts read-only.`,
+- \`:ro\` mounts read-only.
+
+Checked in the official image's source (docker-library/postgres): in 18+, \`PGDATA\` is \`/var/lib/postgresql/18/docker\` and the image's \`VOLUME\` moved from \`/var/lib/postgresql/data\` up to \`/var/lib/postgresql\`.
+
+- So for 18, mount the volume at \`/var/lib/postgresql\`, not \`.../data\` (the path for 17 and older)
+- The data sits in a folder per major version, so a later \`pg_upgrade\` can keep the old and new versions side by side on one mount
+- An 18 container **refuses to start** if it finds old-layout data. Upgrading the image doesn't upgrade the data: dump and restore into a fresh volume, or run \`pg_upgrade\`
+
+\`\`\`yml
+volumes:
+  - pgdata:/var/lib/postgresql     # Postgres 18+
+\`\`\``,
               prompts: [
+                { q: "Where do you mount the data volume for the postgres:18 image, and why did it change?", a: "At /var/lib/postgresql. In 18+ PGDATA became /var/lib/postgresql/18/docker (one folder per major version), so pg_upgrade can work on a single mount." },
                 { q: "Named volume vs bind mount?", a: "A named volume is storage Docker manages (survives the container). A bind mount maps a specific host path into the container." },
                 { q: "Why does `docker run -v` use `$(pwd)` for a bind mount?", a: "Bind mounts need an absolute path; $(pwd) builds one." },
                 { q: "Where does Postgres 18 keep its data inside the container?", a: "Under /var/lib/postgresql (changed in Postgres 18)." },
@@ -681,7 +739,11 @@ Other top-level keys: \`networks\`, \`configs\`, \`secrets\`. Validate the file 
               date: "2026-12-18", project: "Hexmoire",
               notes: `- \`127.0.0.1:5432:5432\` publishes container port 5432 on host port 5432, **on this machine only** (loopback).
 - Format: \`host_ip:host_port:container_port\`.
-- One program per port at a time: the throwaway test database used 5433 so it didn't clash with the real one on 5432. If another Postgres (e.g. a different project's) holds 5432, stop it first.`,
+- One program per port at a time: the throwaway test database used 5433 so it didn't clash with the real one on 5432. If another Postgres (e.g. a different project's) holds 5432, stop it first.
+
+- Without an IP (\`"5432:5432"\`), Docker publishes on **every** network interface (\`0.0.0.0\`), so other machines on the network can reach it. \`docker compose ps\` then shows \`0.0.0.0:5432->5432/tcp\`. Databases get the \`127.0.0.1:\` prefix
+- \`"5432"\` alone: Docker picks a random free host port. \`docker compose port db 5432\` tells you which (checked in the Compose networking docs)
+- Check what's holding a port on the Mac: \`lsof -i :5432\``,
               prompts: [
                 { q: "What does `127.0.0.1:5432:5432` mean?", a: "Publish container port 5432 on host port 5432, reachable only from this machine (loopback)." },
                 { q: "Why did the test container use `-p 5433:5432`?", a: "Port 5432 on the host was already taken by the main database; one program per port." },
@@ -692,11 +754,26 @@ Other top-level keys: \`networks\`, \`configs\`, \`secrets\`. Validate the file 
               date: "2026-12-24", project: "Hexmoire", commits: ["04d6a9a"],
               notes: `- The database password lives in \`.env\`, which git ignores.
 - Compose reads \`.env\` from the compose file's folder.
-- \`.env.example\` is committed: it tells someone who clones the repo which variables to supply, with placeholders instead of secrets.`,
+- \`.env.example\` is committed: it tells someone who clones the repo which variables to supply, with placeholders instead of secrets.
+
+Two different things are both called "env files" (checked in the Compose docs, "Environment variables"):
+
+| | \`.env\` in the project folder | \`env_file:\` under a service |
+| --- | --- | --- |
+| What it feeds | **Compose itself**: fills \`$\{VAR}\` placeholders in the compose file (interpolation) | **The container**: every line becomes an environment variable inside it |
+| Reaches the container? | Only if the compose file passes it on, e.g. \`POSTGRES_PASSWORD: $\{POSTGRES_PASSWORD}\` | Yes, directly |
+
+<<diagram:env-two-jobs>>
+
+- Where Compose looks for \`.env\`: \`--project-directory\` if given, else the folder of the first \`-f\` file, else the current folder
+- When filling placeholders, your shell's variables win over \`.env\`. \`--env-file other.env\` replaces \`.env\`
+- Inside the container: \`environment:\` wins over \`env_file:\`, which wins over the image's \`ENV\`
+- \`docker compose config --environment\` shows which values Compose actually used`,
               asked: [
                 { q: "What is .env.example for?", a: "It lists the variables someone who clones the repo must supply, without the secrets." },
               ],
               prompts: [
+                { q: "What's the difference between the .env file and env_file: in Compose?", a: ".env feeds Compose's own $\{VAR} interpolation in the compose file; env_file: loads variables into a container's environment." },
                 { q: ".env vs .env.example: which is committed, and why?", a: ".env.example is committed (placeholders only, documents what's needed). .env holds real secrets and is git-ignored." },
                 { q: "Where does Compose look for .env?", a: "In the compose file's folder." },
               ],
@@ -718,8 +795,23 @@ docker compose logs db  # read Postgres's output (db = the service name)
 docker compose down     # stop and remove containers, keep the data
 \`\`\`
 
-- \`up\` creates whatever is missing; \`-d\` (detach) runs it in the background. Without \`-d\`, logs stream into the terminal.`,
+- \`up\` creates whatever is missing; \`-d\` (detach) runs it in the background. Without \`-d\`, logs stream into the terminal.
+
+What each command keeps (checked in the Compose docs, "Getting started"):
+
+| Command | Containers | Named volume (the data) | Network |
+| --- | --- | --- | --- |
+| \`docker compose stop\` | stopped, kept | kept | kept |
+| \`docker compose start\` | started again | kept | kept |
+| \`docker compose down\` | removed | **kept** | removed |
+| \`docker compose down -v\` | removed | **deleted** | removed |
+
+<<diagram:compose-lifecycle>>
+
+- \`down\` throws away each container's writable layer. Only what's in a volume survives
+- \`up -d --wait\` returns once the services are running, or healthy if they have a healthcheck`,
               prompts: [
+                { q: "What's the difference between docker compose stop, down and down -v?", a: "stop keeps the containers (just stopped). down removes containers and the network but keeps named volumes. down -v also deletes the named volumes, so the data is gone." },
                 { q: "What does `-d` do in `docker compose up -d`?", a: "Detach: runs containers in the background instead of streaming logs to the terminal." },
                 { q: "In `docker compose logs db`, what is `db`?", a: "The service name from the compose file." },
               ],
@@ -797,12 +889,25 @@ healthcheck:
 
 - \`pg_isready\` exits 0 when the server accepts connections.
 - \`docker compose up -d --wait\` blocks until the service is healthy.
-- Proof (12-24): a fresh volume (\`down -v\`, then \`up -d --wait\`) went healthy in about 5 seconds with all four tables present.`,
+- Proof (12-24): a fresh volume (\`down -v\`, then \`up -d --wait\`) went healthy in about 5 seconds with all four tables present.
+
+Making another service wait for it (pattern from the Compose docs):
+
+\`\`\`yml
+services:
+  app:
+    depends_on:
+      db:
+        condition: service_healthy   # start app only once db's healthcheck passes
+\`\`\`
+
+- Plain \`depends_on: [db]\` only waits for the db container to **start**, not to be ready. \`condition: service_healthy\` is what makes the healthcheck matter to other services`,
               asked: [
                 { q: "What is a container healthcheck?", a: "A command Docker runs inside the container on a repeating timer to decide if the program works; Docker records the result as a status." },
                 { q: "What is --wait?", a: "A flag for docker compose up that blocks until the services are healthy." },
               ],
               prompts: [
+                { q: "How do you make one Compose service wait until the database is actually ready?", a: "Give db a healthcheck, and in the other service use depends_on: db: condition: service_healthy. Plain depends_on only waits for the container to start." },
                 { q: "Why isn't 'running' the same as 'ready' for Postgres?", a: "The process starts in a second but needs a few more seconds to set up before it accepts connections." },
                 { q: "Which program does the Postgres healthcheck use, and what does it report?", a: "pg_isready: exits 0 when the server accepts connections." },
                 { q: "What does `docker compose up -d --wait` add?", a: "It blocks until the services report healthy." },
@@ -816,12 +921,27 @@ healthcheck:
 - YAML has no keywords. Compose defines the keys it accepts: \`test\`, \`interval\`, \`timeout\`, \`retries\`, \`start_period\` (and \`start_interval\`). An unknown key is an error.
 - \`CMD-SHELL\` and \`pg_isready\` are **values**, not keys. \`CMD-SHELL\` runs the next string through a shell (others: \`CMD\`, \`NONE\`).
 - \`$$\` stops Compose from expanding a variable, so the container's shell does it instead.
-- \`-h localhost\` makes the check go over the network, like the Python app will.`,
+- \`-h localhost\` makes the check go over the network, like the Python app will.
+
+Checked in Compose's own source and tests:
+
+- \`start_period\`: a grace period while the app boots. Failed checks during it don't count toward \`retries\`; the first success ends it
+- \`start_interval\`: how often to check **during** \`start_period\`. It needs \`start_period\`: without it Compose stops with "healthcheck.start_interval requires healthcheck.start_period to be set"
+- After the start period, checks run every \`interval\` again
+
+\`\`\`yml
+healthcheck:
+  test: ["CMD-SHELL", "pg_isready -h localhost -U $$POSTGRES_USER"]
+  interval: 30s        # steady state
+  start_period: 10s    # boot grace
+  start_interval: 1s   # quick checks while booting, so --wait returns sooner
+\`\`\``,
               asked: [
                 { q: "Where does the healthcheck go?", a: "Under the service, lined up with volumes:, not at the top level." },
                 { q: "Is healthcheck a keyword?", a: "YAML has no keywords; Compose defines the keys it accepts. healthcheck is one of them." },
               ],
               prompts: [
+                { q: "What does start_interval do, and what does it need?", a: "It sets how often the healthcheck runs during start_period, so a service is marked healthy sooner. It requires start_period; Compose rejects it alone." },
                 { q: "Why write `$$POSTGRES_USER` instead of `$POSTGRES_USER` in a healthcheck?", a: "$$ stops Compose expanding it from the host, so the container's shell expands it." },
                 { q: "Name the healthcheck keys.", a: "test, interval, timeout, retries, start_period (and start_interval)." },
                 { q: "Is `CMD-SHELL` a key?", a: "No, it's a value: the first item of the test list, meaning 'run the next string through a shell'." },
@@ -1716,8 +1836,24 @@ It isn't "be a rebel" advice. It's a progression of mastery, and it replaces the
           notes: `\`git pull\` is two commands:
 
 - \`git fetch\`: download new commits from the remote.
-- \`git merge\`: integrate them into the local branch.`,
+- \`git merge\`: integrate them into the local branch.
+
+Checked in the git-pull manual: "fetch + merge" is the old picture. \`git pull\` runs \`git fetch\`, then integrates the remote branch in one of four ways:
+
+| Command | After the fetch |
+| --- | --- |
+| \`git pull --ff-only\` | Fast-forward only: moves your branch up to the remote's tip. Fails if you have local commits the remote doesn't. The manual lists this as the **default** when you haven't chosen one (older git merged instead) |
+| \`git pull --rebase\` | Replays your local commits on top of the remote's |
+| \`git pull --no-rebase\` | \`git merge\`: makes a merge commit if both sides moved |
+| \`git pull --squash\` | \`git merge --squash\` |
+
+<<diagram:git-pull-modes>>
+
+- Choose once: \`git config pull.rebase true\` (always rebase) or \`git config pull.ff only\` (only fast-forward)
+- A conflict you don't want to deal with: \`git merge --abort\` or \`git rebase --abort\` puts things back
+- Nothing local to keep (e.g. on \`main\` right after a PR merged)? The fast-forward just works`,
           prompts: [
+            { q: "Your branch and the remote have both moved, and you run git pull with nothing configured. What happens?", a: "With the current default (--ff-only) it refuses, because a fast-forward isn't possible. Pick --rebase or --no-rebase (merge), or set pull.rebase." },
             { q: "Which two commands make up `git pull`?", a: "git fetch, then git merge." },
           ],
         },

@@ -537,7 +537,20 @@ Backed by: separate code from data; stateless containers (anything that must sur
 
 **Learned:** plain Pydantic skips validators for **default** values, but pydantic-settings validates defaults, so the default \`./data\` gets resolved too.
 
-Checked with a one-off script: paths right from \`backend/\`; the read-only write refused with "attempt to write a readonly database"; the 7 existing tests pass; Pyright clean. No saved tests yet, not committed.`,
+Checked with a one-off script: paths right from \`backend/\`; the read-only write refused with "attempt to write a readonly database"; the 7 existing tests pass; Pyright clean. No saved tests yet, not committed.
+
+Checked in the pydantic-settings docs ("Validation of default values"): right. \`BaseSettings\` has \`validate_default=True\`; a plain \`BaseModel\` doesn't.
+
+\`\`\`python
+class M(BaseModel):
+    port: int = "oops"        # no error: defaults aren't checked
+
+class S(BaseSettings):
+    port: int = "oops"        # ValidationError at S() (unless PORT is set)
+\`\`\`
+
+- Turn it off per class with \`SettingsConfigDict(validate_default=False)\`, or per field with \`Field(validate_default=False)\`
+- A plain model can opt in per field: \`Field(default=..., validate_default=True)\``,
           prompts: [
             { q: "Does a Pydantic field_validator run on a field's default value?", a: "Plain Pydantic skips defaults unless told to; pydantic-settings validates defaults, so ChAIron's default ./data is resolved too." },
             { q: "What does a leading underscore on a parameter name signal?", a: "That it's unused on purpose; it also clears Pyright's unused-variable hint." },
@@ -665,11 +678,19 @@ uvx pyright backend/app backend/tests
 \`\`\`
 
 - Changes \`pyproject.toml\`?: \`uvx pyright\`: No · \`uv add --dev pyright\`: Yes
-- **Same version for everyone?**: \`uvx pyright\`: No, whatever is latest · \`uv add --dev pyright\`: Yes, pinned in \`uv.lock\`
+- **Same version for everyone?**: \`uvx pyright\`: No: the latest on the first run, then the cached copy (see below) · \`uv add --dev pyright\`: Yes, pinned in \`uv.lock\`
 - **Good for**: \`uvx pyright\`: Trying a tool, one-off checks · \`uv add --dev pyright\`: Tools the project relies on (tests, CI)
 
-Pyright as a project tool makes sense once CI exists (issue #8).`,
+Pyright as a project tool makes sense once CI exists (issue #8).
+
+Checked in the uv docs ("Tools"):
+
+- First run: \`uvx pyright\` uses the latest version. After that it reuses the **cached** copy until you ask for another version or the cache is cleared. So "latest" quietly becomes "whatever I had last time"
+- \`uvx pyright@latest\`: fetch the newest and refresh the cache
+- \`uvx ruff@0.6.0\`: one exact version (the docs' example)
+- \`uvx --from 'ruff==0.6.0' ruff check\`: when the command's name differs from the package's, or to avoid the \`@\` syntax`,
           prompts: [
+            { q: "Does uvx always run the newest version of a tool?", a: "No. The first run gets the latest; later runs reuse the cached version. Use tool@latest to refresh, or tool@1.2.3 for an exact version." },
             { q: "When would you use `uvx` instead of `uv add --dev`?", a: "For a one-off check or trying a tool; uvx doesn't touch pyproject.toml. Use uv add --dev for tools the project relies on, so the version is pinned." },
             { q: "What's the JavaScript equivalent of uvx?", a: "npx." },
           ],
@@ -1821,8 +1842,21 @@ Principle: content-addressed storage (identical data stored once). See "What git
 - **Fail fast:** pydantic-settings turns \`.env\` values into typed settings, so a bad config fails at **startup**, not in the middle of a request
 - In M1: \`RawTxn\` and the profile (\`BankProfile\`) are Pydantic models, so a typo in a TOML profile or a float amount fails before the import starts
 
-Principles: fail fast · single source of truth (one class defines validation, docs and the schema) · never trust LLM output, just like a user's form submission.`,
+Principles: fail fast · single source of truth (one class defines validation, docs and the schema) · never trust LLM output, just like a user's form submission.
+
+How much does Pydantic convert? Checked in the Pydantic docs ("Conversion Table", "Strict Mode"), for \`amount: int\`:
+
+| Input | Default (lax) mode | Strict mode |
+| --- | --- | --- |
+| \`7\` | \`7\` | \`7\` |
+| \`"7"\` | \`7\` (a string holding a whole number is converted) | error |
+| \`7.0\` | \`7\` (a zero fractional part is allowed) | error |
+| \`7.95\` or \`"7.95"\` | error: "got a number with a fractional part" | error |
+
+- Lax mode is the default, and it's what makes \`.env\` work: every environment value arrives as a string
+- Strict mode: \`model_validate(data, strict=True)\`, \`ConfigDict(strict=True)\` for a model, or \`Field(strict=True)\` for one field. Useful where a string sneaking in means a bug upstream`,
           prompts: [
+            { q: "In Pydantic's default mode, what happens to '7', 7.0 and 7.95 for an int field?", a: "'7' → 7 and 7.0 → 7 (converted); 7.95 is rejected (fractional part). In strict mode only a real int is accepted." },
             { q: "Does Python enforce type hints when the code runs?", a: "No: they're only labels. Pydantic enforces them." },
             { q: "Why validate a .env file at startup?", a: "A bad config fails immediately instead of mid-request (fail fast)." },
             { q: "Which inputs to ChAIron should be validated at the border?", a: "HTTP requests, .env settings, CSV files and profiles, and LLM output." },
@@ -1984,12 +2018,24 @@ Philosophies:
           {
             id: "ch-pragma-wal", label: "WAL mode", title: "journal_mode = WAL: reads during writes",
             date: "2026-12-29", project: "ChAIron",
-            notes: `- Default mode: a write locks the whole file, so readers wait
+            notes: `- Default mode (rollback journal): readers can keep reading while a writer prepares its changes, but to **commit**, the writer needs the whole file to itself. It waits for current readers to finish, and new readers wait for it (checked in sqlite.org/lockingv3.html)
 - **WAL** (write-ahead log): new writes go to a side file (\`chairon.db-wal\`) first, and readers keep reading the main file. Readers and one writer run at the same time
 - Matters for ChAIron: background categorization writes while the dashboard reads
 - **Saved in the database file**: set once, stays on. Unlike \`foreign_keys\`
-- Creates two extra files next to the database: \`chairon.db-wal\` and \`chairon.db-shm\`. Back up all three (or close the app first)`,
+- Creates two extra files next to the database: \`chairon.db-wal\` and \`chairon.db-shm\`. Back up all three (or close the app first)
+
+<<diagram:wal-vs-rollback>>
+
+More from sqlite.org/wal.html:
+
+- **Still one writer at a time**: there's one WAL file, so two writers queue. But readers never block the writer and the writer never blocks readers
+- **Checkpoint**: every so often SQLite copies the WAL's pages back into the main file. It happens automatically (by default when the WAL reaches about 1,000 pages)
+- **Checkpoint starvation**: a checkpoint can't reset the WAL while a reader still needs it. If some reader is **always** open, \`chairon.db-wal\` keeps growing. Keep read transactions short
+- **Same computer only**: WAL shares memory between connections (the \`-shm\` file), so it doesn't work on a network drive. Fine for a local-first app; a reason not to keep \`data/\` on a network share
+- Costs: a little slower (1–2%) for read-only use, and poor for huge transactions (about 100 MB or more)`,
             prompts: [
+              { q: "In WAL mode, what is a checkpoint, and what stops it finishing?", a: "Copying the WAL's pages back into the main database file. A reader that is still using the WAL stops it resetting the file; if a reader is always open, the WAL grows without limit." },
+              { q: "Why doesn't WAL work on a network drive?", a: "Connections coordinate through shared memory (the -shm file), which processes on different machines can't share." },
               { q: "What does WAL mode let SQLite do that the default mode doesn't?", a: "Readers keep reading while one writer writes, because writes go to a side file first." },
               { q: "Which files must you back up for a SQLite database in WAL mode?", a: "chairon.db, chairon.db-wal and chairon.db-shm (or close the app first)." },
             ],
@@ -2007,7 +2053,9 @@ Philosophies:
 
 The read-only engine does **not** set \`journal_mode = WAL\`: changing it counts as a write, and that connection can't write.
 
-A write through it fails with "attempt to write a readonly database".`,
+A write through it fails with "attempt to write a readonly database".
+
+Does \`mode=ro\` work on a WAL database? Checked in sqlite.org/wal.html ("Read-Only Databases"): yes, as long as the \`-wal\` and \`-shm\` files already exist, **or** the folder is writable so SQLite can create them. ChAIron's \`data/\` folder is writable, so the read-only engine is fine. It could fail on a copy of the database in a read-only place (say, a read-only backup mount) without its \`-wal\`/\`-shm\` files.`,
             prompts: [
               { q: "What are the two locks on ChAIron's read-only connection?", a: "mode=ro in the URL, and PRAGMA query_only = ON." },
               { q: "Why doesn't the read-only engine set journal_mode = WAL?", a: "Changing journal_mode is a write, and that connection can't write." },
@@ -2037,8 +2085,27 @@ def _set_rw_pragmas(dbapi_connection, _connection_record):
 
 Both are **registration**: "SQLAlchemy, call this every time you open a connection." Same idea as \`@field_validator\` (see decorators).
 
-Principle: automate settings that must never be forgotten. No code path can skip a listener.`,
+Principle: automate settings that must never be forgotten. No code path can skip a listener.
+
+Checked in the SQLAlchemy 2.0 SQLite dialect docs ("Foreign Key Support"):
+
+- \`PRAGMA foreign_keys = ON\` must run on **every** connection before it's used, including the one \`create_all()\` uses. The docs recommend exactly this \`"connect"\` listener
+- Gotcha: Python's \`sqlite3\` driver **won't apply** \`PRAGMA foreign_keys\` while a transaction is open. The docs suggest Python 3.12's \`autocommit=False\` mode (\`connect_args={"autocommit": False}\`) for proper transactions; if the engine ever uses it, the listener has to switch autocommit on around the PRAGMA, as the docs' version does:
+
+\`\`\`python
+def _set_rw_pragmas(dbapi_connection, _connection_record):
+    ac = dbapi_connection.autocommit
+    dbapi_connection.autocommit = True      # no open transaction while setting PRAGMAs
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys = ON")
+    cursor.execute("PRAGMA journal_mode = WAL")
+    cursor.close()
+    dbapi_connection.autocommit = ac
+\`\`\`
+
+- In the driver's default (legacy) mode, no transaction is open when a connection is made, so the simpler version works. Either way, the \`account_id = 999\` test is the proof`,
             prompts: [
+              { q: "Why might PRAGMA foreign_keys = ON silently not apply in a connect listener?", a: "The sqlite3 driver won't set it while a transaction is open, e.g. with autocommit=False. The SQLAlchemy docs' listener sets autocommit=True around the PRAGMA, then restores it." },
               { q: "Why does db.py use `event.listen(...)` instead of `@event.listens_for(...)`?", a: "The engine is created inside a factory at runtime; the decorator form needs the engine to exist when the module loads." },
               { q: "Why use a 'connect' listener for PRAGMAs instead of setting them once?", a: "The pool opens new connections on its own, and per-connection PRAGMAs reset each time; the listener runs on every one." },
             ],
@@ -2126,7 +2193,11 @@ Principles: the simplest tool that meets the requirements (SQLite "competes with
 
 Every migration has \`upgrade()\` (apply the change) and \`downgrade()\` (undo it).
 
-**Why not just edit the database?** Every machine (my Mac, Docker, CI, a test's temp database) must end up with the same tables. Running the same chain of files in order guarantees that; hand edits don't.`,
+**Why not just edit the database?** Every machine (my Mac, Docker, CI, a test's temp database) must end up with the same tables. Running the same chain of files in order guarantees that; hand edits don't.
+
+<<diagram:alembic-chain>>
+
+What \`alembic upgrade head\` actually does: read the revision stored in \`alembic_version\`, find the files after it by following the \`down_revision\` links, run each one's \`upgrade()\` in order, and update \`alembic_version\` after each step. \`downgrade -1\` runs the current file's \`downgrade()\` and moves the pointer back one.`,
             prompts: [
               { q: "What is a database migration?", a: "A small versioned file describing one change to the schema, with upgrade() and downgrade()." },
               { q: "How does the database know which migrations it already has?", a: "Alembic stores the current revision in the alembic_version table." },
@@ -2203,11 +2274,34 @@ alembic <command> → alembic.ini (where things are) → env.py (connect + compa
           {
             id: "ch-alembic-gotchas", label: "Alembic + SQLite traps", title: "Alembic with SQLite: three things to know",
             date: "2026-12-30", project: "ChAIron", commits: ["8490f0b"],
-            notes: `- **Non-transactional DDL.** Alembic logs "Will assume non-transactional DDL" for SQLite: a migration that fails halfway may leave some tables behind. Keep migrations small; back up the \`.db\` before upgrading real data
-- **Autogenerate misses changes inside a CHECK constraint.** It compares tables, columns and constraint names, not the expression inside. Write those migrations by hand
+            notes: `- **Non-transactional DDL.** Alembic logs "Will assume non-transactional DDL" for SQLite: a migration that fails halfway may leave some tables behind. Keep migrations small; back up the \`.db\` before upgrading real data. (SQLite itself can roll back DDL; the SQLAlchemy docs explain that Python's \`sqlite3\` driver, in its default legacy mode, doesn't send BEGIN before CREATE/ALTER, so each statement commits on its own)
+- **Autogenerate misses CHECK constraints.** Checked in the Alembic docs ("What does Autogenerate Detect"): it's worse than I wrote. By default it doesn't compare CHECK constraints **at all**, so adding, removing or changing one produces nothing. Alembic 1.19 added an opt-in plugin (\`alembic.ext.checkconstraint_byname\`) that notices **named** CHECKs being added or removed, but it never notices a changed expression. Write those migrations by hand
 - **Tests build their database with the real migrations** (\`tests/conftest.py\`), not \`Base.metadata.create_all()\`. So the tests check what actually builds the real database: a broken migration fails the tests
-- \`alembic check\` compares against the **real** database file. If my local \`data/chairon.db\` is behind head, it fails until I run \`alembic upgrade head\` (hit this on #4)`,
+- \`alembic check\` compares against the **real** database file. If my local \`data/chairon.db\` is behind head, it fails until I run \`alembic upgrade head\` (hit this on #4)
+
+More from the Alembic docs (the autogenerate and batch pages):
+
+- **Renames look like drop + add.** A renamed table or column comes out as "drop the old, add the new", which would throw the data away. Edit it into a rename by hand
+- **Unnamed constraints can't be tracked.** Give every constraint a name, ideally through a naming convention on the metadata, set once:
+
+\`\`\`python
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention={
+        "ix": "ix_%(column_0_label)s",
+        "uq": "uq_%(table_name)s_%(column_0_name)s",
+        "ck": "ck_%(table_name)s_%(constraint_name)s",
+        "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+        "pk": "pk_%(table_name)s",
+    })
+\`\`\`
+
+- **Batch mode drops unnamed CHECK constraints.** With \`render_as_batch=True\`, a SQLite change rebuilds the table ("move and copy", below). The new table is copied from the reflected old one, and **unnamed** CHECKs aren't carried over (Alembic 1.20+ warns; before that it was silent). **Named** CHECKs are kept (since 1.7). One more reason to name them
+- Dropping or renaming a column that a named CHECK mentions: drop that CHECK first, in the same batch. Alembic can't link a reflected CHECK to its column
+
+<<diagram:batch-recreate>>`,
             prompts: [
+              { q: "Does Alembic autogenerate detect a changed CHECK constraint?", a: "No. By default it doesn't compare CHECK constraints at all; the opt-in plugin (1.19+) only sees named CHECKs being added or removed, never an expression change. Write it by hand." },
+              { q: "What happens to CHECK constraints when Alembic batch mode rebuilds a SQLite table?", a: "Named ones are kept (1.7+); unnamed ones are dropped (with a warning since 1.20). Name constraints, e.g. with a MetaData naming convention." },
               { q: "Why keep SQLite migrations small?", a: "SQLite DDL isn't transactional under Alembic: a failure halfway can leave partial changes." },
               { q: "What change will autogenerate not detect?", a: "A change inside a CHECK constraint's expression. Write it by hand." },
               { q: "Why do ChAIron's tests run the real migrations instead of create_all()?", a: "So they test exactly what builds the real database; a broken migration fails the tests." },
@@ -2415,11 +2509,18 @@ async with httpx.AsyncClient() as client:
 
 # httpx also has a blocking mode
 r = httpx.get("http://localhost:11434/api/tags")
-\`\`\``,
+\`\`\`
+
+Three things checked in the httpx and FastAPI docs:
+
+- **Timeouts**: httpx gives up after **5 seconds** by default (connect, read, write and waiting for a pooled connection). \`requests\` has no default timeout: without \`timeout=\` it can wait forever. A local LLM can be slow, so set it on purpose: \`httpx.AsyncClient(timeout=60.0)\`; \`timeout=None\` turns it off
+- **Reuse one client**: a \`Client\` / \`AsyncClient\` keeps a pool of open connections. A new client per request throws that away. One client per app (or per job), closed at shutdown
+- **FastAPI and blocking code**: a plain \`def\` route runs in a threadpool, so \`requests\` inside it won't freeze the server. Inside an \`async def\` route it would. The precise rule: no blocking calls inside \`async def\``,
             asked: [
               { q: "Why did Hexmoire use requests then?", a: "Its fetch.py is a script that runs top to bottom and exits: nothing else is waiting, so a blocking call is fine. ChAIron is an async FastAPI server, so it uses httpx." },
             ],
             prompts: [
+              { q: "What's httpx's default timeout, and requests'?", a: "httpx: 5 seconds on connect, read, write and pool. requests: none; it can wait forever unless you pass timeout=." },
               { q: "Explain blocking vs async HTTP with the waiter analogy.", a: "Blocking: the waiter stands at the kitchen until one table's food is ready, and everyone waits. Async: the waiter places the order, serves others, and comes back when it's ready." },
               { q: "Why did httpx appear when requests already existed?", a: "requests predates async/await and never became async; httpx keeps its style and adds async (and HTTP/2)." },
             ],
@@ -2482,8 +2583,15 @@ Revisit when adding the \`ollama\`/\`openai\` libraries, or if Starlette sets a 
 - **pydantic-settings**: reads \`.env\` and environment variables into a typed \`Settings\` class that FastAPI can hand to routes
 - **httpx**: outgoing HTTP (pinging the LLM server) and the engine under \`TestClient\`
 
-Issue #2's files: \`core/config.py\`, \`llm/health.py\`, \`api/health.py\`, \`main.py\`.`,
+Issue #2's files: \`core/config.py\`, \`llm/health.py\`, \`api/health.py\`, \`main.py\`.
+
+<<diagram:fastapi-stack>>
+
+- uvicorn speaks **ASGI**, the standard interface between async Python servers and apps, so another ASGI server could replace it
+- \`TestClient\` skips uvicorn and the network: it hands requests straight to the app, in the same process (FastAPI docs). Its default base URL is \`http://testserver\`
+- \`async def\` routes run on the event loop. Plain \`def\` routes run in a **threadpool**, so blocking code in them doesn't freeze the server. Blocking code inside an \`async def\` route does (FastAPI docs, "Concurrency and async / await")`,
             prompts: [
+              { q: "How does FastAPI run a route declared with plain def instead of async def?", a: "In a threadpool, so blocking I/O in it doesn't block the event loop. Blocking calls inside an async def route do block it." },
               { q: "What does FastAPI add on top of Starlette?", a: "Pydantic validation, dependency injection (Depends) and the automatic /docs page." },
               { q: "uvicorn vs FastAPI in one line?", a: "uvicorn is the server listening on the port (front door); FastAPI is the app that handles requests (kitchen)." },
             ],
@@ -2496,7 +2604,9 @@ Issue #2's files: \`core/config.py\`, \`llm/health.py\`, \`api/health.py\`, \`ma
 - The app is healthy even with no model: "no model" means **reduced mode**, not a broken app (ADR-0009)
 - The \`db\` part says \`not_configured\` until issue #3 wires up the database
 - Pyright caught \`client\` possibly being \`None\` in \`llm/health.py\`
-- Issue #2 stays open until \`develop\` → \`main\` at the end of M0 ("Closes #2" fires then)`,
+- Issue #2 stays open until \`develop\` → \`main\` at the end of M0 ("Closes #2" fires then)
+
+Correction (GitHub docs, see "Closes #1 only fires on the default branch"): a \`Closes #2\` in the description of a PR into \`develop\` is ignored; it doesn't wait for later. Issue #2 closes at the develop → main merge only if **that** PR's description (or a commit message that lands on \`main\`) says \`Closes #2\`. (Since 2026-12-31 \`develop\` is the default branch, so PRs into it close their issues directly.)`,
             prompts: [
               { q: "What does ChAIron's /api/health return while Ollama is off?", a: "200 OK with reduced_mode: true. The app still works without a model." },
               { q: "Why doesn't merging PR #14 into develop close issue #2?", a: "'Closes #2' only fires when the change reaches the default branch, main." },
@@ -3006,7 +3116,7 @@ Principle: **make the unit part of the name and the type** so it can't be lost.`
 - The exact \`decimal\` extension isn't in the standard build (CLI only), so Python's \`sqlite3\` doesn't have it, and text numbers don't sort or \`SUM()\` normally
 - SQLite has **no money type and no units**: \`101\` is just 101
 
-Verdict: \`INTEGER\` cents, as ADR-0006 already said; the docs agree. (Unverified, from memory: SQLAlchemy's \`Numeric\` warns that SQLite has no native Decimal.)
+Verdict: \`INTEGER\` cents, as ADR-0006 already said; the docs agree. Checked in the SQLAlchemy 2.0 changelog: my memory was out of date. SQLAlchemy used to warn when \`Numeric\` ran on SQLite; 2.0 **removed** that warning (issue #7299), because it's SQLite's documented limit (floating point, about 15 significant digits), not a driver bug. Nothing else changed: \`Numeric\` on SQLite still goes through floats.
 
 | Option | Exact? | Sums and sorts? | Verdict |
 | --- | --- | --- | --- |
@@ -3739,12 +3849,37 @@ Principles: ask once, remember forever · don't let a guess move a headline numb
               id: "ch-llm-structured", label: "Schemas & tool calls", title: "Structured output and tool calling",
               date: "2026-12-27", project: "ChAIron",
               notes: `- **Structured output**: forcing the model to answer in JSON that matches a schema. Used for Tier 2 categorization (Ollama: \`format=<schema>\`)
-- **Tool calling**: the model asks the backend to run a named function (\`get_spending_summary\`) instead of guessing the answer`,
+- **Tool calling**: the model asks the backend to run a named function (\`get_spending_summary\`) instead of guessing the answer
+
+How it looks with the \`ollama\` library (pattern from Ollama's structured-outputs docs): define a Pydantic model, pass its JSON Schema as \`format\`, then validate the reply with the same model.
+
+\`\`\`python
+from typing import Literal
+from ollama import chat
+from pydantic import BaseModel
+
+class Category(BaseModel):
+    category: Literal["groceries", "dining", "transport", "other"]
+    confidence: float
+
+resp = chat(
+    model=MODEL,                                   # whichever local model is configured
+    messages=[{"role": "user", "content": "Categorize: SAMPLE MART #123"}],
+    format=Category.model_json_schema(),           # the shape the answer must have
+    options={"temperature": 0},                    # the docs use 0 for repeatable output
+)
+result = Category.model_validate_json(resp.message.content)
+\`\`\`
+
+- \`format\` takes \`"json"\` (any valid JSON) or a full JSON Schema (JSON of exactly this shape)
+- \`Literal[...]\` puts the allowed categories into the schema, so the model can't invent a new one
+- The schema fixes the **shape**, not the truth: \`confidence\` is still the model's guess. Validate the reply like any outside input (see "What Pydantic is for")`,
               asked: [
                 { q: "What is structured output?", a: "Forcing the model to answer in JSON that matches a schema. Used for Tier 2 categorization." },
                 { q: "What is tool calling?", a: "The model asks the backend to run a named function (get_spending_summary) instead of guessing the answer." },
               ],
               prompts: [
+                { q: "How do you get Ollama to answer in a fixed JSON shape from Python?", a: "Pass a Pydantic model's model_json_schema() as format= to chat(), then parse the reply with Model.model_validate_json(). The schema constrains the shape, not the correctness." },
                 { q: "Structured output vs tool calling?", a: "Structured output: the answer itself is JSON matching a schema. Tool calling: the model asks the backend to run a named function and uses its result." },
               ],
             },
@@ -3799,8 +3934,16 @@ So review routing (who goes to the Judgment queue) uses **combined signals** ins
               id: "ch-ollama-safety", label: "Ollama safety", title: "Ollama has no password, and can run in the cloud",
               date: "2026-12-27", project: "ChAIron",
               notes: `- Set \`OLLAMA_NO_CLOUD=1\`: Ollama can now run some models in its cloud, and financial data must stay local
-- Ollama has **no password**. Never expose port **11434** to the network; reach another machine's Ollama only over Tailscale`,
+- Ollama has **no password**. Never expose port **11434** to the network; reach another machine's Ollama only over Tailscale
+
+Checked in Ollama's FAQ and its \`envconfig\` source:
+
+- Ollama listens on \`127.0.0.1:11434\` by default: loopback, this machine only. It's reachable from the network only if \`OLLAMA_HOST\` is changed, e.g. to \`0.0.0.0:11434\`. Leave it alone
+- \`OLLAMA_NO_CLOUD\` turns off Ollama's cloud features (remote inference and web search)
+- \`OLLAMA_MODELS\` sets where downloaded models are stored (default \`~/.ollama/models\`)
+- Same rule as Docker's \`127.0.0.1:5432:5432\`: bind to loopback unless you mean to share`,
               prompts: [
+                { q: "Which address does Ollama listen on by default, and what would expose it?", a: "127.0.0.1:11434 (this machine only). Setting OLLAMA_HOST to 0.0.0.0 would expose it to the network, with no password." },
                 { q: "Why set OLLAMA_NO_CLOUD=1?", a: "Ollama can run some models in its cloud; this keeps everything local." },
                 { q: "Why never expose port 11434?", a: "Ollama has no password: anyone who can reach the port can use it." },
               ],
@@ -4017,8 +4160,28 @@ Example (made up): 90% accuracy looks great until the baseline "always Groceries
 - 2. **Staging area**: the changes you picked for the next commit (\`git add\`)
 - 3. **Repository**: saved commits (\`git commit\`). Local until you \`git push\`
 
-Why staging? You can edit five files but commit only the two that belong together, so each commit tells one story.`,
+Why staging? You can edit five files but commit only the two that belong together, so each commit tells one story.
+
+Moving changes between the places (checked in the git-restore and git-reset manuals):
+
+| Command | What moves |
+| --- | --- |
+| \`git add <file>\` | working directory → staging |
+| \`git restore --staged <file>\` | unstage: staging gets the last commit's version back; your edits stay on disk (same as \`git reset <file>\`) |
+| \`git restore <file>\` | **discard** your edits: the file goes back to the staged version. Can't be undone |
+| \`git commit\` | staging → repository |
+| \`git push\` | your repository → GitHub |
+
+<<diagram:git-three-places>>
+
+Seeing the differences:
+
+- \`git diff\`: working directory vs staging (what you haven't added yet)
+- \`git diff --staged\`: staging vs the last commit (what the next commit will hold)
+- \`git status\`: a summary of both`,
               prompts: [
+                { q: "How do you unstage a file without losing your edits, and how do you throw the edits away?", a: "git restore --staged <file> unstages (edits stay on disk). git restore <file> discards the working-directory edits, back to the staged version." },
+                { q: "What do git diff and git diff --staged compare?", a: "git diff: working directory vs staging. git diff --staged: staging vs the last commit." },
                 { q: "What are the three places a change can live in git?", a: "Working directory, staging area, repository." },
                 { q: "Why does git have a staging area?", a: "So you can commit only the changes that belong together, and each commit tells one story." },
               ],
@@ -4123,8 +4286,18 @@ At the end of a milestone: one PR from \`develop\` into \`main\`.`,
 
 - Merging into \`develop\` doesn't close it
 - So issues close at milestone end, when \`develop\` → \`main\`
-- Or close by hand: \`gh issue close 1 --comment "Scaffold merged into develop via #12."\``,
+- Or close by hand: \`gh issue close 1 --comment "Scaffold merged into develop via #12."\`
+
+Checked in the GitHub docs ("Linking a pull request to an issue"): the rule is stricter than I wrote.
+
+- Keywords in a **PR description** only count when that PR **targets the default branch**. On a PR into \`develop\` they're ignored: no link is made, and merging does nothing to the issue
+- Keywords in a **commit message** do close the issue once that commit reaches the default branch
+- So at the end of a milestone, put the \`Closes #N\` lines in the description of the **develop → main** PR: that's the one that targets \`main\`
+- Keywords: \`close\`, \`closes\`, \`closed\`, \`fix\`, \`fixes\`, \`fixed\`, \`resolve\`, \`resolves\`, \`resolved\`. One per issue: \`Closes #2, closes #3\`. \`Refs #2\` closes nothing
+
+**Update (2026-12-31):** \`develop\` is now ChAIron's **default branch** on GitHub, so a \`Closes #N\` in a PR into \`develop\` does link and close the issue when it merges. That's why the default was switched (ROADMAP, Branching).`,
               prompts: [
+                { q: "A PR into develop says 'Closes #5'. What happens when it merges, and when develop later merges into main?", a: "It depends on the default branch: keywords in a PR description only count when the PR targets it. While main was the default, nothing happened until the develop → main PR said 'Closes #5'. Since develop became ChAIron's default branch (2026-12-31), the issue closes when the PR merges into develop." },
                 { q: "A PR with 'Closes #2' merges into develop. Is issue #2 closed?", a: "No. It closes only when the change reaches the default branch (main)." },
               ],
             },
@@ -4135,11 +4308,24 @@ At the end of a milestone: one PR from \`develop\` into \`main\`.`,
 - \`--squash\`: all the PR's commits become one
 - \`--rebase\`: commits copied onto the target, with no merge commit
 
-ChAIron merges PRs with \`gh pr merge <n> --merge\`.`,
+ChAIron merges PRs with \`gh pr merge <n> --merge\`.
+
+More detail (checked in the git-merge manual; the picture is in "Squash merging: same content, new commit"):
+
+| | History on \`develop\` | Commit hashes | Good for |
+| --- | --- | --- | --- |
+| \`--merge\` | every commit + one merge commit | originals kept | seeing how a feature was built; \`git branch -d\` knows it's merged |
+| \`--squash\` | one commit per PR | one **new** hash | a tidy one-line-per-PR history; messy work-in-progress commits vanish |
+| \`--rebase\` | every commit, in a straight line | **new** hashes (copies) | a linear history without merge commits |
+
+- Locally, \`git merge\` **fast-forwards** when it can: it just moves the branch pointer, no merge commit. \`--no-ff\` forces a merge commit; \`--ff-only\` refuses anything else
+- \`git merge --squash\` stages the combined change but doesn't commit it; you run \`git commit\` yourself
+- After a squash or rebase merge, delete the branch (\`-D\`) rather than reusing it`,
               asked: [
                 { q: "What does --merge do?", a: "Keeps every commit and adds one merge commit, so you can see where each PR landed. Others: --squash (all commits become one), --rebase (commits copied, no merge commit)." },
               ],
               prompts: [
+                { q: "What is a fast-forward merge?", a: "When the target has no commits of its own since the branch started, git just moves the target's pointer to the branch tip. No merge commit. --no-ff forces one anyway." },
                 { q: "Which merge option shows where each PR landed in the history?", a: "--merge (it adds a merge commit)." },
                 { q: "--squash vs --rebase?", a: "--squash turns the PR into one commit; --rebase copies each commit onto the target with no merge commit." },
               ],

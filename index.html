@@ -1855,11 +1855,13 @@
     const TOUCH = matchMedia("(hover: none)").matches;
     const TIPS = {
       constellation: [
+        { id: "cluster", text: TOUCH ? "Tap a cluster twice to open its topics" : "Click a cluster to show its topics and notes" },
         { id: "fan", text: TOUCH ? "Tap a topic to fan out its notes" : "Hover a topic to fan out its notes" },
         { id: "open", text: TOUCH ? "Tap a note's star twice to read it" : "Click a star to read its note" },
         { id: "drag", text: "Drag a star to move it. It stays where you drop it" },
       ],
       tree: [
+        { id: "cluster", text: TOUCH ? "Tap a cluster twice to open its notes" : "Click a cluster to show its topics and notes" },
         { id: "trace", text: TOUCH ? "Tap a star to trace it back to its cluster" : "Hover a star to trace it back to its cluster" },
         { id: "open", text: TOUCH ? "Tap a star twice to read its note" : "Click a star to read its note" },
         { id: "drag", text: "Drag a star to move it. It stays where you drop it" },
@@ -1891,7 +1893,15 @@
         setCheer(id);
         setTimeout(() => setCheer(c => (c === id ? null : c)), 1100);
       };
-      const onOpen = (n) => { learn("open"); openNote(n); };
+      // only the clusters stand out until one is opened: a click on a cluster shows its topics and notes (another
+      // click, or the empty sky, closes it); everything outside the open cluster is drawn very faint and can't be hit
+      const [openC, setOpenC] = useState(null);
+      const upAt = useRef(0);
+      const shownNode = (n) => !!n && (n.kind === "topic" || n.topic === openC);
+      const onOpen = (n) => {
+        if (n.kind === "topic") { learn("cluster"); setOpenC(c => (c === n.id ? null : n.id)); return; }
+        learn("open"); openNote(n);
+      };
       const [charting, setCharting] = useState(true);   // a layout is being worked out: show the loading veil
       const chartingRef = useRef(true);
       const markCharting = (v) => { chartingRef.current = v; setCharting(v); };
@@ -1915,6 +1925,7 @@
       const aim = aimRev ? revealTopic : pick(rawAim);
       /** Aim at a star; in focused mode, a topic fans out its entries and anything else folds them away. */
       const hoverAt = (id) => {
+        if (id && !shownNode(G.byId[id] || CN_GRAPH.byId[id])) return;
         setHover(id);
         if (!G.compact) { if (id) learn("trace"); return; }
         const n = G.byId[id];
@@ -1929,6 +1940,8 @@
       };
       const study = mode === "study";
 
+      // a note opened from elsewhere (a deep link, search, the drawer) opens its cluster, so its star can be seen
+      useEffect(() => { const n = selected && CN_GRAPH.byId[selected]; if (n && n.kind !== "topic") setOpenC(n.topic); }, [selected]);
       useEffect(() => {
         let last = 0, timer = 0, job = 0, alive = true, pending = null;
         // the next slice runs as its own task, right after the browser has had its turn to paint and scroll
@@ -2151,6 +2164,7 @@
         const d = drag.current;
         drag.current = null;
         if (!d) return;
+        upAt.current = performance.now();   // the click that follows lands on the svg (pointer capture): not the empty sky
         if (d.moved) {
           // the star stays where it was dropped (it's already fixed); remember it in this browser
           setDragging(false);
@@ -2176,7 +2190,7 @@
         G.nodes.forEach(m => {
           const dx = pts[m.i][0] - from[0], dy = pts[m.i][1] - from[1];
           const along = dx * dir[0] + dy * dir[1], score = along + Math.abs(dx * dir[1] - dy * dir[0]) * 1.6;
-          if (m !== n && along > 8 && score < best) { best = score; next = m; }
+          if (m !== n && shownNode(m) && along > 8 && score < best) { best = score; next = m; }
         });
         if (next) { hoverAt(next.id); els.current[next.id]?.focus({ preventScroll: true }); }
       };
@@ -2235,6 +2249,7 @@
             <p className="cn-focus-title">{shown.kind === "section" ? shown.entry.title : shown.label}</p>
             <p className="cn-focus-kind">{where ? `${where} · ` : ""}{detail}</p>
             {MULTI && <ProjBadges list={shown.projects} />}
+            {shown.kind === "topic" && <p className="cn-focus-kind">{openC === shown.id ? "Open · click to close" : "Click to show its topics and notes"}</p>}
             <p className="cn-focus-text">{shown.kind === "topic" ? shown.cluster.blurb : shown.kind === "lesson" ? shown.sub.blurb : shown.entry.lesson || (shown.open ? "Click to see where it came from, and write a guess." : "Click to open the note.")}</p>
           </>
         );
@@ -2243,6 +2258,7 @@
       const rp = aimRev ? [revPos[aimRev.id].x, revPos[aimRev.id].y] : aimed ? pts[aimed.i] : null;
       const rs = aimRev ? 0.36 : aimed ? { topic: 0.6, lesson: 0.48, section: 0.36 }[aimed.kind] : 1;
       const nodeOpacity = (n) => {
+        if (!shownNode(n)) return 0.06;   // outside the open cluster: there, but barely
         // another project's star fades; a cluster or topic with nothing from the chosen project dims
         const off = inProj(n) ? 1 : n.kind === "section" ? 0.16 : 0.3;
         if (dim(n.id)) return Math.min(0.4, off);
@@ -2310,13 +2326,14 @@
                 aria-label={`Codex: ${G.count("topic")} clusters, ${G.count("lesson")} topics, ${G.count("section")} entries. Arrow keys move between stars; Enter opens one.`}
                 onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
                 onPointerDown={(e) => { pointer.current = e.pointerType; }}
-                onClick={(e) => { if (e.target === svg.current) { setHover(null); setReveal(null); } }}>
+                onClick={(e) => { if (e.target === svg.current && performance.now() - upAt.current > 400) { setHover(null); setReveal(null); setOpenC(null); } }}>
                 <RmDefs />
                 <CnDefs />
                 <g aria-hidden="true">
                   {G.links.map((l, i) => {
                     const s = segs[i];
                     if (!s || hot[i]) return null;
+                    if (!shownNode(l.A) || !shownNode(l.B)) return <path key={l.i} d={"M" + s.map(cnPt).join("L")} fill="none" stroke="#bfd4ee" strokeWidth="1" strokeOpacity="0.05" />;
                     const off = !inProj(l.B) || !inProj(l.A);
                     if (!l.lit) return <path key={l.i} d={"M" + s.map(cnPt).join("L")} fill="none" stroke="#bfd4ee" strokeWidth="1.25"
                       strokeOpacity={aimed || off ? 0.15 : 0.42} strokeDasharray="26 2 9 1.5 40 2.5" />;
@@ -2325,7 +2342,7 @@
                   <g className="rm-beams" opacity={aimed ? 0.4 : 1}>
                     {[["a", 101, 13], ["b", 977, 29]].map(([k, s0, ds]) => (
                       <g key={k} className={`rm-shimmer rm-shimmer-${k}`}>
-                        {G.links.map((l, i) => segs[i] && l.lit && inProj(l.A) && inProj(l.B) && <RmBeads key={l.i} pts={segs[i]} seed={s0 + i * ds} />)}
+                        {G.links.map((l, i) => segs[i] && l.lit && inProj(l.A) && inProj(l.B) && shownNode(l.A) && shownNode(l.B) && <RmBeads key={l.i} pts={segs[i]} seed={s0 + i * ds} />)}
                       </g>
                     ))}
                   </g>
@@ -2339,7 +2356,9 @@
                   const what = n.kind === "topic" ? `${n.label} cluster` : n.kind === "lesson" ? `${n.label} topic` :
                     `${n.entry.title}${n.open ? " (open question)" : ""}${st ? `, ${stateText(n.id)}` : ""}`;
                   return (
-                    <g key={n.id} ref={(el) => { els.current[n.id] = el; }} className="rm-node cn-node" role="button" aria-label={`${what}: open`}
+                    <g key={n.id} ref={(el) => { els.current[n.id] = el; }} className="rm-node cn-node" role="button"
+                      aria-label={n.kind === "topic" ? `${what}: ${openC === n.id ? "close" : "open"}` : `${what}: open`} aria-expanded={n.kind === "topic" ? openC === n.id : undefined}
+                      aria-hidden={shownNode(n) ? undefined : true} style={shownNode(n) ? undefined : { pointerEvents: "none" }}
                       tabIndex={(aim ?? G.nodes[0].id) === n.id ? 0 : -1} data-cn-r={n.core}
                       transform={`translate(${cnPt(pts[n.i])})`} opacity={nodeOpacity(n)}
                       onPointerEnter={(e) => e.pointerType === "mouse" && !drag.current && hoverAt(n.id)}
@@ -2360,13 +2379,13 @@
                 <g aria-hidden="true">
                   {G.nodes.map(n => {
                     const s = spots[n.i];
-                    const hidden = n.id === revealTopic || (revBox && s.b[2] > revBox[0] && s.b[0] < revBox[2] && s.b[3] > revBox[1] && s.b[1] < revBox[3]);
+                    const hidden = n.id === revealTopic || !shownNode(n) || (revBox && s.b[2] > revBox[0] && s.b[0] < revBox[2] && s.b[3] > revBox[1] && s.b[1] < revBox[3]);
                     return (
                       <text key={n.id} x={s.lx.toFixed(1)} y={s.ly.toFixed(1)} textAnchor={s.anchor} dominantBaseline="central"
                         className={`cn-label cn-label-${n.kind}${n.kind === "topic" && !n.lit ? " cn-label-sealed" : ""}${n.open ? " cn-label-open" : ""}${hidden ? "" : " cn-label-hit"}`}
                         onPointerEnter={hidden ? undefined : (e) => e.pointerType === "mouse" && !drag.current && hoverAt(n.id)}
                         onPointerDown={hidden ? undefined : (e) => onDown(n, e)}
-                        fontWeight={aim === n.id ? 700 : undefined} opacity={hidden ? 0 : !inProj(n) ? 0.3 : dim(n.id) ? 0.45 : 1}>{n.label}</text>
+                        fontWeight={aim === n.id ? 700 : undefined} opacity={!shownNode(n) ? 0.05 : hidden ? 0 : !inProj(n) ? 0.3 : dim(n.id) ? 0.45 : 1}>{n.label}</text>
                     );
                   })}
                 </g>
@@ -2454,6 +2473,7 @@
               </div>}>
               <h3>Stars</h3>
               <ul>
+                <li><b>{TOUCH ? "Tap twice on" : "Click"}</b> a cluster to show its topics and notes; click it again, or the empty sky, to close it. Everything else stays faint</li>
                 {view === "constellation"
                   ? <li><b>{TOUCH ? "Tap" : "Hover"} a topic</b> to fan out its notes</li>
                   : <li><b>{TOUCH ? "Tap" : "Hover"} a star</b> to trace it back to its cluster</li>}
