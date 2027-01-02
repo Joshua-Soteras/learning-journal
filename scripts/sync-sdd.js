@@ -18,6 +18,7 @@ const src = path.resolve(process.argv[2] || path.join(root, "..", "chairon", "do
 const REDACT = [
   [/incoming Zelle \(\$[\d.,]+k? over 12 months\) exceeded payroll \(\$[\d.,]+k?\)/g, "incoming Zelle over 12 months exceeded payroll"],
   [/(SAV|CHK) \.\.\.\d{4}/g, "$1 ...XXXX"],
+  [/was a −\$[\d.,]+ charge for a refund-protection fee/g, "was a charge for a refund-protection fee"],
 ];
 let md = fs.readFileSync(src, "utf8").replace(/\r\n/g, "\n");
 for (const [re, to] of REDACT) md = md.replace(re, to);

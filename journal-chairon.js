@@ -16,16 +16,16 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 window.JOURNAL_CHAIRON = {
-  asOf: "2027-01-01",
+  asOf: "2027-01-02",
   // Where the last sync stopped. Next sync: git log <commit>..HEAD in each repo, read only those diffs.
   source: {
-    project: "ChAIron", path: "chairon/docs/journal/", lastSynced: "2027-01-01",
+    project: "ChAIron", path: "chairon/docs/journal/", lastSynced: "2027-01-02",
     commits: {
-      journal: "e31eda4",   // chairon-journal worktree (branch docs/journal): journal.md, task_journal.md, journal_2.md, journal_m1.md
-      develop: "9741d95",   // chairon develop: docs/SDD.md (v0.8.1), ROADMAP.md
+      journal: "d1fcc66",   // chairon-journal worktree (branch docs/journal): journal.md, task_journal.md, journal_2.md, journal_m1.md
+      develop: "b781d56",   // chairon develop: docs/SDD.md (v0.9.8), ROADMAP.md
     },
     uncommitted: [],        // journal entries synced from the working tree before they were committed (headings)
-    synced: "journal, task_journal and journal_2 through e31eda4 (Pydantic Section 16, schemas.py, SDD v0.8 and steps 2–3 built); SDD v0.8.1 and ROADMAP at 9741d95",
+    synced: "journal, task_journal, CLAUDE.md, ROADMAP and docs/research through d1fcc66 (Sections 17–20, ⭐ Core lessons, steps 4–8a, pending skip-and-note, ADR-0012 groups, chart catalog, competitors, usage cadence); SDD v0.9.8 at b781d56 (research notes are in its §11 summaries and §12 register)",
   },
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -2243,10 +2243,576 @@ Principle: version visual work like code, so earlier looks can be recovered.`,
           date: "2027-01-01", project: "ChAIron", guess: null,
           from: "chairon journal.md, 2027-01-01 worktrees entry",
         },
+      ],
+    },
+    // ── Sync 2027-01-02 (journal e31eda4..d1fcc66): M1 steps 4–8a, pending redesign, testing lessons, M3 charts, groups, competitors ──
+    {
+      cluster: "money", topic: "money-m1",
+      entries: [
         {
-          id: "ch-q-step2-settle", label: "Step 2's three questions", title: "Step 8: where does an import preview live between \"preview\" and \"commit\"? (the other two step-2 questions were decided: see schemas.py)",
-          date: "2027-01-01", project: "ChAIron", guess: null,
-          from: "SDD v0.8.1 §2.2, Questions to settle while building (question 1)",
+          id: "ch-ingestion-file-by-file", label: "Ingestion, file by file", title: "The ingestion pipeline, file by file: build order vs run order, and the principles behind each file (SDD v0.9.8)",
+          date: "2027-01-02", project: "ChAIron", commits: ["d1fcc66"],
+          notes: `SDD v0.9.8 §2.2 is a learning guide to the M1 code as built (steps 1–8a): for every file an ELI5, its functions, a worked example, its principles, its must-nots and its tests. One made-up file (checking 0001 + savings 0002) is followed end to end, and every number in the guide was checked by running the real code.
+
+**Build order ≠ run order.** Step numbers are the order the files were built; at import time they run like this:
+
+\`\`\`
+upload bytes
+  ▼ csv_engine.parse_csv   (step 3: money.py, profile.py, fingerprint.py, hooks/)
+ParsedFile: rows oldest first, is_pending and transfer_ref filled in, every problem listed
+  ├─► validate.check_file  (step 4): the whole file → warnings
+  ▼ pending.split_pending  (step 6): pending rows → pending_notes, never transactions
+  ▼ dedup.split_new_and_duplicates (step 5): duplicates skipped
+  ▼ transfers.pair_transfers (step 7): mark transfers, find partners
+  ▼ service.py (step 8a): preview → commit (one transaction) → rollback
+\`\`\`
+
+- **Pending before dedup:** a pending row must never get a dedup key, or its posted version would look like a duplicate or like a different row
+- **Dedup before transfers:** only new rows look for a partner; a duplicate was paired (or not) when it first arrived
+- **Validate sees the whole file:** the running balance belongs to the whole file, duplicates included; pending rows are skipped inside because they haven't moved the balance yet
+
+**The files in one line each (the ELI5s):**
+
+| File | Job |
+| --- | --- |
+| \`core/money.py\` | dollars in text → whole cents, and back for display only |
+| \`schemas.py\` | the boxes passed between steps |
+| \`profiles/*.toml\` + \`profile.py\` | the recipe card for a bank layout; a broken card is refused at load |
+| \`fingerprint.py\` | recognize a file from its header, never from a near match |
+| \`hooks/\` | bank quirks as named functions; the raw row is never edited |
+| \`csv_engine.py\` | bytes + recipe → checked rows, every problem collected |
+| \`validate.py\` | does the running balance add up? |
+| \`pending.py\` | set the drafts (pending rows) aside |
+| \`dedup.py\` | do we already have this row? |
+| \`transfers.py\` | money moving between my own accounts |
+| \`service.py\` | the librarian: the only one who shelves anything |
+| \`api/imports.py\` | the door (thin: no logic) |
+| \`core/security.py\` | the lock on the door: only this computer may use it |
+
+**The principles index** (where each lives): exactness (integer cents) · canonical model · configuration as data · fail fast · **never guess** (no near-match layouts, no column shifting, no pending matching, no picking between transfer candidates) · collect, don't stop · the raw row is sacred · open/closed (new bank = new profile + hooks) · pure core, single writer · warn vs block · no false alarms · frozen contract · defense in depth · mark now, pair later · preview before commit · store inputs, not derived results · atomicity · never lose the user's work · test what users run`,
+          asked: [
+            { q: "Explain every ingestion file: purpose, what it does, examples and the philosophy behind it", a: "SDD v0.9.8 §2.2 'The ingestion pipeline, file by file': an ELI5, functions, a worked example, principles, must-nots and tests for each file, plus build order vs run order and a principles index." },
+          ],
+          prompts: [
+            { q: "In what order do the ingestion steps run at import time?", a: "csv_engine → validate (whole file) → pending split → dedup → transfers → service (preview, commit, rollback)." },
+            { q: "Why must pending rows be split off before dedup?", a: "A pending row must never get a dedup key; otherwise its posted version (different text) would look like a duplicate or a different row." },
+            { q: "Why does dedup run before transfer pairing?", a: "Only new rows should look for a partner; a duplicate was already paired (or not) when it first arrived." },
+            { q: "Why does validate.py see the whole file, duplicates included?", a: "The running balance is a property of the whole file; only pending rows are skipped, because they haven't moved the balance yet." },
+            { q: "Name three places the 'never guess' principle shows up in ingestion.", a: "No near-match layouts (fingerprint), no column shifting (csv_engine), no pending matching (pending), no picking between transfer candidates (transfers)." },
+          ],
+          lesson: "Build order is how you learn the code; run order is how the data flows.",
+        },
+        {
+          id: "ch-validate-py", label: "validate.py", title: "Step 4: balance continuity, the hand-off between files, and coverage gaps (validate.py)",
+          date: "2027-01-01", project: "ChAIron", commits: ["c477e49"],
+          notes: `Chase writes a running balance on every posted row, so the file can check itself: previous balance + this row's amount = this row's balance. \`validate.py\` is pure (no database): \`service.py\` hands it the earlier batches' ranges and end-of-day balances.
+
+- \`check_balance\`: continuity **within one file**
+- \`check_handoff\`: the file's first day against the end-of-day balance saved from an earlier import
+- \`check_coverage\`: gaps between batches (more than 7 days with no coverage)
+- \`check_file\`: all three; skips the balance checks when the file already has problems
+
+Settled while building (SDD v0.8.2 §4.5):
+
+- **Pending rows are skipped** by the balance checks: their balance is blank and they haven't moved it yet
+- **A day with a break is re-checked as a whole:** rows within one day may be in any order, so checking row by row would raise false breaks. Made-up example: two $4.50 coffees and a $137.25 transfer on one day can appear in any order; only the day's end balance must match
+- **Coverage gaps are reported only at the new batch's own edges** ("new edges only"). The first version re-reported old gaps next to every new batch; a test caught it
+- A migration adds \`transactions.balance_cents\`; later the service saves each file's end-of-day balances in \`batch_balances\` (stored rows can't rebuild them: duplicates were skipped and same-day order isn't stored)
+- **Warn, don't block:** only malformed rows block an import; a break is a warning
+
+Checked: 0 false breaks on every fixture; the one edge file built with a missing row shows exactly one break, as the answer key says.
+
+Philosophies behind it: **no false alarms** (a warning must be worth reading, or people stop reading them) · **pure core** · **evidence in the data** (the bank's own balance is the check).`,
+          prompts: [
+            { q: "What does a balance-continuity check compare?", a: "Previous balance + this row's amount against this row's balance, as the bank printed it." },
+            { q: "Why is a day with a break re-checked as a whole?", a: "Rows within one day can come in any order; checking row by row would raise false breaks, so only the day's end balance must match." },
+            { q: "What's the 'new edges only' rule for coverage gaps?", a: "Report a gap only at the new batch's own edges, so old gaps aren't re-reported next to every import." },
+            { q: "Why can't the next import's hand-off check use the stored transaction rows?", a: "Duplicates were skipped and same-day order isn't stored, so each file's end-of-day balances are saved at commit (batch_balances)." },
+          ],
+          lesson: "A warning must be worth reading, or nobody will read the next one.",
+        },
+        {
+          id: "ch-pending-posted", label: "Pending vs posted", title: "Pending vs posted, card tolerance, and the file's clock (Section 17)",
+          date: "2027-01-02", project: "ChAIron", commits: ["44aac37"],
+          notes: `- **Pending** = the bank saw the swipe but hasn't finalized it. Chase shows it with a blank balance and odd text: \`POS DEBIT  BLUE CUP CAFE ... 0001\`
+- **Posted** = finalized: balance filled in, normal text: \`BLUE CUP CAFE OAKLAND CA 11/30\`. Same purchase, different text → a different dedup key → it looks new
+
+The first design (step 6 as first built) matched the two:
+
+- Candidates came only from this file's **new** posted rows, same sign, within 7 days
+- **Card tolerance** = how much more a card charge may post for than it showed pending (tips, gas holds): at most +25 % **and** at most +$20, money-out card rows only. Made-up: $40.00 pending → $48.00 posted (+$8, +20 %) fits → review, never automatic; $40.00 → $55.00 (+37.5 %) doesn't; $200 → $230 (+15 % but +$30) doesn't. Only an equal amount was replaced automatically
+- **The file's clock:** "10 days" was counted to the newest date **inside the file**, not today. Pending 11/30 and a new file ending 12/15 with no match → expire (a dropped hold); a file ending 12/04 → keep ("no answer yet, ask again next import")
+  - Why: the file is the evidence; re-importing an old file next year must not expire things, and tests give the same answer every day
+
+**Why not just use an ID?** Chase's CSV has none: the columns are \`Details, Posting Date, Description, Amount, Type, Balance, Check or Slip #\`. Only transfers carry a \`TRANSACTION#\` in their text. QFX has \`FITID\`, but it wasn't proven stable and QFX seems to leave pending rows out; Plaid has \`pending_transaction_id\` but means sending data to a cloud service (breaks local-first).
+
+That led to the redesign: see "Skip pending, note them".
+
+Principles: **determinism** (same input → same output) · **don't guess when ambiguous** (review, not auto) · **evidence over assumption** (the file's dates, not the wall clock) · **separation of duties** (pure decisions; \`service.py\` writes).`,
+          asked: [
+            { q: "What are posted rows? What is card tolerance? What does 'the 10-day expiry clock is the file's newest date' mean?", a: "Posted = finalized (balance filled in); card tolerance = how much more a card charge may post than it showed pending (≤ +25 % and ≤ +$20); the clock counts to the newest date in the file, not today, so results don't depend on when you run it." },
+            { q: "So what we're struggling with is pending and posted transactions, right?", a: "Yes: the same purchase appears twice with different text, so it gets a different dedup key and looks new." },
+            { q: "Why can't we just look at some ID?", a: "Chase's CSV has no transaction ID; only transfers carry a TRANSACTION# in their text. QFX's FITID isn't proven stable and QFX seems to omit pending rows; Plaid's link ID means a cloud service." },
+          ],
+          prompts: [
+            { q: "Why does a posted row look new after its pending version was imported?", a: "Its text differs (and the balance is filled in), so its dedup key differs." },
+            { q: "Why count an expiry clock to the file's newest date instead of today?", a: "The file is the evidence: re-importing an old file later must not expire things, and tests give the same answer every day (determinism)." },
+            { q: "What did 'keep' mean in the first pending design?", a: "No answer yet: ask again at the next import." },
+          ],
+          lesson: "When the data can't identify a thing, matching is guessing.",
+        },
+        {
+          id: "ch-pending-skip", label: "Skip pending, note them", title: "The redesign: skip pending rows at import and keep them as notes on the side (SDD v0.9)",
+          date: "2027-01-02", project: "ChAIron", commits: ["9e58450", "07cc25d"],
+          notes: `After the matching version of step 6 was built, four research agents looked at how others handle pending → posted (open-source tools, commercial apps, Chase itself, aggregators and card networks). Full report: \`docs/research/pending-posted-reconciliation.md\`, summarized in SDD §11.15.
+
+**What they found: matching needs many guesses, and each had a gap.**
+
+- Card networks allow restaurant tips of up to about +30 % with no dollar cap, so a +$20 cap misses a large tip
+- Fuel and hotel holds often post **lower** than they showed
+- A 7-day window with a 10-day expiry left a dead zone between them
+- Identical same-day purchases (two coffees) split the tools: some send them to review, some guess
+
+**Decision (2027-01-02): pending rows are skipped at import and noted on the side** (table \`pending_notes\`, per file, removed on rollback). Nothing to match, tune or expire: the posted version simply arrives in a later download.
+
+- Cost: the last 1–3 days show up late
+- \`pending.py\` shrank to \`split_pending\`; a migration added \`pending_notes\` and dropped the matching columns (\`pending_status\`, \`replaced_by_id\`)
+- The matching rules (proposals P1–P8) are kept as research, not code
+- Checked: dropping pending rows changes no posted row's key; each formerly pending charge is stored exactly once after the next file
+- Learned while building transfers: a **transfer can be pending too**, so pending detection stays on the blank balance, not on card-style text
+
+Philosophies behind it:
+
+- **YAGNI / simplest correct design:** the best matcher is the one you don't need
+- **Design the problem away:** when the data can't identify a thing, look for a design that doesn't need the match
+- **Sunk cost is not a reason:** the matching code was built and tested, and was still replaced`,
+          asked: [
+            { q: "Have we done research on how the pending problem is tackled?", a: "Yes: four research agents (open source, commercial, Chase, aggregators) → docs/research/pending-posted-reconciliation.md, which led to skipping pending rows and noting them." },
+          ],
+          prompts: [
+            { q: "What does ChAIron do with pending rows since SDD v0.9?", a: "Skips them at import and stores them as notes (pending_notes) per file; the posted version arrives in a later download." },
+            { q: "What's the cost of skipping pending rows?", a: "The last 1–3 days of spending show up late." },
+            { q: "Name two gaps the research found in tolerance-based matching.", a: "Tips can exceed a fixed dollar cap (networks allow ~+30 %); fuel and hotel holds post lower; the window and expiry left a dead zone; identical coffees are ambiguous." },
+            { q: "Why must pending detection use the blank balance rather than card text?", a: "Transfers can be pending too, and they don't have card-style text." },
+          ],
+          misstep: { believed: "The pending → posted problem needed a careful matcher with tuned tolerances.", actually: "Chase gives no linking ID, so any matcher guesses. Skipping pending rows removes the problem; the cost is a 1–3 day delay." },
+          lesson: "The best matcher is the one you don't need.",
+        },
+        {
+          id: "ch-transfers-py", label: "transfers.py", title: "Step 7: transfers, mark now and pair later, reference first (transfers.py)",
+          date: "2027-01-02", project: "ChAIron", commits: ["ab275b1"],
+          notes: `ELI5: moving $137.25 from checking to savings isn't spending and isn't income; it's the same money changing pockets. This step **labels** those rows right away, and when the other pocket's file shows up, it **staples the two halves together**.
+
+- \`transfer_kind\`: own-account transfer from the row kind (\`ACCT_XFER\`); card payment from money-out ACH wording only, so a card purchase can never match
+- \`pair_transfers\`: the shared \`TRANSACTION#\` first (case-insensitive); amount within ±3 days only as a fallback when a side has no reference; a contested partner → review
+
+Rules settled while building:
+
+- **Two different references never pair by amount**
+- **A reference match with the wrong amount goes to review**
+- Made-up example: checking has "Online Transfer to SAV ...0002 transaction#: 41007", −137.25; later the savings file has "Online Transfer from CHK ...0001 transaction#: 41007", +137.25 → paired by reference
+- Two same-day $25 transfers without references → review, which is why the reference comes first
+- On real data (counts only): by reference, nothing went to review; amount-only would have sent dozens of pairs to review
+
+Philosophies: **mark now, pair later** (totals are right at once, links come when they can) · **exact key first, fuzzy second** · **never guess** (ambiguous → review).`,
+          prompts: [
+            { q: "What does 'mark now, pair later' mean for transfers?", a: "A transfer row is marked as a transfer at import (so totals are right), and linked to its partner when the other account's file arrives." },
+            { q: "When is a transfer paired by amount?", a: "Only as a fallback when one side has no reference, within ±3 days; two different references never pair by amount." },
+            { q: "Why are card payments detected only on ACH rows?", a: "So a card purchase of the same amount can never be mistaken for a card payment." },
+          ],
+          lesson: "Exact key first, fuzzy second; ambiguity goes to a person.",
+        },
+        {
+          id: "ch-service-py", label: "service.py & rollback", title: "Step 8a: the import service (preview, commit, rollback) and why commit recomputes",
+          date: "2027-01-02", project: "ChAIron", commits: ["370b4cc"],
+          notes: `ELI5: \`service.py\` is **the librarian**, the only one allowed to put pages on the shelf. You hand over a box and it shows you what's inside (preview). Say yes and everything is shelved at once (commit). Change your mind and the whole box comes back off (rollback), but anything you taught the app stays.
+
+- \`analyze\` runs every pure step and writes nothing
+- \`preview_import\` refuses files over 10 MB, unknown accounts and **exact re-uploads** (same sha256), then saves a preview batch **with the file's bytes**
+- \`commit_import\` runs \`analyze\` **again on the saved bytes**, then in one transaction inserts rows, links pairs, saves pending notes and end-of-day balances, marks the batch committed and clears the bytes
+- \`rollback_import\` refuses while a **later overlapping batch** exists; otherwise unlinks partners, deletes this batch's notes, balances and rows, and marks it \`rolled_back\`. **Corrections stay** (their \`transaction_id\` becomes NULL)
+- The API (\`api/imports.py\`) is thin: a raw \`text/csv\` body, typed errors → 404 / 409 / 422. A bad file is **not** an HTTP error: 201 with \`problems\` listed and \`can_commit: false\`
+
+**Why rollback goes newest first:** batch A covers Nov 1–30, batch B covers Nov 20–Dec 20, so B's Nov 20–30 rows were skipped as duplicates of A. Remove A alone and Nov 20–30 vanish: A took them, B never stored them. So undo B, then A.
+
+Philosophies behind it:
+
+- **Store inputs, not derived results:** keep the bytes, recompute at commit. Same bytes → same answer, unless the database changed in between, and then the fresh answer is the right one (preview savings, commit checking, commit savings: the transfers still pair)
+- **Single writer:** every other ingestion file is pure, so only one place can corrupt the database
+- **Atomicity:** a commit or rollback is all or nothing
+- **Never lose the user's work:** undoing an import removes the bank's rows, not what you taught the app
+- **Explicit over implicit:** the batch row stays as history, so a CASCADE never fires; notes and balances are deleted by name
+- **Thin controller:** the same service can later be called by the inbox watcher or a CLI`,
+          prompts: [
+            { q: "Why does commit re-run the analysis instead of saving the preview's results?", a: "Store inputs, not derived results: the same bytes give the same answer, and if the database changed since the preview, the fresh answer is the right one." },
+            { q: "Why is a rollback refused while a later overlapping batch exists?", a: "The later batch skipped the overlap as duplicates; removing the earlier batch alone would make those days vanish. Undo newest first." },
+            { q: "What survives a rollback, and why?", a: "Corrections (transaction_id set to NULL): undoing an import must not lose what the user taught the app." },
+            { q: "Why does a malformed CSV return 201 instead of an HTTP error?", a: "The upload worked; the preview is the answer, with problems listed and can_commit false." },
+          ],
+          lesson: "Keep the inputs and recompute; derived results go stale.",
+        },
+        {
+          id: "ch-usage-cadence", label: "Design from usage", title: "Usage cadence: weekly to daily, imports every few days, and the design questions that follow",
+          date: "2027-01-02", project: "ChAIron", commits: ["15aa2c9"],
+          notes: `Decided (SDD v0.9.7 §12.5): ChAIron is opened at least weekly, often daily, and CSVs may be imported every few days, not monthly. The genuinely monthly features (close review, monthly KPIs, month over month) stay.
+
+What follows from that:
+
+- **Heavy overlap:** most rows of a typical import are already stored and skipped as duplicates
+- **Pending rows at the edge of almost every file** (the v0.9 skip-and-note design still holds: the current list is the newest batch's notes, so a pending row seen in three imports is listed once)
+- **A partial current month:** opened on the 9th with data through the 7th, "this month" vs all of last month reads as a fake drop → compare month-to-date with the same days of last month
+- **A small, frequent review queue** ("3 merchants to judge"): short sessions, nothing piles up
+- A "since your last import" summary becomes worth building
+
+Two real design questions came from the cadence, not from the code:
+
+- **D12:** the previous file's newest day was probably incomplete when downloaded, so its saved end-of-day balance can disagree with the next file on a perfectly normal import
+- **D16:** "undo newest first" turns into a chain when every batch is overlapped by the next
+
+Philosophy: **design for how it's actually used.** The same code can be right for monthly use and noisy for daily use.`,
+          prompts: [
+            { q: "Why does daily use make 'this month vs last month' misleading?", a: "This month is partial (say 7 days of data) and last month is complete, so it reads as a fake drop; compare the same days instead." },
+            { q: "What is decision D12 about?", a: "The previous file's newest day may have been incomplete when downloaded, so its saved end-of-day balance can disagree with the next file on that day." },
+            { q: "Why does 'rollback newest first' become a chain with frequent imports?", a: "Every batch is overlapped by the next one, so undoing an old batch means undoing every later one first." },
+          ],
+          lesson: "How often something is used is a design input, not a detail.",
+        },
+        {
+          id: "ch-q-step2-settle", label: "Step 2's three questions", title: "Where does an import preview live between \"preview\" and \"commit\"? Answered: the batch keeps the file's bytes, and commit recomputes (G-9)",
+          date: "2027-01-01", project: "ChAIron", commits: ["370b4cc"],
+          from: "SDD v0.8.1 §2.2, Questions to settle while building (question 1); answered in step 8a (SDD v0.9.6)",
+          guess: null,
+          notes: `The last of step 2's three open questions, answered by step 8a:
+
+- The preview is an \`import_batches\` row with status \`preview\` that keeps the **file's bytes** (\`file_bytes\`), not the computed preview
+- \`get_import\` re-analyzes it, so it always reflects the database now
+- \`commit_import\` re-runs the whole pipeline on those bytes, then clears them
+- The other two questions were decided while building steps 2–3: row kind is stored; the transfer reference is re-read from the description (see schemas.py)
+
+Principle: **store inputs, not derived results** (SDD §12 G-9).`,
+          lesson: "Keep the bytes, not the answer.",
+        },
+      ],
+    },
+    {
+      cluster: "net", topic: "net-basics",
+      entries: [
+        {
+          id: "ch-localhost-guard", label: "The localhost lock", title: "Why a localhost API needs a lock: DNS rebinding, CSRF and the Host/Origin checks (core/security.py)",
+          date: "2027-01-02", project: "ChAIron", commits: ["370b4cc"],
+          notes: `ELI5: ChAIron runs on my own computer, but **any website I visit can make my browser knock on localhost**. The lock checks two things: the name on the envelope (Host) and who sent it (Origin).
+
+- **Host must be local** (\`localhost\`, \`127.0.0.1\`, \`::1\`), otherwise 400
+  - Stops **DNS rebinding**: an attacker makes \`evil.example\` resolve to \`127.0.0.1\`, so their page counts as the same site as my API and could read my data. The browser still sends \`Host: evil.example\`, which is refused
+- **Writes (POST/PUT/PATCH/DELETE) must not be cross-site**, otherwise 403: refused if \`Sec-Fetch-Site: cross-site\` or the \`Origin\` isn't local (including \`Origin: null\`)
+  - Stops **CSRF**: a page running \`fetch("http://localhost:8000/api/imports/3/rollback", {method: "POST"})\`. A POST with no body skips the CORS preflight, so CORS alone wouldn't stop it. The browser stamps the real Origin, and a page can't forge it
+- Requests without an Origin (curl, the CLI) pass: they already run as me
+- The upload body is raw \`text/csv\`, not a multipart form: no new dependency, and \`text/csv\` isn't a "simple" content type, so a browser must ask permission (a preflight) before another site could send one
+
+Checked on a real server with curl: cross-site POST → 403, foreign Host → 400.
+
+Philosophies behind it:
+
+- **Defense in depth:** Host check + Origin check + non-simple content type; each layer stops what another might miss
+- **Secure by default:** only local names are allowed; a LAN name must be added on purpose
+- **Pure core, thin wrapper:** the rule is a plain function tested with plain dictionaries; middleware applies it`,
+          prompts: [
+            { q: "Why isn't binding to 127.0.0.1 enough to protect a local API?", a: "Any website you visit can make your browser send requests to localhost." },
+            { q: "What is DNS rebinding, and which check stops it?", a: "An attacker's domain is made to resolve to 127.0.0.1 so their page counts as same-site; checking that the Host header is local stops it." },
+            { q: "Why doesn't CORS alone stop a CSRF POST to localhost?", a: "A simple POST (no body or a simple content type) is sent without a preflight; CORS only hides the response. The Origin check refuses it." },
+            { q: "Why upload as raw text/csv instead of multipart?", a: "No extra dependency, and text/csv isn't a simple content type, so cross-site pages need a preflight first." },
+          ],
+          lesson: "Local isn't private: the browser is a door every website can knock on.",
+        },
+      ],
+    },
+    {
+      cluster: "sql", topic: "sql-migrations",
+      entries: [
+        {
+          id: "ch-sqlite-fk-rebuild", label: "Rebuilds deleted rows", title: "The migration that silently deleted rows: SQLite table rebuilds with foreign keys on",
+          date: "2027-01-02", project: "ChAIron", commits: ["9f5d14a"],
+          notes: `SQLite can't alter most columns in place, so Alembic's batch mode **rebuilds** the table: create a new table, copy the rows, drop the old one, rename. With \`PRAGMA foreign_keys = ON\`, **dropping the old table cascade-deletes every row that points at it.**
+
+- Three M1 migrations rebuilt \`transactions\`, and each would have deleted every row in \`corrections\` (what the user taught the app). Reproduced: 1 correction before, 0 after, **no error**
+- No real data existed yet, so nothing was lost
+- Found by a research agent who knew SQLite's rule and tried it on a scratch database, not by the test suite
+
+**The fix** (SQLite's documented procedure for table rebuilds), in \`migrations/env.py\`:
+
+1. Foreign keys **OFF** while migrating
+2. \`PRAGMA foreign_key_check\` afterwards (any dangling reference fails the migration)
+3. Foreign keys **ON** again
+
+**Then the fix broke something:** the PRAGMA opened a transaction Alembic didn't own, so the real \`alembic upgrade\` command committed nothing. The tests passed (they hand Alembic their own committing connection). Found only by running the real CLI; fixed with \`engine.begin()\` on the CLI path.
+
+**Why the tests missed it:** they checked columns and up/down on **empty tables**. Nothing to delete, so nothing failed. Now a regression test fills \`corrections\`, upgrades, downgrades and checks the row survived.
+
+Also: migration tests downgrade to **exact revisions**, never "-1" (the head moves as migrations are added).`,
+          prompts: [
+            { q: "Why can an Alembic batch migration on SQLite delete rows in other tables?", a: "Batch mode rebuilds the table (copy, drop old, rename); with foreign keys ON, dropping the old table cascade-deletes rows that reference it." },
+            { q: "What's SQLite's documented procedure for a table rebuild?", a: "Foreign keys off, rebuild, PRAGMA foreign_key_check, foreign keys on again." },
+            { q: "Why did the migration tests pass while the real migration deleted rows?", a: "They ran on empty tables, so there was nothing to delete." },
+            { q: "Why do migration tests downgrade to an exact revision, not -1?", a: "The head moves as migrations are added, so -1 starts meaning a different migration." },
+          ],
+          misstep: { believed: "Migration tests that check the columns and run up and down prove a migration is safe.", actually: "On empty tables they can't see data loss. Fill the tables, migrate, and check every row survived; then run the real CLI too." },
+          lesson: "Test migrations with data in the tables.",
+        },
+      ],
+    },
+    {
+      cluster: "python", topic: "py-pytest",
+      entries: [
+        {
+          id: "ch-bugs-past-tests", label: "How bugs slip past tests", title: "How bugs slip past tests, and how we found them anyway (Section 20)",
+          date: "2027-01-02", project: "ChAIron", commits: ["0509e0f", "38c57cc"],
+          notes: `The tests checked what we told them to check. **Tests show that expected behaviour is present; they can't show that bugs are absent** (Dijkstra's point).
+
+| Bug | How it was found | Why the tests missed it |
+| --- | --- | --- |
+| Migration deleted \`corrections\` rows | An agent knew SQLite's cascade rule and tried it on a scratch database | Tests ran on empty tables |
+| The fix made CLI migrations save nothing | Running the real \`alembic upgrade\` | Tests use their own connection; the CLI path was never run |
+| Rollback wouldn't remove pending notes | Comparing an SDD sentence with the rollback design | A design assumption: rollback marks a batch, it doesn't delete it, so the cascade never fires |
+| A rewritten description stored twice, no warning | Running the code on a made-up file with one description changed | Dedup did what it was designed to do; the gap was a **missing check** |
+| A pending-only file can't commit; an unclosed quote crashes | Probing with odd made-up inputs | Fixtures cover the cases we listed |
+| A SQLite corruption bug; a localhost API reachable from web pages | Outside knowledge (release notes, browser rules) | Tests check our code, not libraries or the browser |
+
+A code review of the chart branch then found **8 real bugs that 84 passing tests didn't**, among them: an off-site link through \`/\\\\host\` (browsers read \`\\\\\` as \`/\`), Sankey node ids built from labels (a category named "Savings" collided with the Savings node), a caption and its diagram using different totals, and fractional cents that passed validation and crashed the whole dashboard.
+
+What we add so we catch more ourselves:
+
+- Migration tests that fill every table, then upgrade and downgrade
+- A test that runs the real CLI migration in a temporary folder
+- **Property-based tests** (Hypothesis): generate thousands of odd inputs for money and dedup
+- \`/code-review\` on each feature branch before merging`,
+          asked: [
+            { q: "How did you find these bugs? I thought we tested each file and the code", a: "The tests checked what we expected. The bugs were in cases nobody wrote down: empty tables, a different code path (the CLI), design assumptions, missing checks, odd inputs, and things outside our code. Found by skeptical agents, the real CLI, and review." },
+          ],
+          prompts: [
+            { q: "What can a passing test suite prove, and what can't it?", a: "That the expected behaviour you wrote down is present; not that bugs are absent (Dijkstra)." },
+            { q: "Give three ways bugs were found that the tests missed.", a: "An agent who knew SQLite's cascade rule; running the real CLI; comparing the design doc with the code; probing with odd inputs; outside knowledge; code review." },
+            { q: "What is property-based testing?", a: "The tool (Hypothesis) generates many varied inputs and checks a property that must always hold, instead of a few hand-picked examples." },
+            { q: "Why can't a test catch a feature nobody built?", a: "Tests check behaviour that exists; a missing check (like a balance assertion) has nothing to fail. Ask 'what should warn here?'." },
+          ],
+          lesson: "Tests prove what you expected, not that nothing is wrong.",
+        },
+      ],
+    },
+    {
+      cluster: "philosophy", topic: "philosophy-principles",
+      entries: [
+        {
+          id: "ch-core-lessons", label: "⭐ Core lessons", title: "⭐ Core lessons: re-read before building or testing",
+          date: "2027-01-02", project: "ChAIron", commits: ["0509e0f"],
+          notes: `The top of ChAIron's \`journal.md\` now holds the lessons learned the hard way, to re-read before building or testing:
+
+1. **Tests prove what you expected, not that nothing is wrong.** A passing suite only means the cases you thought of work
+2. **Test with data, not empty tables.** A migration test on empty tables passed while the real migration silently deleted rows
+3. **Test the path users actually run.** Tests used a convenient connection; the real \`alembic\` command took another path and saved nothing
+4. **Fresh, skeptical eyes find different bugs than the author.** A reviewer who didn't write the code questions what the author takes for granted, including the design doc
+5. **A test can't catch a feature nobody built.** Ask "what should warn here?", not only "does it work?"
+6. **When the data can't identify a thing, matching is guessing.** Look for a design that doesn't need the match (pending rows skipped, not matched)
+
+Lesson 4 paid off the same day: reading it before merging the chart branch led to a review that found 8 bugs.`,
+          prompts: [
+            { q: "Recite ChAIron's six core lessons in short.", a: "Tests prove what you expected; test with data; test the path users run; fresh eyes find different bugs; a test can't catch a feature nobody built; when data can't identify a thing, matching is guessing." },
+            { q: "Which core lesson came from the pending → posted problem?", a: "When the data can't identify a thing, matching is guessing: look for a design that doesn't need the match." },
+          ],
+          lesson: "Keep the hard-won lessons where you'll read them before the next build.",
+        },
+      ],
+    },
+    {
+      cluster: "practices", topic: "practices-missteps",
+      entries: [
+        {
+          id: "ch-check-where-looking", label: "Check where they look", title: "Check the fix where the user is looking (and don't sweep in other sessions' work)",
+          date: "2027-01-02", project: "ChAIron", commits: ["cd0f2fa", "5c494c2"],
+          notes: `Three small missteps from one day with several Claude Code sessions running at once:
+
+- **The wrong server:** the drawer was reported "fixed" after checking a dev server on port 5181, while Josh had 5180 open. Check the fix where the user is looking before calling it fixed
+- **A screenshot that lied:** a first screenshot "showed" the chart's entrance wipe broken, but for a different reason (plain mode had just been toggled). Chasing the real cause turned a test artefact into a real bug fix (React replaced the chart's div, and ECharts kept drawing into the detached one)
+- **Another session's notes:** a journal commit swept in a parallel session's uncommitted notes. Undone before pushing; only this session's lines re-committed. Stage by path or by hunk when more than one session writes to a folder
+
+Principle: **verify in the user's context**, and **own only your own changes**.`,
+          misstep: { believed: "The fix works: I checked it in the browser.", actually: "I checked a different server than the one Josh had open. Verify where the user is looking." },
+          prompts: [
+            { q: "What's the rule after fixing something the user reported from a screenshot?", a: "Check the fix where they're looking (same server, same page, same settings) before calling it fixed." },
+            { q: "How do you avoid committing another session's uncommitted work?", a: "Stage by path or by hunk (git add -p), never everything, and read the staged diff before committing." },
+          ],
+          lesson: "It isn't fixed until it's fixed where the user is looking.",
+        },
+      ],
+    },
+    {
+      cluster: "practices", topic: "practices-planning",
+      entries: [
+        {
+          id: "ch-adoption-register", label: "Research → adoption register", title: "From research notes to an adoption register: SDD §11 summaries and §12 (T, G, P and D items)",
+          date: "2027-01-02", project: "ChAIron", commits: ["144c99c", "9f5d14a"],
+          notes: `ChAIron's research lives in \`docs/research/\` (and the earlier \`research_notes/\`), but the SDD is where it becomes design. Each note has a summary in **SDD §11** (11.1–11.16): what it found and how much is adopted. The whole Docs tab shows them.
+
+- 11.1–11.8: Chase export formats, local LLMs, competitors, merchant normalization, enrichment, categorization approaches, LM Studio model choice, A2UI
+- 11.9, 11.11, 11.12: dashboard and chart design; realms, waterfall and dashboard gaps; the category taxonomy
+- 11.13, 11.14: the big four, and apps like ChAIron in tiers
+- 11.15: pending → posted (4 reports; led to skip-and-note)
+- 11.16: improvement research across the app (6 reports: ingestion, categorization, analytics, chat, platform, product): 14 bugs and gaps, 10 decisions, ideas by milestone
+
+**§12 Adoption register** turns findings into trackable items, each with source, affected section, milestone and status:
+
+| Prefix | Means | Example |
+| --- | --- | --- |
+| T-1… | take from other apps | a deterministic bill audit, an in-app model download |
+| G-1… | improve: gaps and bugs in ChAIron | G-1 migrations deleted child rows; G-9 store the bytes, recompute at commit |
+| P-1… | practices to adopt | P-2 never lose the user's work; P-12 no budgets: describe, don't prescribe |
+| D1… | decisions waiting on Josh | D12 the newest-day balance; D16 the rollback chain |
+
+Every affected SDD section ends with an "Adoption register (§12)" line naming its items, so the plan and the design point at each other.
+
+Principles: **one source of truth** (the SDD summarizes, the note keeps the evidence) · **traceability** (every item has a source and a home) · **when a decision changes, mark the research that relied on it** (the competitor notes called realms a differentiator until ADR-0012).`,
+          prompts: [
+            { q: "Where do ChAIron's research findings become design?", a: "SDD §11 summarizes each research note and how much is adopted; §12 (the adoption register) tracks each item with source, section, milestone and status." },
+            { q: "What do the T, G, P and D prefixes in SDD §12 mean?", a: "T = take from other apps, G = gaps and bugs to improve, P = practices to adopt, D = decisions waiting on Josh." },
+          ],
+          lesson: "Research is only useful once it has an ID, a home and a status.",
+        },
+      ],
+    },
+    {
+      cluster: "git", topic: "git-flow",
+      entries: [
+        {
+          id: "ch-docs-branch-rule", label: "Docs on docs/journal", title: "ChAIron's new commit rules: all documentation on docs/journal, code on feature branches (CLAUDE.md)",
+          date: "2027-01-02", project: "ChAIron", commits: ["0a44b6e"],
+          notes: `ChAIron now has a \`CLAUDE.md\` that sets where everything is committed:
+
+**Every documentation change goes on the long-lived docs/journal branch, never on a feature branch.** It is checked out in the \`../chairon-journal\` worktree. That covers \`docs/journal/\`, the SDD and SRS and the rest of \`docs/\`, \`ROADMAP.md\`, \`HANDOFF.md\`, \`README.md\`, \`research_notes/\` and \`CLAUDE.md\` itself. Feature branches carry **code and tests only** (comments and docstrings are fine).
+
+Workflow for docs:
+
+1. Before writing: pull \`docs/journal\` and merge \`origin/develop\` into it, so the notes describe the latest code
+2. Write and commit in \`../chairon-journal\` (the SDD "as built" note and revision row, ROADMAP ticks, the task journal entry)
+3. Merge into \`develop\` through a PR with a **merge commit** (\`gh pr merge N --merge\`). Never squash it, never delete the branch
+4. After a feature PR merges, merge \`origin/develop\` back into \`docs/journal\`
+
+Git rules:
+
+- \`develop\` is the default branch. Features: **squash-merge and delete** (\`gh pr merge N --squash --delete-branch\`, then \`git fetch --prune\`, remove the worktree)
+- \`develop\` → \`main\` with a merge commit at the end of a milestone
+- Never delete \`main\`, \`develop\` or \`docs/journal\`
+
+Working rules: ask before push, PR or merge (approval doesn't carry over); each step is planned, built in a \`../chairon-<name>\` worktree cut from \`origin/develop\`, tested against the answer key, checked on real data printing **counts only**, documented on \`docs/journal\`, committed locally, then Josh is asked. Never copy real-data values into docs, fixtures, tests, prompts or commits; SDD section numbers are stable.
+
+Why: notes stay in **one line of history** instead of being split across feature PRs; squashing the long-lived branch would give its commits new hashes and make git think the same content is new (see --merge vs squash).`,
+          prompts: [
+            { q: "Where do ChAIron's documentation changes go?", a: "Always on the long-lived docs/journal branch (the ../chairon-journal worktree), never on a feature branch; feature branches carry code and tests only." },
+            { q: "How is docs/journal merged into develop, and why not squash?", a: "A PR with a merge commit. Squashing a long-lived branch gives its work new hashes, so git would see the same content as new next time." },
+            { q: "How are feature branches merged?", a: "Squash-merge and delete the branch, then fetch --prune and remove the worktree." },
+            { q: "When does develop reach main?", a: "With a merge commit at the end of a milestone." },
+          ],
+          lesson: "Notes in one line of history; code in short-lived branches.",
+        },
+      ],
+    },
+    {
+      cluster: "llm", topic: "llm-genui",
+      entries: [
+        {
+          id: "ch-a2ui-catalog", label: "Chart catalog (A2UI)", title: "The chart catalog and A2UI renderer: the model never plugs in numbers",
+          date: "2027-01-02", project: "ChAIron", commits: ["38c57cc"],
+          notes: `Built frontend-first, ahead of the backend: **build against data contracts (Zod schemas) and synthetic demo data, and swap the data source later.**
+
+- Six catalog components on ECharts 6 (SVG renderer, aria, optional patterns): bar, line, the spending-group split, the Styx Sankey, KPI card, ledger table
+- One Zod contract per chart, used by both the React charts and the A2UI catalog; one money formatter (\`format/money.ts\`)
+- A Chart lab at \`/lab\`; the Dashboard tab renders the draft with a "Demo data" notice through one hook, \`useDashboardData()\`, to swap for the real API in M3
+
+**How a chart gets into chat:** the model calls a data tool with a \`show\` value; **code** computes the figures and builds the A2UI message; the model only gets pre-formatted facts, and a number guard checks its answer against them. The model never "plugs in numbers".
+
+**A2UI basics:**
+
+- The agent sends \`createSurface\` with components and a data model
+- Data is bound by path (\`{"@path": "/chart"}\`)
+- An **unknown component draws nothing and reports no error**, so the app runs its own preflight that refuses unknown components
+- The catalog has an id (\`urn:chairon:catalog:styx:v1\`) and the libraries are pinned
+
+Principles: **deterministic code owns the facts** · **one source of truth for display** (the same catalog in the drawer, the Ask page and the dashboard) · **contracts before data**.`,
+          asked: [
+            { q: "Is it possible to start creating diagrams in the UI, or wait for the backend?", a: "Start now: build against data contracts (Zod schemas) and synthetic demo data, and swap the data source later." },
+            { q: "Was the dashboard preview in Chart lab the draft for the Dashboard tab?", a: "Yes, built from the dataviz research's B10 layout; not final." },
+          ],
+          prompts: [
+            { q: "In ChAIron's chat, who computes the numbers in a chart?", a: "Code: the model picks a tool and a show value; the backend computes the figures and builds the A2UI message; a number guard checks the model's text." },
+            { q: "What happens in A2UI when an agent names an unknown component?", a: "Nothing is drawn and no error is reported, so the app needs its own preflight check." },
+            { q: "How can the frontend charts be built before the backend exists?", a: "Against data contracts (Zod) with synthetic demo data behind one hook, swapped for the real API later." },
+          ],
+          lesson: "The model chooses what to show; code decides what is true.",
+        },
+      ],
+    },
+    {
+      cluster: "llm", topic: "llm-agents",
+      entries: [
+        {
+          id: "ch-tool-coverage", label: "Tool coverage", title: "What you can ask is limited by tool coverage, not the model: search_transactions and the \"can't answer\" path",
+          date: "2027-01-02", project: "ChAIron", commits: ["8f74190"],
+          notes: `ChAIron does analysis, makes charts from prompts and finds specific data. The split is internal: **the model understands the question, picks the analysis and explains; code runs the query, computes and draws.**
+
+- **What you can ask is limited by tool coverage, not by the model.** If no tool fits, the question can't be answered, so the tool list should be designed from real questions (a question inventory: 20–30 real questions mapped to tools or "can't answer yet")
+- The closed catalog had no way to find specific transactions ("every Amazon purchase over $50", "what was that $1,899.99 charge?") → a new \`search_transactions\` tool: the **one** tool that returns rows, at most 50, plus a backend-computed **count and total of all matches**, so the model never adds rows up
+- \`merchants\` / \`companies\` filters on the summary, comparison and chart tools
+- **No tool fits → say so** and offer the nearest answerable question; never guess
+- **No model-written SQL for now:** a small model's wrong query gives a confident wrong number that nothing can check. Maybe later, as a labelled "unverified" fallback
+- A full-page **Ask view** (chat left, chart canvas right, thumbnails of earlier charts) as a bigger mode of the same conversation as the drawer; same A2UI surfaces, so no new chart code
+
+Principles: **coverage is the real flexibility** · **say "I can't" rather than guess** · **progressive disclosure** (drawer → page) · **deterministic code owns the facts**.`,
+          asked: [
+            { q: "Should there be a tab that's just a chat box and an area where data visualizations are generated?", a: "Yes: a full-page Ask view with a chart canvas, a bigger mode of the same Ask ChAIron (the drawer stays for quick questions)." },
+            { q: "Isn't ChAIron supposed to do analysis, create charts from prompts and get specific data?", a: "Yes. The model understands and picks the analysis; code runs the query, computes and draws. The gap was tool coverage: nothing could list specific transactions, hence search_transactions." },
+          ],
+          prompts: [
+            { q: "What limits what a user can ask a tool-using assistant?", a: "Tool coverage: if no tool fits the question, it can't be answered reliably, whatever the model." },
+            { q: "Why does search_transactions return a count and total of all matches?", a: "So the model never adds rows up; the backend computes them, even when only 50 rows are shown." },
+            { q: "Why not let the small local model write SQL?", a: "A wrong query gives a confident wrong number that nothing can check." },
+          ],
+          lesson: "Design the tool list from real questions; coverage is the real flexibility.",
+        },
+      ],
+    },
+    {
+      cluster: "side",
+      entries: [
+        {
+          id: "ch-greek-treasury", label: "Greek treasury ideas", title: "Design ideas: a Greek treasury layout and an Obol command wheel (not decided)",
+          date: "2027-01-02", project: "ChAIron", commits: ["e72d63a", "c3482eb", "5c494c2"],
+          notes: `Future UI ideas, written up in \`docs/design-ideas/greek-treasury-ui.md\` and reviewed against the project's own dataviz and UX research (\`greek-treasury-ui-review.md\`):
+
+- **Concept A:** a radial Obol wheel as a summoned dial for quick questions, not the main navigation
+- **Concept B:** a neoclassical treasury layout (engraved small-caps titles, a gold hairline, an "Underworld Vault" palette close to Obol & Ink already)
+- Game UIs to study: Hades, AC Odyssey, Total War, Apotheon, God of War (clean-room: study, don't copy)
+
+The review's verdicts: small caps for short labels only, not takeaway titles; a gold hairline means "selected"; keep the KPI cards (a treasury bar only as a condensed sticky strip); quick questions as a list first, the wheel as an optional skin; motifs never on the data.
+
+Built in the Chart lab: a Sankey motion prototype (whole-money-path hover, a "river current", an entrance wipe that waits until the chart is in view) and a design-ideas gallery with one live example per adopt/adapt item.
+
+Decided along the way: the light theme ("Athenian Mint") is dropped; chart cards sit on an **opaque panel**, because contrast was tested against the solid panel colour while the cards were translucent over the animated scene.
+
+Principle: **decoration serves the data** (colour only for meaning, numbers first, reduced motion, plain mode).`,
+          lesson: "Theme the chrome, never the numbers.",
+        },
+      ],
+    },
+    {
+      cluster: "open",
+      entries: [
+        {
+          id: "ch-q-newest-day", label: "D12: the newest day", title: "D12: a file's newest day was probably incomplete when downloaded: skip it in the hand-off check, or compare only complete days?",
+          date: "2027-01-02", project: "ChAIron", guess: null,
+          from: "SDD v0.9.7 §12.4 D12 and §12.5; verify with two real downloads a few days apart (counts only)",
+        },
+        {
+          id: "ch-q-rollback-chain", label: "D16: rollback chain", title: "D16: rolling back an older batch that later batches overlap: undo the chain newest first, or one confirmed \"roll back to here\"?",
+          date: "2027-01-02", project: "ChAIron", guess: null,
+          from: "SDD v0.9.7 §12.4 D16",
         },
       ],
     },
@@ -3458,6 +4024,242 @@ Verdict: \`INTEGER\` cents, as ADR-0006 already said; the docs agree. Checked in
         ],
       },
     },
+    // ── Sync 2027-01-02: M3 dashboard thinking, competitors, the frontend ──
+    {
+      cluster: "money",
+      topic: {
+        id: "money-dash", label: "Dashboard & spending groups",
+        blurb: "How spending is grouped and shown: realms → Needs / Wants / Savings, the category list, and what other apps' dashboards have.",
+        entries: [
+          {
+            id: "ch-realms-to-groups", label: "Realms → Needs/Wants/Savings", title: "Why the three realms became Needs / Wants / Savings (ADR-0012)",
+            date: "2027-01-02", project: "ChAIron", commits: ["8f74190"],
+            notes: `The first design judged spending into three realms (Elysium, Asphodel, Fields of Punishment). Research showed the third realm was almost always empty, there was no place for saving, and realms got confused with \`is_fixed\` (fixed vs flexible). Decision: **Needs / Wants / Savings**, the familiar 50/30/20 split, with plain names in every mode. Elysium → needs; Asphodel and Punishment → wants.
+
+- **A grouping must be able to hold something every month.** A group that is nearly always empty teaches the reader nothing
+- **Savings isn't stored:** Savings = income − needs − wants, so the three always add up to income and can't drift apart (derive, don't duplicate)
+- **"Savings" and "Moved to savings" are different numbers:** what income left over vs what was transferred into the savings account. Made-up example: a month can leave $300 unspent while only $50 moved to savings
+- **When spending beats income, don't draw a negative slice:** show spending and mark where income ran out
+- **The model never assigns a group:** it comes from the category's default, or from me
+- \`group\` is an SQL keyword, so the transaction column is \`spend_group\`
+- One idea per axis: groups say "need or want?", \`is_fixed\` says "can I change it?"
+
+Philosophies: **describe, don't judge** · **derive, don't duplicate** · **one idea per axis** · **match the user's mental model** (50/30/20 is familiar).`,
+            asked: [
+              { q: "Get rid of the three realms and keep them as categories, or change what the three should be?", a: "Change them: Needs / Wants / Savings (50/30/20), plain names only. Savings is derived (income − needs − wants)." },
+              { q: "Are three realms a bad idea?", a: "The research said the third realm was nearly empty and saving had no place; that led to Needs / Wants / Savings (ADR-0012)." },
+            ],
+            prompts: [
+              { q: "Why is Savings computed instead of stored?", a: "Savings = income − needs − wants, so the three always add up to income and can't drift apart (derive, don't duplicate)." },
+              { q: "What's the difference between 'Savings' and 'Moved to savings'?", a: "Savings = income left over after spending; Moved to savings = transfers into the savings account. They're different numbers." },
+              { q: "What makes a spending grouping useful?", a: "Every group can hold something most months; a nearly empty group teaches the reader nothing." },
+              { q: "How should an overspent month be drawn?", a: "No negative slice: show spending and mark where income ran out." },
+            ],
+            lesson: "A group that is always empty teaches nothing; derive what you can, store what you must.",
+          },
+          {
+            id: "ch-spending-methods", label: "Ways to sort spending", title: "Ways to sort spending (50/30/20, Sethi, YNAB, Monarch flex) and the dashboard gaps (Section 18)",
+            date: "2027-01-02", project: "ChAIron", commits: ["8f74190"],
+            notes: `From the dashboard research (\`docs/research/dashboard-realms-review.md\`, SDD §11.11).
+
+| Method | Strengths | Weaknesses |
+| --- | --- | --- |
+| 50/30/20 (needs / wants / savings) | very simple; target shares; saving is a group | needs vs wants argued per purchase; no place for waste |
+| Conscious spending (Sethi) | guilt-free fun money; saving first | planned once by hand; no per-purchase labels |
+| YNAB | forward-looking; changes behaviour | high effort; judges plan-keeping, not worth |
+| Monarch flex | controllability, not morality; one number | nothing about value |
+| Joy / per-purchase ratings | a personal verdict | rating every purchase = review fatigue |
+| The old realms | automatic; a waste tier; in the Sankey | third realm nearly empty; no saving; no study backs it |
+
+**Words:**
+
+- **Ostrich effect:** avoiding information you expect to be bad (why a judging dashboard gets avoided)
+- **Shame vs guilt:** shame = "I am bad", guilt = "I did a bad thing"; shame drives avoidance
+- **Mental accounting** (Thaler): money sits in mental buckets, and people pick the bucket that justifies the purchase
+
+**Dashboard vs competitors:** they all have a period selector, upcoming bills and click-a-number-to-see-the-transactions; ChAIron didn't yet (the P0 gaps). ChAIron's own strengths: numbers the model can't invent, one chart catalog for dashboard and chat, local only, a table view and spoken description for every chart. Not copied: "safe to spend" (needs reliable expected income).
+
+**The waterfall chart: not for v1.** No mainstream app uses one, it would have ~5 bars with one empty, and loss bars get misread.
+
+Lessons: **every dollar must appear somewhere**; **describe, don't judge**; **test screens on awkward months**, not the showcase one (a refund month drove one group below zero and broke the split chart; the nice month hid it).`,
+            asked: [
+              { q: "What are the open decisions and the wireframe header items? What are the realms supposed to be?", a: "Realm chart, waterfall, KPI baseline, group colours; the header's period stepper, cash/amortized toggle and review count. Now in SDD §11.11." },
+              { q: "Is the waterfall okay?", a: "Not for v1: no mainstream app uses one, ~5 bars with one empty, and loss bars get misread." },
+              { q: "Strengths, weaknesses, similarities, differences, overlaps, and what ours solves vs other apps", a: "Section 18: the methods table, the dashboard gaps (period selector, bills, drill-down) and what ChAIron adds (verified numbers, one catalog, local, accessible charts)." },
+            ],
+            prompts: [
+              { q: "What is the ostrich effect, and why does it matter for a finance dashboard?", a: "Avoiding information you expect to be bad; a dashboard that judges gets avoided." },
+              { q: "Shame vs guilt?", a: "Shame = 'I am bad' (drives avoidance); guilt = 'I did a bad thing'." },
+              { q: "What is mental accounting?", a: "Thaler: people keep money in mental buckets and pick the bucket that justifies a purchase." },
+              { q: "Why test dashboards on awkward months?", a: "The showcase month hides edge cases; a refund month with a group below zero broke the split chart." },
+            ],
+            lesson: "Describe, don't judge; every dollar must appear somewhere.",
+          },
+          {
+            id: "ch-taxonomy", label: "Category taxonomies", title: "Category taxonomies compared (Plaid, Mint, Monarch, YNAB, Sure) and what ChAIron's list needs",
+            date: "2027-01-02", project: "ChAIron", commits: ["8f74190"],
+            notes: `From \`docs/research/category-taxonomy.md\` (SDD §11.12).
+
+| Taxonomy | Strengths | Weaknesses |
+| --- | --- | --- |
+| Plaid PFC v2 (18 / 127) | purpose-first; income detail; loans aren't income; BNPL | 127 labels is too many for a small model; no subscriptions |
+| Mint | familiar, complete | insurance in 4 places; discontinued |
+| Monarch (~60, 3 levels) | fixed / flexible / non-monthly | can't delete defaults |
+| YNAB | "will it change behaviour?" test | no standard list |
+| Sure | 21 good defaults incl. Taxes, Savings & Investments | no value or fixed flags |
+| ChAIron (19 / 41) | a group and \`is_fixed\` per category; Subscriptions feeds the audit | uncategorized rows vanish from totals; income mostly "Other"; no loans, taxes, phone or BNPL |
+
+- Everyone shares the same ~12 core groups; 15–21 top-level categories is normal
+- **P0: a row with no category dropped out of every total.** Add a real \`Uncategorized\` and a test that spending reconciles with the rows. \`Uncategorized\` ≠ \`Other\` (unknown vs known-but-rare)
+- **Categorize by purpose, not channel:** "Online" describes how you paid, not what for → General merchandise
+- Income needs detail (stipend and scholarship, family support, tax refund, side income) instead of one big "Other income"
+- For a small local model: filter labels by money direction, give the full path in one call, one-line definitions for confusable labels, and an "unsure" answer instead of "Other"
+- Keep the 19, fix the edges: grows to about 21 / 57, nothing deleted, in one migration **before** the first categorization
+
+Principles: **one thing, one home** (insurance in one place) · **categorize by purpose** · **don't pay for features nobody uses**.`,
+            asked: [
+              { q: "What categories to track and create?", a: "Keep the 19 and fix the edges (Uncategorized, income and transfer subcategories, taxes, phone, BNPL…: about 21 / 57, nothing deleted), before M2." },
+            ],
+            prompts: [
+              { q: "Why is Uncategorized different from Other?", a: "Uncategorized = not decided yet (and must still count in totals); Other = known but rare." },
+              { q: "What does 'categorize by purpose, not channel' mean?", a: "A category says what the money was for, not how it was paid: 'Online' is a channel, 'General merchandise' a purpose." },
+              { q: "How do you make a category list work for a small local model?", a: "Filter labels by money direction, give full paths, define confusable labels, and allow 'unsure'." },
+            ],
+            lesson: "Every row must land in some total; Uncategorized is a category too.",
+          },
+        ],
+      },
+    },
+    {
+      cluster: "money",
+      topic: {
+        id: "money-market", label: "Competitors & positioning",
+        blurb: "Who else does this: the big four personal finance tools, the apps most like ChAIron, and what's actually still a gap.",
+        entries: [
+          {
+            id: "ch-big-four", label: "The big four", title: "Firefly III, GnuCash, YNAB and Monarch: strengths, weaknesses, and what ChAIron adds (Section 19)",
+            date: "2027-01-02", project: "ChAIron", commits: ["50d8168"],
+            notes: `Full notes: \`docs/research/big-four-comparison.md\` (SDD §11.13).
+
+| App | Strengths | Weaknesses |
+| --- | --- | --- |
+| Firefly III (self-hosted, free) | private; hidden double-entry; strong rules; bills, budgets, API | hard setup; no built-in AI; dated UI |
+| GnuCash (desktop, free) | most rigorous (real double-entry); a Bayesian payee matcher; investments | steepest learning curve; no subscriptions, dashboards or mobile |
+| YNAB (cloud, paid) | a method that changes habits; great mobile | subscription; cloud data; needs daily discipline; light reports |
+| Monarch (cloud, paid) | the most complete picture (investments, net worth); flex budget; an assistant | subscription; cloud AI; aggregators break |
+
+- **Two camps:** ownership (Firefly III, GnuCash: private, free, little automation) vs convenience (YNAB, Monarch: polished, automated, cloud)
+- Similar: all categorize, remember merchants, have budgets and reports; none judges whether spending was worth it
+- ChAIron vs these four: local AI categorization; rules + model + corrections with a review queue; a subscription audit; numbers computed by code; hardware-aware setup; free
+- Theirs still better: bank sync, a budgeting method, investments, mobile, partner sharing, and **they ship today**
+
+**Words:**
+
+- **Double-entry accounting:** every transaction recorded twice (leaves one account, enters another), so the books always balance
+- **Zero-based / envelope budgeting:** every dollar gets a job before you spend it (YNAB)
+- **Bank aggregator:** a middleman (Plaid, MX) that logs in to your bank and passes transactions on
+- **Bayesian matcher:** guesses from word statistics in your past choices, not from understanding the words`,
+            asked: [
+              { q: "What are Firefly III, GnuCash, YNAB and Monarch?", a: "Four well-known finance tools: two free and local (Firefly III self-hosted web, GnuCash desktop accounting), two paid cloud apps (YNAB envelope budgeting, Monarch all-in-one)." },
+              { q: "Strengths and weaknesses, similarities and differences, where they intersect and diverge, and what ours solves that theirs don't", a: "Section 19: ownership vs convenience camps; ChAIron adds local AI categorization, a review queue, a subscription audit and code-computed numbers; they still win on bank sync, method, investments and mobile." },
+            ],
+            prompts: [
+              { q: "What are the two camps among the big four?", a: "Ownership (Firefly III, GnuCash: private, free, little automation) vs convenience (YNAB, Monarch: polished, automated, cloud)." },
+              { q: "What is double-entry accounting?", a: "Every transaction is recorded twice (out of one account, into another), so the books always balance and mistakes show." },
+              { q: "What is a bank aggregator?", a: "A middleman like Plaid or MX that logs in to your bank and passes your transactions to the app." },
+            ],
+            lesson: "Know what the famous names do better, and say so.",
+          },
+          {
+            id: "ch-similar-apps", label: "Apps like ChAIron", title: "Apps like ChAIron in three tiers, and checking the whole field before claiming a gap",
+            date: "2027-01-02", project: "ChAIron", commits: ["50d8168"],
+            notes: `Full notes: \`docs/research/similar-apps.md\` (SDD §11.14), regrouped from the earlier competitive-landscape note.
+
+- **Tier 1 (closest):** Securo (Ollama agents, charts in chat), Sure (local AI, a deterministic bill audit), shmoney (model download sized to your RAM, code-computed chat charts)
+- **Tier 2:** a dozen smaller projects (some with VRAM-aware model downloads)
+- **Tier 3:** Actual + actual-ai, Firefly III + add-ons, Wealthfolio, subscription trackers
+
+**Not unique (don't claim it):** local categorization, local chat, "the LLM never does math", charts in chat, a review queue, learning from corrections, a Sankey, price-increase detection, a no-model mode.
+
+**Still a gap (not found elsewhere):** a subscription-first workflow; non-expert local setup in a Docker web app; A2UI charts over a local model.
+
+**My misstep:** the first answer repeated an outdated claim (realms as a differentiator) after ADR-0012 had already dropped them. When a decision changes, go back and mark the research that relied on it.
+
+Study next: Securo (closest product), shmoney (setup and trusted numbers), Sure (audience and bill audit). Added to M5: try shmoney's model download and Securo's agent setup before designing \`chairon setup\`.
+
+Principles: **positioning by gap** · **compete against your nearest neighbour, not the famous name** · **a combination can be defensible when no single part is unique** · **absence of evidence isn't evidence of absence** (check the whole field first).`,
+            asked: [
+              { q: "Which apps are like mine, such as Securo, Sure and shmoney?", a: "Three tiers in Section 19 / similar-apps.md: Securo, Sure and shmoney are tier 1. Among the big four nobody pairs privacy with built-in AI, but the wider market does." },
+            ],
+            prompts: [
+              { q: "Who are ChAIron's closest competitors?", a: "Securo, Sure and shmoney: self-hosted apps that already pair local AI with finance." },
+              { q: "What should you check before claiming a feature is unique?", a: "The whole field, not just the famous names: absence of evidence isn't evidence of absence." },
+              { q: "What should happen to research when a decision changes?", a: "Go back and mark what relied on the old decision (realms stopped being a differentiator after ADR-0012)." },
+            ],
+            misstep: { believed: "Nobody pairs privacy with built-in AI, and realms set ChAIron apart.", actually: "That was true only of the big four. Securo, Sure and shmoney already pair local AI with self-hosting, and ADR-0012 had dropped realms." },
+            lesson: "Compete against your nearest neighbour, not the famous name.",
+          },
+        ],
+      },
+    },
+    {
+      cluster: "sysdesign",
+      topic: {
+        id: "sd-frontend", label: "The frontend",
+        blurb: "How the React side behaves: overlays and containing blocks, charts that draw once they're seen, and fonts for numbers.",
+        entries: [
+          {
+            id: "ch-fixed-containing-block", label: "position: fixed & portals", title: "Why a blurred header broke a position: fixed drawer, and portals",
+            date: "2027-01-02", project: "ChAIron", commits: ["c705d46"],
+            notes: `Josh's screenshot: the Ask ChAIron drawer was only as tall as the top bar, its content crushed, the page showing through.
+
+- \`position: fixed\` is normally relative to the **window**, unless an ancestor has \`transform\`, \`filter\`, \`backdrop-filter\`, \`perspective\` or \`contain: paint\`. That ancestor becomes the **containing block**, and the fixed element is sized and clipped to it
+- The sticky header had \`backdrop-blur-md\` (a \`backdrop-filter\`), so the drawer's \`inset-y-0\` meant "the header's height"
+- **The fix: a portal.** React renders the scrim and panel into \`document.body\` with \`createPortal\`, while they still behave as part of their component (state, events)
+- Added with it: \`aria-modal\` and a focus trap, so the keyboard stays inside the open drawer
+- The test checks **structure, not pixels**: jsdom can't do layout, but it can check that the dialog is a child of \`<body>\`, not inside the header. It fails without the fix
+
+\`\`\`
+<header class="sticky backdrop-blur">      ← containing block for fixed children!
+  <AskDrawer class="fixed inset-y-0">      ← header-tall
+createPortal(<AskDrawer/>, document.body)  ← window-tall again
+\`\`\`
+
+Principles: **overlays belong at the top of the page tree** · **test the structure when you can't test the pixels**.`,
+            asked: [
+              { q: "(screenshot) Why does the side chat look broken?", a: "The sticky header's backdrop-filter made it the containing block for the fixed drawer, so the drawer was header-tall. Fixed with a portal to document.body." },
+            ],
+            prompts: [
+              { q: "Which CSS properties make an ancestor the containing block for position: fixed children?", a: "transform, filter, backdrop-filter, perspective and contain: paint." },
+              { q: "What does a React portal do?", a: "Renders an element into another DOM node (like document.body) while it stays part of its component's tree for state and events." },
+              { q: "How do you test a layout bug in jsdom, which can't do layout?", a: "Test the structure: check the dialog is rendered under <body>, not inside the header." },
+            ],
+            lesson: "Overlays belong at the top of the page tree.",
+          },
+          {
+            id: "ch-echarts-notes", label: "Chart gotchas", title: "Chart gotchas: tabular figures, decals, a chart drawn into a detached div, and waiting until it's seen",
+            date: "2027-01-02", project: "ChAIron", commits: ["38c57cc", "5c494c2"],
+            notes: `Small, concrete lessons from building the chart catalog on ECharts 6:
+
+- **Tabular figures:** Fraunces has no tabular figures (its digits have different widths), so KPI numbers jump as they change. KPI numbers use Inter. Measured in Chrome, not assumed
+- **Decals (patterns) draw even when the aria decal setting is off:** attach them only when patterns are on. And ECharts 6.1 crashed on a per-item \`decal: 'none'\` despite its types, so solid items use an invisible pattern
+- **Escape tooltips:** chart tooltips are HTML, so a merchant label like \`<img onerror=…>\` would run. Every tooltip goes through one escaping helper, with hostile-label tests
+- **A chart drawn into a detached div:** toggling plain mode made the wrapper's DOM tree change shape, React replaced the chart's div, and ECharts kept drawing into the old, detached one (a blank Sankey). Fix: always render the same tree. A regression test fails without it
+- **An entrance animation that never seemed to play:** charts drew on page load while still below the fold. Now the first draw waits until the chart is in view (\`IntersectionObserver\`)
+- **Node ids from labels collide:** a Sankey built its node ids from labels, so a category named "Savings" collided with the Savings node → namespaced ids
+
+Principles: **measure, don't assume** · **keep the DOM a library draws into stable** · **escape everything user-named**.`,
+            prompts: [
+              { q: "Why use a font with tabular figures for KPI numbers?", a: "All digits have the same width, so numbers don't jump or misalign as they change." },
+              { q: "Why did the Sankey go blank after toggling plain mode?", a: "The wrapper's DOM tree changed shape, React replaced the chart div, and ECharts kept drawing into the detached one. Render the same tree always." },
+              { q: "How do you make a chart's entrance animation play when the user actually sees it?", a: "Delay the first draw until the chart scrolls into view, with IntersectionObserver." },
+              { q: "Why must chart tooltips be escaped?", a: "They're HTML; a label with markup (from a merchant name) would run as code." },
+            ],
+            lesson: "A library that draws into a DOM node needs that node to stay put.",
+          },
+        ],
+      },
+    },
   ],
 
   // ═══════════════════════════════════════════════════════════════════════
@@ -3801,7 +4603,7 @@ From my own notes: **subscriptions vs recurring charges** are different things. 
 - Counting the payment too would double count once card statements are imported
 - Until then, payments are left out of spending and shown separately as "card payments"
 
-**How a refund is detected** (real-data finding, SDD v0.5 §4.4): a **positive amount on a card row**, never the word "refund". In my export, a row containing "REFUND" was a −$34.02 charge for a refund-protection fee; the one real refund was a positive \`DEBIT_CARD\` row.`,
+**How a refund is detected** (real-data finding, SDD v0.5 §4.4): a **positive amount on a card row**, never the word "refund". In my export, a row containing "REFUND" was a charge for a refund-protection fee; the one real refund was a positive \`DEBIT_CARD\` row.`,
               asked: [
                 { q: "Why is a refund not income?", a: "It's my money coming back: it nets down the original purchase's category. Income > Refund is only a flagged fallback." },
                 { q: "How should payments to an external credit card be handled?", a: "As transfers: left out of spending, shown separately as card payments, so card statements don't double count later." },
@@ -6650,9 +7452,121 @@ Principles: measure, don't guess · pre-register the success criteria · time-bo
       commits: ["83478cd"],
     },
     {
-      id: "cj-next", label: "validate, then dedup", after: ["cj-steps23", "cj-theme", "cj-squash", "cj-license", "cj-agents"], kind: "next", date: null, title: "Next: M1 step 4 validate.py, then step 5 dedup; CI (#8) still open",
-      built: "Step 4: validate.py (balance continuity, coverage gaps; only malformed rows block). Then step 5: dedup.py with the frozen dedup_desc and golden tests. CI (#8) is the last M0 item. Also open: where a preview lives until commit (step 8), moving the journal worktree, the mascot's moods.",
-      entries: ["ch-m1-responsibilities", "ch-q-step2-settle", "ch-q-worktree-move", "ch-sd-versioned-keys"],
+      id: "cj-validate", label: "Step 4: validate.py", after: ["cj-steps23"], kind: "stop", date: "2027-01-01", title: "M1: step 4 built: balance continuity, hand-off and coverage checks (PR #40)",
+      built: "validate.py checks the running balance within a file, against the end-of-day balance of earlier imports, and for gaps between batches. Pending rows are skipped, a day with a break is re-checked as a whole, and gaps are reported only at the new batch's own edges (a test caught the first version re-reporting old gaps). 0 false breaks on every fixture.",
+      lesson: "A warning must be worth reading.",
+      entries: ["ch-validate-py"],
+      commits: ["c477e49"],
+    },
+    {
+      id: "cj-dedup", label: "Step 5: dedup.py", after: ["cj-validate"], kind: "stop", date: "2027-01-01", title: "M1: step 5 built: dedup with the frozen content key (PR #41)",
+      built: "dedup.py: dedup_v1 (NFKC, collapse whitespace, trim, uppercase, nothing else), key = sha256(date|cents|desc|n), golden tests on ten tricky inputs, the database's UNIQUE guard tested, and the 'overlap with 0 duplicates' warning. Re-imports and overlapping files give exactly the answer key's counts.",
+      lesson: "Freeze the key, and pin it with golden tests.",
+      entries: ["ch-sd-versioned-keys", "ch-ingestion-file-by-file"],
+      commits: ["5a798bb"],
+    },
+    {
+      id: "cj-pending", label: "Step 6: match pending", after: ["cj-dedup"], kind: "stop", date: "2027-01-02", title: "M1: step 6 first built: pending → posted matching, card tolerance, the file's clock",
+      built: "The first pending.py matched each pending row to a posted one: candidates from this file's new rows, card tolerance (≤ +25 % and ≤ +$20, review only), a posted row wanted twice → review, and a 10-day expiry counted to the file's newest date, plus a 'keep' action. Tested and committed locally, never merged.",
+      lesson: "Count time from the evidence, not the wall clock.",
+      entries: ["ch-pending-posted"],
+    },
+    {
+      id: "cj-pending-skip", label: "Skip pending instead", after: ["cj-pending"], kind: "misstep", date: "2027-01-02", title: "M1: research, then step 6 redesigned: skip pending rows and note them (SDD v0.9, PR #48)",
+      built: "Four research agents found a gap in every matching threshold, and Chase's CSV has no linking ID. So pending rows are now skipped at import and kept as notes (pending_notes); the posted version arrives in a later download. pending.py shrank to split_pending; a migration dropped the matching columns. Also: CLAUDE.md now puts every doc change on docs/journal.",
+      lesson: "The best matcher is the one you don't need.",
+      entries: ["ch-pending-skip", "ch-docs-branch-rule"],
+      commits: ["9e58450", "07cc25d", "0a44b6e"],
+    },
+    {
+      id: "cj-improve", label: "Bugs past the tests", after: ["cj-pending-skip"], kind: "misstep", date: "2027-01-02", title: "M1: improvement research, the migration that deleted rows, and ⭐ Core lessons",
+      built: "Six research agents reviewed the whole app: 14 bugs and gaps, 10 decisions, ideas by milestone. The worst: migrations that rebuild transactions cascade-deleted corrections (no real data yet). Fixed with foreign keys off, foreign_key_check, on again; then the fix broke the real CLI, found by running it. The lessons went to the top of journal.md.",
+      lesson: "Tests prove what you expected, not that nothing is wrong.",
+      entries: ["ch-sqlite-fk-rebuild", "ch-bugs-past-tests", "ch-core-lessons"],
+      commits: ["9f5d14a", "0509e0f"],
+    },
+    {
+      id: "cj-register", label: "SDD §12 register", after: ["cj-improve"], kind: "stop", date: "2027-01-02", title: "M1: SDD v0.9.4: research summaries §11.15–11.16 and the §12 adoption register",
+      built: "Every research finding got an ID and a home: take from other apps (T), improve (G), practices (P), decisions for Josh (D), each with source, section, milestone and status, and every affected SDD section names its items.",
+      lesson: "Research is useful once it has an ID, a home and a status.",
+      entries: ["ch-adoption-register"],
+      commits: ["144c99c"],
+    },
+    {
+      id: "cj-transfers", label: "Step 7: transfers", after: ["cj-pending-skip"], kind: "stop", date: "2027-01-02", title: "M1: step 7 built: transfers, mark now and pair later (PR #50)",
+      built: "transfers.py marks own-account transfers and card payments (ACH wording only) and pairs by TRANSACTION# first; amount ±3 days only when a side lacks a reference; different references never pair; contested → review. Learned: a transfer can be pending too.",
+      lesson: "Exact key first, fuzzy second.",
+      entries: ["ch-transfers-py"],
+      commits: ["ab275b1"],
+    },
+    {
+      id: "cj-service", label: "Step 8a: service + API", after: ["cj-transfers", "cj-register"], kind: "stop", date: "2027-01-02", title: "M1: step 8a built: import preview, commit and rollback, the API, and the localhost lock (PR #52)",
+      built: "service.py previews a file (keeping its bytes), commits by re-running the pipeline on them in one transaction, and rolls back newest first while keeping corrections. The API takes a raw text/csv body; core/security.py refuses foreign Hosts (DNS rebinding) and cross-site writes (CSRF). Driven end to end with curl on a real server.",
+      lesson: "Keep the inputs and recompute.",
+      entries: ["ch-service-py", "ch-localhost-guard", "ch-q-step2-settle"],
+      commits: ["370b4cc"],
+    },
+    {
+      id: "cj-charts", label: "Chart catalog (M3)", after: ["cj-theme"], kind: "stop", date: "2027-01-02", title: "M3 (frontend first): the chart catalog and A2UI renderer, reviewed and merged (PR #46)",
+      built: "Six ECharts components behind Zod contracts, one money formatter, an A2UI catalog with a preflight, and a Chart lab; the Dashboard tab shows the draft on demo data. A code review found 8 bugs that 84 passing tests didn't, all fixed with tests before merging.",
+      lesson: "The model chooses what to show; code decides what is true.",
+      entries: ["ch-a2ui-catalog", "ch-echarts-notes", "ch-bugs-past-tests"],
+      commits: ["38c57cc"],
+    },
+    {
+      id: "cj-drawer", label: "Drawer fix (portal)", after: ["cj-charts"], kind: "stop", date: "2027-01-02", title: "M0/M3: the Ask drawer fixed with a portal, plus a focus trap (PR #45)",
+      built: "The drawer was header-tall because the blurred header became its containing block. Rendered into document.body with a portal, made modal with a focus trap, tested by structure. Also: reported 'fixed' after checking the wrong dev server.",
+      lesson: "It isn't fixed until it's fixed where the user is looking.",
+      entries: ["ch-fixed-containing-block", "ch-check-where-looking"],
+      commits: ["c705d46"],
+    },
+    {
+      id: "cj-groups", label: "Needs / Wants / Savings", after: ["cj-charts"], kind: "stop", date: "2027-01-02", title: "M3: research on realms and categories, then realms replaced by Needs / Wants / Savings (ADR-0012)",
+      built: "Two research reports compared realms with 50/30/20, Sethi, YNAB and Monarch, and the category list with Plaid, Mint, Monarch and Sure. The third realm was nearly empty and saving had no place, so realms became Needs / Wants / Savings (Savings derived). The frontend switched; backend renames wait for the M2 taxonomy migration.",
+      lesson: "Describe, don't judge; derive what you can.",
+      entries: ["ch-realms-to-groups", "ch-spending-methods", "ch-taxonomy"],
+      commits: ["8f74190"],
+    },
+    {
+      id: "cj-ask", label: "Ask: tool coverage", after: ["cj-groups"], kind: "stop", date: "2027-01-02", title: "M4 (design): search_transactions, merchant filters, the 'can't answer' path and a full-page Ask view",
+      built: "Found that the closed tool catalog couldn't find specific transactions. Designed search_transactions (capped rows + backend count and total), merchant filters, an honest 'no tool fits' answer, and an Ask page with a chart canvas. No model-written SQL.",
+      lesson: "Coverage is the real flexibility.",
+      entries: ["ch-tool-coverage"],
+      commits: ["8f74190"],
+    },
+    {
+      id: "cj-big-four", label: "The big four", after: ["cj-groups"], kind: "revisit", date: "2027-01-02", title: "M3: competitors again: the big four and apps like ChAIron in tiers",
+      built: "Compared Firefly III, GnuCash, YNAB and Monarch, and regrouped similar apps into three tiers. Corrected my first answer: realms were no longer a differentiator, and Securo, Sure and shmoney already pair local AI with self-hosting.",
+      lesson: "Compete against your nearest neighbour, not the famous name.",
+      entries: ["ch-big-four", "ch-similar-apps"],
+      commits: ["50d8168"],
+      loop: { to: "cj-competitors", label: "came back" },
+    },
+    {
+      id: "cj-treasury", label: "Greek treasury ideas", after: ["cj-charts"], kind: "stop", date: "2027-01-02", title: "Side quest: Greek treasury UI ideas, their review, and the Sankey motion lab",
+      built: "Wrote up a treasury layout and an Obol wheel, had them reviewed against the dataviz research, and prototyped Sankey motion and a design-ideas gallery in the Chart lab. Light theme dropped; chart cards get an opaque panel.",
+      lesson: "Theme the chrome, never the numbers.",
+      entries: ["ch-greek-treasury", "ch-echarts-notes"],
+      commits: ["e72d63a", "5c494c2"],
+    },
+    {
+      id: "cj-cadence", label: "Weekly-to-daily use", after: ["cj-service"], kind: "stop", date: "2027-01-02", title: "Design: usage cadence decided (weekly to daily, imports every few days), SDD v0.9.7 §12.5",
+      built: "Decided how ChAIron is used and walked the design through it: heavy overlap, pending rows at every file's edge, a partial current month, a small frequent review queue. Two open questions came from the cadence, not the code: the newest day's balance (D12) and the rollback chain (D16).",
+      lesson: "How often something is used is a design input.",
+      entries: ["ch-usage-cadence", "ch-q-newest-day", "ch-q-rollback-chain"],
+      commits: ["15aa2c9"],
+    },
+    {
+      id: "cj-guide", label: "SDD v0.9.8: file by file", after: ["cj-cadence"], kind: "stop", date: "2027-01-02", title: "M1: SDD v0.9.8, a learning guide to the ingestion pipeline, file by file",
+      built: "Every ingestion file explained like the schemas.py explainer: ELI5, functions, a worked example checked against the real code, principles, must-nots and tests, plus build order vs run order and a principles index.",
+      lesson: "Build order is how you learn it; run order is how data flows.",
+      entries: ["ch-ingestion-file-by-file"],
+      commits: ["d1fcc66"],
+    },
+    {
+      id: "cj-next", label: "Step 8b, then the Hub", after: ["cj-guide", "cj-ask", "cj-big-four", "cj-drawer", "cj-treasury", "cj-squash", "cj-license", "cj-agents"], kind: "next", date: null, title: "Next: M1 step 8b (balance assertion, backups), decisions D11–D16, then the Ingestion Hub UI; CI (#8) still open",
+      built: "Step 8b: the balance assertion, any blank balance = pending, csv.Error → problem, SQLite version and backups. Decide D11–D16 from the usage cadence. Then UI steps 9–11 (Ingestion Hub with pending notes). Frontend: Sankey motion defaults, the opaque chart panel merge, the M2 taxonomy migration (realm → group renames). CI (#8) is still the last M0 item.",
+      entries: ["ch-q-newest-day", "ch-q-rollback-chain", "ch-taxonomy", "ch-q-worktree-move"],
     },
   ],
 };
