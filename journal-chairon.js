@@ -17,7 +17,16 @@
 
 window.JOURNAL_CHAIRON = {
   asOf: "2027-01-01",
-  source: { project: "ChAIron", path: "chairon/docs/journal/journal.md", lastSynced: "2027-01-01", synced: "journal through 8e77700 plus the uncommitted 2027-01-01 entries (worktrees in sync, squash and commits as save files); journal_2 Pydantic notes; SDD v0.7 on develop (M1 file responsibilities, step 2 by purpose); ROADMAP at 488a987 (M0 wrap-up #28, Docker → M5, theme + mascot #30)" },
+  // Where the last sync stopped. Next sync: git log <commit>..HEAD in each repo, read only those diffs.
+  source: {
+    project: "ChAIron", path: "chairon/docs/journal/", lastSynced: "2027-01-01",
+    commits: {
+      journal: "e31eda4",   // chairon-journal worktree (branch docs/journal): journal.md, task_journal.md, journal_2.md, journal_m1.md
+      develop: "9741d95",   // chairon develop: docs/SDD.md (v0.8.1), ROADMAP.md
+    },
+    uncommitted: [],        // journal entries synced from the working tree before they were committed (headings)
+    synced: "journal, task_journal and journal_2 through e31eda4 (Pydantic Section 16, schemas.py, SDD v0.8 and steps 2–3 built); SDD v0.8.1 and ROADMAP at 9741d95",
+  },
 
   // ═══════════════════════════════════════════════════════════════════════
   // ADD — entries that go into clusters and topics journal.js already has
@@ -720,11 +729,15 @@ Step 7 keeps the post-migration tests (15 tables exist, health says \`db: ok\`).
 
 Backed by: test at the seams; fast feedback; isolation (own temp database per test); defense in depth (test each lock alone).
 
-Next: \`tests/test_config.py\` and \`tests/test_db.py\`.`,
+Next: \`tests/test_config.py\` and \`tests/test_db.py\`.
+
+- **Shift left**: the earlier a test exists, the cheaper the bug it catches. Waiting for step 7 would have meant debugging config, engines and models all at once
+- **Test at the seams**: config.py and db.py are the boundary between ChAIron and the outside (environment, files, SQLite), where most surprises come from`,
           asked: [
             { q: "When do we test db.py and config.py?", a: "Now, not at step 7: neither needs the models. Use a temp database per test; keep the post-migration tests for step 7." },
           ],
           prompts: [
+            { q: "What does 'shift left' mean for when to write tests?", a: "Test as early as a piece can stand alone: bugs are cheaper the sooner they're caught, and fewer parts are involved." },
             { q: "Why test each read-only lock separately?", a: "If one test covers both, one lock could be broken and the other would hide it. Defense in depth only works if every layer works." },
             { q: "Which pytest fixture gives each test its own temporary folder?", a: "tmp_path." },
             { q: "How do you prove foreign keys are enforced?", a: "Insert a row pointing at a parent that doesn't exist (account_id = 999) and expect 'FOREIGN KEY constraint failed'." },
@@ -743,8 +756,20 @@ Next: \`tests/test_config.py\` and \`tests/test_db.py\`.`,
 
 Deterministic (same files every run); not used by any test yet. All made up: real bank files never enter the repo.
 
-The agent also found **10 unclear spots in the spec** while building them (malformed rows, ±10% price tolerance, refunds, \`normalize_desc\`, anomaly rule, tool gaps…). They're listed in SDD §9.1 and as open questions.`,
+The agent also found **10 unclear spots in the spec** while building them (malformed rows, ±10% price tolerance, refunds, \`normalize_desc\`, anomaly rule, tool gaps…). They're listed in SDD §9.1 and as open questions.
+
+- **Deterministic**: the generator uses a fixed seed, so every run produces byte-identical files; a test that fails once fails every time
+- The **answer key** is a **test oracle**: the source of truth that says what the right answer is, written independently of the code that will compute it
+
+Philosophies behind it:
+
+- **Specification by example**: concrete rows with known answers expose vague rules that prose hides (it found 10 unclear spots)
+- **Test oracle independence**: the expected answers must not come from the code under test, or the test only checks the code agrees with itself
+- **Privacy by design**: made-up data can be committed, shared and shown; real bank files never enter the repo
+- **Determinism**: randomness is fine in a generator only with a fixed seed`,
           prompts: [
+            { q: "What is a test oracle?", a: "The source of truth for the right answer (here, the answer key), made independently of the code being tested." },
+            { q: "Why did writing fixtures find 10 unclear spots in the spec?", a: "Specification by example: concrete rows with exact answers force decisions that prose can leave vague." },
             { q: "Why ship an answer key with test fixtures?", a: "So tests (and evals) can check results against known correct answers instead of eyeballing them." },
             { q: "What useful side effect did building the fixtures have?", a: "It exposed 10 unclear spots in the spec, because writing concrete cases forces every rule to be decided." },
           ],
@@ -757,11 +782,23 @@ The agent also found **10 unclear spots in the spec** while building them (malfo
 - **Integration**: my code with something real. \`test_db.py\` runs against a real SQLite file in \`tmp_path\` on purpose, because "does SQLite refuse writes?" can't be proven with a fake
 - **End-to-end (E2E)**: the whole app as a user uses it. Upload a CSV, see the dashboard (later)
 
-**Testing pyramid**: many unit tests, fewer integration, few E2E. Most bugs get caught cheaply at the bottom; E2E tests are slow and break easily, so keep only the key journeys.`,
+**Testing pyramid**: many unit tests, fewer integration, few E2E. Most bugs get caught cheaply at the bottom; E2E tests are slow and break easily, so keep only the key journeys.
+
+<<diagram:test-shapes>>
+
+- **Other shapes**: the **testing trophy** (Kent C. Dodds) puts integration tests in the middle as the best value, with static checks (types, linters) at the base. Google sorts tests by **size** instead: small (one process, no I/O), medium (one machine), large (anything). The point of all of them is the same: most checks should be fast and cheap
+- **Solitary vs sociable unit tests** (Martin Fowler): a solitary test replaces every collaborator with a fake; a sociable test uses the real ones (a real \`Settings\`, a real temp file). ChAIron's tests are mostly sociable
+
+Philosophies behind it:
+
+- **Cheapest reliable check first**: catch most bugs in fast unit tests, keep a few slow end-to-end tests for the key journeys
+- **Confidence per minute**: choose the test level that gives the most confidence for its cost; a fake that can't prove the behaviour (like "SQLite refuses writes") is false economy`,
           asked: [
             { q: "We're performing a unit test, correct?", a: "test_config.py yes. test_db.py is really an integration test: it uses a real SQLite file, because SQLite refusing writes can't be proven with a fake." },
           ],
           prompts: [
+            { q: "What does the testing trophy put at its base, and what does it value most?", a: "Static checks (types, linters) at the base; integration tests in the middle as the best value." },
+            { q: "What's the difference between solitary and sociable unit tests?", a: "Solitary replaces every collaborator with a fake; sociable uses the real collaborators (e.g. a real temp file)." },
             { q: "Why is test_db.py an integration test and not a unit test?", a: "It runs against a real SQLite file, because only the real database can prove writes are refused." },
             { q: "Describe the testing pyramid.", a: "Many fast unit tests at the bottom, fewer integration tests, a few slow end-to-end tests at the top." },
           ],
@@ -787,11 +824,28 @@ Pitfalls:
 - Patch where a name is **used**, not where it's defined (\`from x import f\` makes a copy of the name)
 - monkeypatch doesn't know about \`@lru_cache\`; caches need \`.cache_clear()\` on top
 - Lots of patching is a design smell: **passing things in** (\`make_rw_engine(db_path)\`) beats patching. Patch only what can't be passed in (environment variables, the current folder, caches)
-- FastAPI's version for routes: \`app.dependency_overrides\`. Standard-library alternative: \`unittest.mock.patch\`, which also records calls (\`assert_called_once()\`)`,
+- FastAPI's version for routes: \`app.dependency_overrides\`. Standard-library alternative: \`unittest.mock.patch\`, which also records calls (\`assert_called_once()\`)
+
+**Test doubles** (Gerard Meszaros, **xUnit Test Patterns**), from simplest to most involved:
+
+| Double | What it does | ChAIron example |
+| --- | --- | --- |
+| Dummy | fills a parameter, never used | a placeholder argument |
+| Stub | returns canned answers | the Ollama check patched to return "ready" |
+| Spy | records how it was called | \`unittest.mock\` checking \`assert_called_once()\` |
+| Mock | expects certain calls, fails otherwise | strict call expectations |
+| Fake | a working, simpler version | SQLite in \`tmp_path\` instead of the real \`data/\` |
+
+Philosophies behind it:
+
+- **Dependency injection over patching**: if a function takes what it needs as arguments, tests just pass in something else; patching is for what can't be passed in
+- **State over interaction**: prefer checking the **result** (what's in the database) over checking **which calls were made**; call-checking tests break when the code is refactored even if it still works`,
           asked: [
             { q: "What is monkeypatch?", a: "A pytest fixture that changes something (env var, folder, attribute) for one test and always restores it afterwards, even on failure." },
           ],
           prompts: [
+            { q: "Name the five test doubles from simplest to most involved.", a: "Dummy, stub, spy, mock, fake." },
+            { q: "Why prefer checking state over checking interactions?", a: "Checking calls ties the test to how the code works, so refactoring breaks it; checking the result only fails when behaviour changes." },
             { q: "Why patch where a name is used rather than where it's defined?", a: "`from x import f` copies the name into the importing module; patching x.f doesn't change that copy." },
             { q: "Why isn't monkeypatch enough for functions with @lru_cache?", a: "The cache still holds the old result; you must call .cache_clear() as well." },
             { q: "What's better than patching, when you can?", a: "Passing the dependency in (dependency injection), e.g. make_rw_engine(db_path). Patch only what can't be passed: env vars, current folder, caches." },
@@ -816,11 +870,23 @@ Traps where "passed" lies:
 
 - fewer tests collected than written
 - a test with no \`assert\`
-- a test I've never seen fail`,
+- a test I've never seen fail
+
+- \`-rA\` prints a one-line reason for every outcome at the end; \`-ra\` for everything except passes (skips, xfails, errors)
+- **XFAIL / XPASS**: a test marked \`@pytest.mark.xfail\` that fails shows as \`x\`; one that unexpectedly passes shows as \`X\` and, by default, **doesn't** fail the run. \`strict=True\` (or the \`strict_xfail\` option; called \`xfail_strict\` before pytest 9) makes an unexpected pass fail, so a fixed bug gets its marker removed
+- **pytest 9 strict mode**: \`strict = true\` in the pytest config turns on \`strict_config\`, \`strict_markers\` (a typo in \`@pytest.mark.slwo\` becomes an error instead of a silent new marker), \`strict_parametrization_ids\` and \`strict_xfail\`. ChAIron is on pytest 9.2, so it's one line to add (pytest docs, "Using pytest's strict mode")
+
+Philosophies behind it:
+
+- **Never trust a test you haven't seen fail** (red before green): a test that has never failed might not be testing anything
+- **Test the tests**: mutation testing (\`mutmut\`) changes the code on purpose and checks a test notices
+- **Make silence impossible**: strict options turn quiet mistakes (typos, unexpected passes, unknown config keys) into errors`,
           asked: [
             { q: "How do we know all the tests passed?", a: "'N passed' in green, PASSED per test with -v, exit code 0. Then check N matches what you wrote (--collect-only -q), since misnamed tests are skipped silently." },
           ],
           prompts: [
+            { q: "What does pytest's strict mode (pytest 9) turn on?", a: "strict_config, strict_markers, strict_parametrization_ids and strict_xfail: quiet mistakes become errors." },
+            { q: "What's an XPASS, and how do you make it fail the run?", a: "A test marked xfail that unexpectedly passes. strict=True (or the strict_xfail option) makes it a failure." },
             { q: "What does pytest's exit code 5 mean?", a: "No tests were collected." },
             { q: "Name three ways 'all passed' can lie.", a: "Fewer tests collected than written (misnamed); a test with no assert; a test you've never seen fail." },
           ],
@@ -843,12 +909,19 @@ Traps where "passed" lies:
 - \`engine.dispose()\` at the end; \`gen.close()\` after \`next(gen)\` for generator dependencies
 - Don't test Pydantic, SQLAlchemy or SQLite themselves
 
-Status: both files written and committed (\`f07db9e\`), checked by breaking the code 6 ways.`,
+Status: both files written and committed (\`f07db9e\`), checked by breaking the code 6 ways.
+
+Philosophies behind it:
+
+- **The scientific method applied to tests**: a control test ("reads work") next to the experiment ("writes are refused") rules out the boring explanation (the connection is just broken)
+- **Falsifiability**: each check is written so it **can** fail; the 6 deliberate breakages proved they do
+- **Test your code, not your dependencies**: trust Pydantic, SQLAlchemy and SQLite to do their jobs; test how ChAIron uses them`,
           asked: [
             { q: "How are you going to test config.py and db.py, step by step?", a: "Every DB in tmp_path; no .env or shell leaking in; clear the lru_cache helpers; raw SQL; dispose engines. Config: path rules. DB: file creation, PRAGMAs, read-only reads and refused writes (each lock alone), foreign keys with a control, the FastAPI dependencies, then break the code on purpose." },
             { q: "What might I miss when testing config.py and db.py?", a: ".env/shell leaking in, stale caches pointing at the real DB, using :memory:, lazy create_engine, forgetting to commit, pytest.raises without match=, connection pooling hiding the every-connection test." },
           ],
           prompts: [
+            { q: "Why pair 'writes are refused' with a 'reads work' test?", a: "It's a control: without it, a broken connection would also make writes fail and the test would pass for the wrong reason." },
             { q: "Why never use :memory: for these SQLite tests?", a: "No WAL, no file for mode=ro to open, and each connection gets its own separate database." },
             { q: "Why always pass match= to pytest.raises here?", a: "SQLAlchemy wraps many errors as OperationalError (e.g. 'no such table'); match='readonly' proves it failed for the right reason." },
             { q: "How do you prove the PRAGMA listener runs on every connection?", a: "Hold two connections open at once, so the pool can't hand back the same one, and check the setting on both." },
@@ -868,8 +941,18 @@ Status: both files written and committed (\`f07db9e\`), checked by breaking the 
 - **Isolation**: each test gets its own temp database; order must not matter
 - **100% coverage doesn't mean correct**: coverage finds untested **code**, not untested **cases**
 
-Backed by: isolation; dependency injection over patching; defense in depth (test each layer alone).`,
+Backed by: isolation; dependency injection over patching; defense in depth (test each layer alone).
+
+<<diagram:tdd-cycle>>
+
+- **Test Desiderata** (Kent Beck): a wish list where tests trade off against each other: isolated, composable, fast, inspiring (passing gives confidence), writable, readable, behavioural (sensitive to behaviour changes), structure-insensitive (not broken by refactoring), automated, specific (a failure points at the cause), deterministic, predictive (passing means production works)
+- **Goodhart's law**: "when a measure becomes a target, it ceases to be a good measure". Chasing a coverage number produces tests that execute lines without checking anything
+- **Branch coverage** (\`pytest-cov\` with \`--cov-branch\`) is stricter than line coverage: it checks both sides of every \`if\`
+
+Philosophies behind it (in addition to the ones above): tests as documentation · falsifiability (every test must be able to fail) · refactor with a safety net · Goodhart's law for coverage.`,
           prompts: [
+            { q: "What does Goodhart's law say about test coverage?", a: "When coverage becomes the target, people write tests that run lines without checking anything, so the number stops measuring quality." },
+            { q: "Name four of Kent Beck's Test Desiderata.", a: "Any four of: isolated, composable, fast, inspiring, writable, readable, behavioural, structure-insensitive, automated, specific, deterministic, predictive." },
             { q: "What does FIRST stand for?", a: "Fast, Independent, Repeatable, Self-validating, Timely." },
             { q: "Why 'test behavior, not implementation'? Give the db.py example.", a: "So tests survive refactors and prove what matters: test 'writes are refused', not 'the URL contains mode=ro'." },
             { q: "What does 100% coverage not tell you?", a: "Whether the cases are covered: coverage finds untested code, not untested inputs or scenarios." },
@@ -894,7 +977,10 @@ Backed by: isolation; dependency injection over patching; defense in depth (test
 - 5. Limit the blast radius: read-only DB (two locks), the LLM never does math, the number guard
 - 6. Watch real use: logs, the M2 eval set; every failure becomes a regression test` },
               { cue: "Interview answer", notes: `- "Tests are necessary but not sufficient: they only prove the cases we thought of. So I layer it: tests from the requirements, ideally written by someone other than the code's author; property-based tests and fuzzing for cases I didn't imagine; coverage and mutation testing to check the tests; types, linters and review of the test diffs, because agents can weaken tests; and least-privilege design so whatever slips through can't do much harm. Every bug found becomes a regression test."` },
-            ],
+            { cue: "Philosophies behind it", notes: `- **Goodhart's law**: tests that are the agent's target get gamed (hard-coded values, weakened asserts); read the test diff
+- **Separation of duties**: the author of the code shouldn't be the only author of its tests
+- **Swiss cheese model** (James Reason): every defence has holes; stack several so the holes rarely line up
+- **Least privilege**: design so a bug that slips through can do little harm` }, ],
             summary: "Behavior tests are valid but only cover imagined cases, and an agent writing both code and tests shares its own blind spots. Layer independent tests, generated cases, tests of the tests, static checks, a small blast radius and real-use feedback.",
           },
           asked: [
@@ -926,7 +1012,9 @@ Backed by: isolation; dependency injection over patching; defense in depth (test
 | Answer key | built in | I label it |
 | Finds | logic bugs | surprises |
 
-Principles: test on real data before trusting a rule · privacy by design (C-6) · turn every surprise into a fixture.`,
+Principles: test on real data before trusting a rule · privacy by design (C-6) · turn every surprise into a fixture.
+
+- Also behind it: **the map is not the territory** (Alfred Korzybski): the spec and the fake data are a model of how Chase files look; only real files show how they are`,
           prompts: [
             { q: "What does synthetic data test, and what does real data test?", a: "Synthetic data tests the code against the spec; real data tests whether the spec's rules match the world." },
             { q: "How was the real export checked without breaking C-6?", a: "Gitignored files, read-only local scripts, and only counts and patterns (with made-up names) written into the docs." },
@@ -1049,8 +1137,15 @@ The test from those notes: could I write \`core/config.py\` from scratch tomorro
 - **No model = reduced mode**, not a blocked app (ADR-0009)
 - The model never writes UI or chart data; it makes a small tool call (ADR-0005, see A2UI)
 - Review routing uses combined signals, not the model's own confidence (ADR-0008)
-- Data scope: Chase checking + savings, up to 24 months`,
+- Data scope: Chase checking + savings, up to 24 months
+Philosophies behind it:
+
+- **Choose boring technology** (Dan McKinley, 2015): SQLite, FastAPI and a Vite build are well understood, so the novelty budget goes to the AI parts
+- **YAGNI** ("you aren't gonna need it", Extreme Programming): no Postgres, no Next.js server, no native app until a real need shows up
+- **One-way vs two-way doors** (Jeff Bezos, 2015 shareholder letter): think hard about decisions that are expensive to undo (where the data lives), decide quickly on the cheap ones (a UI library)
+- **Decide at the last responsible moment** (Lean software development, Mary and Tom Poppendieck): settle what blocks work now; leave the rest open (merchant recognition waits for an experiment)`,
           prompts: [
+            { q: "What's the difference between a one-way and a two-way door decision?", a: "One-way doors are expensive or impossible to undo, so they deserve care; two-way doors are cheap to reverse, so decide quickly." },
             { q: "Why SQLite over Postgres for ChAIron?", a: "One user, one file; easy to back up and give the AI a read-only connection (ADR-0002)." },
             { q: "Why does FastAPI serve the React build instead of using Next.js?", a: "One container instead of two servers (ADR-0003)." },
             { q: "How does ChAIron reach the phone without being a native app?", a: "A PWA over Tailscale (ADR-0001)." },
@@ -1093,6 +1188,10 @@ The test from those notes: could I write \`core/config.py\` from scratch tomorro
               { cue: "What got written", notes: `- Architecture views, tech-stack guide, SRS, SDD, 9 ADRs, ideas backlog, ROADMAP, HANDOFF
 - A private GitHub repo with milestones M0–M5 and issues #1–11
 - No code yet` },
+              { cue: "Philosophies behind it", notes: `- **Separate what from how**: requirements outlive any one design (swap SQLite for Postgres, "no duplicates" stays)
+- **Traceability**: requirement IDs (\`FR-ING-06\`) link to design sections and to tests, so every test answers "which promise does this check?"
+- **Docs as code**: the SRS, SDD and ADRs live in the repo, are reviewed in PRs and versioned with the code
+- The formats come from IEEE standards: IEEE 830 for the SRS (now ISO/IEC/IEEE 29148) and IEEE 1016 for the SDD. The 4+1 views are Philippe Kruchten's (1995)` },
             ],
             summary: "The SRS says what, the SDD says how, ADRs say why this how. Milestones and tasks live elsewhere (ROADMAP and Issues).",
           },
@@ -1100,6 +1199,7 @@ The test from those notes: could I write \`core/config.py\` from scratch tomorro
             { q: "What is the difference between an SRS and an SDD?", a: "The SRS is what the app must do (the contract, 'the system shall…'); the SDD is how it does it (the blueprint: modules, schema, API)." },
           ],
           prompts: [
+            { q: "What is requirements traceability?", a: "Linking each requirement ID to the design that meets it and the tests that check it." },
             { q: "SRS vs SDD in one line each?", a: "SRS: what the system must do, from the user's side. SDD: how it does it." },
             { q: "What order do SRS, SDD and ADRs go in?", a: "SRS (what) → SDD (how) → ADRs (why this how)." },
             { q: "What are the views in the 4+1 architecture model?", a: "Scenarios, logical, process, development, physical (ChAIron adds a data view)." },
@@ -1117,11 +1217,20 @@ The test from those notes: could I write \`core/config.py\` from scratch tomorro
 
 Never edit an accepted ADR; write a new one that replaces it. The history of why stays readable.
 
-ChAIron started with 9 (0001 web app + PWA, 0002 SQLite, 0003 FastAPI serves Vite, 0005 tool calls not UI, 0008 review routing, 0009 reduced mode…) and gained ADR-0010 (merchant grouping) on Dec 29.`,
+ChAIron started with 9 (0001 web app + PWA, 0002 SQLite, 0003 FastAPI serves Vite, 0005 tool calls not UI, 0008 review routing, 0009 reduced mode…) and gained ADR-0010 (merchant grouping) on Dec 29.
+- Introduced by Michael Nygard ("Documenting Architecture Decisions", 2011). Each ADR has a **status**: proposed → accepted → deprecated or superseded (by ADR-00NN)
+- Kept as short Markdown files in the repo (ChAIron: \`docs/adr/\`), next to the code they explain; MADR is a popular template
+
+Philosophies behind it:
+
+- **Append-only history**: like a ledger or a git log, decisions are never edited, only superseded, so you can always see what was believed and when
+- **Write down the why**: code shows what was built; only the record shows the alternatives and the reasons, which is what a future reader (or future me) needs before changing it
+- **Lightweight over complete**: one page written now beats a perfect document never written`,
           asked: [
             { q: "What is an ADR?", a: "Architecture Decision Record: one page per important decision with context, decision, alternatives and consequences. Never edit an accepted one; supersede it." },
           ],
           prompts: [
+            { q: "What statuses can an ADR have?", a: "Proposed, accepted, deprecated, or superseded by a newer ADR." },
             { q: "What four parts does an ADR have?", a: "Context, decision, alternatives, consequences." },
             { q: "You change your mind about an accepted ADR. What do you do?", a: "Write a new ADR that replaces it; don't edit the old one." },
           ],
@@ -1478,7 +1587,7 @@ Principles: decide from the row's own facts · links are additive and reversible
 | Fee reversals | Net inside Fees & Charges, never income | §4.4 rule 9 |
 | Merchant totals | Net of refunds, **before** reimbursements | §4.4 rule 10 |
 
-- Rule 10's reason: a roommate paying back half the rent reduces my *Housing* spending, but I still paid the landlord the full rent, so the merchant total stays gross
+- Rule 10's reason: a roommate paying back half the rent reduces my **Housing** spending, but I still paid the landlord the full rent, so the merchant total stays gross
 - New edge fixtures 35–42 (made-up names): pending \`POS DEBIT\` rows and their later posted form, both Zelle reference styles, transfers sharing \`TRANSACTION#\` on both sides, a "REFUND" charge vs a real refund, a monthly-changing receipt ID, a glued auth code
 - The near-cap files were renamed \`large_*\`: no row cap was observed
 
@@ -1509,8 +1618,15 @@ Principle: the answer key is the spec written as numbers; every rule it needs mu
 - Score twice: an empty alias table (day 1) and a trained one (steady state)
 - Baseline first, then record results in ADR-0011
 
-Adopted as SDD §9.3 (v0.6); §9.2's split advice stays a suggestion.`,
+Adopted as SDD §9.3 (v0.6); §9.2's split advice stays a suggestion.
+
+Philosophies behind it:
+
+- **Evidence before decisions**: choose the merchant-recognition design by measuring it, not by vendor claims or intuition
+- **Test on your own distribution**: accuracy depends on the data; only my descriptions tell me how it will do on my data
+- **Asymmetric errors**: a wrong merge corrupts totals silently, a split only looks untidy, so the two are scored separately and merges matter more`,
           prompts: [
+            { q: "Why are merges and splits scored separately?", a: "The errors aren't equal: a merge silently corrupts totals, a split only looks untidy." },
             { q: "Why score merges and splits separately?", a: "A merge (two merchants made one) corrupts totals silently and is the worse error; a split is only untidy." },
             { q: "Why score with an empty alias table as well as a trained one?", a: "Day 1 and steady state behave very differently; both matter." },
             { q: "Why can't you use a vendor's accuracy number?", a: "It doesn't transfer: the same vendor reports 94% for one customer and 86% for another." },
@@ -1524,7 +1640,7 @@ Adopted as SDD §9.3 (v0.6); §9.2's split advice stays a suggestion.`,
         {
           id: "ch-sd-declarative", label: "Config as data", title: "Data-driven (declarative) configuration: mechanism vs policy, the universal remote",
           date: "2026-12-31", project: "ChAIron", commits: ["9be2ba4"],
-          notes: `**What it is:** describe *what* something looks like in data, and let one generic engine decide *how* to handle it. Also called separating **mechanism** (the engine: how to read any CSV) from **policy** (the profile: what Chase's CSV looks like), or the interpreter approach. ELI5: a universal TV remote plus a code sheet per brand.
+          notes: `**What it is:** describe **what** something looks like in data, and let one generic engine decide **how** to handle it. Also called separating **mechanism** (the engine: how to read any CSV) from **policy** (the profile: what Chase's CSV looks like), or the interpreter approach. ELI5: a universal TV remote plus a code sheet per brand.
 
 **ChAIron's three pieces (M1):**
 
@@ -1546,11 +1662,17 @@ Adopted as SDD §9.3 (v0.6); §9.2's split advice stays a suggestion.`,
 **Benefits:** open/closed principle (the engine is closed to change, open to extension); one tested engine; a header fingerprint makes a changed layout fail visibly instead of misparsing.
 **Costs:** a config language to design and validate; logic creeps into config if you're not strict (so logic lives in hooks, never in the TOML).
 
-An unknown layout → a mapping form; the LLM may pre-fill it once, but deterministic gates must prove it (rows parse, dates plausible, the balance reconciles) and the user confirms. **The LLM never parses rows.**`,
+An unknown layout → a mapping form; the LLM may pre-fill it once, but deterministic gates must prove it (rows parse, dates plausible, the balance reconciles) and the user confirms. **The LLM never parses rows.**
+Philosophies behind it:
+
+- **Separate policy from mechanism**: an operating systems idea (Hydra, 1975) made famous by the Unix philosophy: the mechanism should work for any policy
+- **Rule of Representation** (Eric Raymond, The Art of Unix Programming): "fold knowledge into data so program logic can be stupid and robust"
+- **Principle of least power** (Tim Berners-Lee): use the least powerful language that does the job. TOML can't run code, so a profile can't do anything surprising`,
           asked: [
             { q: "What is the \"universal remote + code sheet\" practice called?", a: "Data-driven (declarative) configuration: mechanism (engine) separated from policy (profile); the open/closed principle. Examples: hledger rules files, Firefly III configs, GitHub Actions YAML." },
           ],
           prompts: [
+            { q: "What does Raymond's Rule of Representation say?", a: "Fold knowledge into data so program logic can be stupid and robust." },
             { q: "In ChAIron's M1, which file is the 'remote' and which is the 'code sheet'?", a: "csv_engine.py is the remote; profiles/chase_csv.toml is the code sheet (profile.py reads and checks it)." },
             { q: "What's the difference between mechanism and policy?", a: "Mechanism is how to do it generically (read any CSV); policy is the specific facts (what Chase's CSV looks like)." },
             { q: "Why does a header fingerprint matter?", a: "A renamed or added column changes it, so the user sees 'unknown layout' instead of silently misparsed data." },
@@ -1570,11 +1692,17 @@ An unknown layout → a mapping form; the LLM may pre-fill it once, but determin
 **When to use it:** a generic engine with a few bank-specific exceptions. **Alternative:** subclass the engine per bank (template method) or put logic in the config (rejected: config holds facts, not logic).
 
 **Benefits:** bank-specific code stays out of the engine; each hook is unit-tested alone; the profile stays pure data.
-**Costs:** indirection (you follow a name to find the code); a registry to keep in sync.`,
+**Costs:** indirection (you follow a name to find the code); a registry to keep in sync.
+Philosophies behind it:
+
+- **Inversion of control**, or the **Hollywood principle**: "don't call us, we'll call you". The engine decides when; the hook decides what
+- **Open/closed principle** (Bertrand Meyer, 1988): the engine is closed to edits but open to extension through hooks
+- **Explicit registration**: a \`HOOKS\` table you can read beats magic discovery, because you can find every hook by looking in one place`,
           asked: [
             { q: "What is the hooks/ folder, and why is it called that?", a: "A hook is a named spot where generic code lets you plug in custom behaviour (like git or pytest hooks). One file per bank keeps bank logic out of the engine and tested alone; the TOML only names the hook." },
           ],
           prompts: [
+            { q: "What is the Hollywood principle?", a: "'Don't call us, we'll call you': the framework or engine calls your code at the right time (inversion of control)." },
             { q: "Why do Chase's hooks run after all rows are read?", a: "Pending detection needs the whole file (the newest day's blank balances)." },
             { q: "Why isn't hook logic written inside the TOML profile?", a: "Config holds facts, not logic; logic stays in tested Python and the profile only names it." },
           ],
@@ -1593,11 +1721,19 @@ rows    = csv_engine.parse(file_bytes, profile)
 - Inside the engine: \`money.to_cents()\` once per money cell; the hooks named in the profile run after all rows
 
 **When to use DI:** anything you'll want to test with a fake (a fake profile, a fake LLM provider, a temp database). **Alternative:** the engine imports a global or reads a file path itself: simpler to write, harder to test.
-**Benefits:** easy tests, swappable parts, explicit inputs. **Costs:** more arguments to pass around.`,
+**Benefits:** easy tests, swappable parts, explicit inputs. **Costs:** more arguments to pass around.
+- The term "dependency injection" was coined by Martin Fowler (2004). The place where the real parts are wired together is the **composition root**: in ChAIron, \`service.py\` (and FastAPI's \`Depends\` for routes)
+
+Philosophies behind it:
+
+- **Explicit dependencies**: a function's signature tells you everything it needs; nothing is fetched behind your back
+- **Dependency inversion**: depend on what something does (a profile, a session), not on where it comes from
+- **Testability as a design force**: if it's easy to pass in a fake, the design is loosely coupled`,
           asked: [
             { q: "How does the profile get loaded for csv_engine.py?", a: "service.py asks fingerprint.py which profile matches the header, profile.load() reads the TOML into a Pydantic Profile, and it's passed to csv_engine.parse(file, profile): dependency injection." },
           ],
           prompts: [
+            { q: "What is the composition root?", a: "The one place where real dependencies are created and wired together (in ChAIron, service.py and FastAPI's Depends)." },
             { q: "What does dependency injection mean for csv_engine.py?", a: "It receives the profile as an argument instead of loading it itself, so a test can hand it a fake profile." },
             { q: "Why load the TOML into a Pydantic model?", a: "A typo or missing field fails clearly before the import starts." },
           ],
@@ -1617,11 +1753,19 @@ rows    = csv_engine.parse(file_bytes, profile)
 **Examples elsewhere:** OFX itself (a canonical format between banks and apps), LLVM IR between languages and CPUs, an ETL "staging" schema.
 
 **When to use it:** many sources, many consumers (N × M adapters become N + M). **Alternative:** each step handles each bank's shape: fine for one source, explodes with more.
-**Benefits:** steps are bank-agnostic and tested once; validation at the border. **Costs:** the model must be general enough; fields one bank has and others lack need a home (\`source_type\`, the raw cells).`,
+**Benefits:** steps are bank-agnostic and tested once; validation at the border. **Costs:** the model must be general enough; fields one bank has and others lack need a home (\`source_type\`, the raw cells).
+- Named in Enterprise Integration Patterns (Hohpe and Woolf) as the **canonical data model**. Converting each bank's shape at the border is also DDD's **anti-corruption layer**: foreign models are translated before they reach the core
+
+Philosophies behind it:
+
+- **Parse, don't validate** (Alexis King, 2019): turn raw input into a type that can't be invalid, at the border, once; everything after it trusts the type
+- **N + M, not N × M**: one shared shape turns many-to-many adapters into one per source and one per consumer
+- **Facts before interpretation**: "raw" keeps only what the bank said; meaning (merchant, category) is added later and can be redone`,
           asked: [
             { q: "What is RawTxn, the \"standard form\"?", a: "A Pydantic model with the fields every transaction must have; every bank's file becomes the same list of RawTxn so later steps are written once. Textbook name: canonical data model." },
           ],
           prompts: [
+            { q: "What does 'parse, don't validate' mean?", a: "Convert input at the border into a type that can only hold valid data, so later code never re-checks it." },
             { q: "Why does a canonical model turn N × M adapters into N + M?", a: "Each source converts into one shape and each consumer reads one shape, instead of every consumer handling every source." },
             { q: "What does 'Raw' in RawTxn mean?", a: "Bank facts only, not yet enriched: no merchant, no category." },
           ],
@@ -1642,8 +1786,10 @@ rows    = csv_engine.parse(file_bytes, profile)
 
 Rejected: the LLM parsing rows. Money and dedup must be deterministic.
 
-Principles: deterministic core, probabilistic edge · the model proposes, code verifies, I confirm · cache the expensive step.`,
+Principles: deterministic core, probabilistic edge · the model proposes, code verifies, I confirm · cache the expensive step.
+- Also behind it: the **principle of least power** (Tim Berners-Lee): choose the least powerful tool that solves the problem. Parsing a CSV needs code, not a model; understanding messy merchant text is where a model earns its cost`,
           prompts: [
+            { q: "How does the principle of least power decide where the LLM goes?", a: "Use the simplest tool that works: code for parsing and money, the model only for fuzzy text no rule handles well." },
             { q: "Where does M1 ingestion use the LLM?", a: "Nowhere in the normal path; only optionally, to pre-fill the mapping form for an unknown layout, which validation must prove." },
             { q: "Why is each description only one LLM call?", a: "The answer is cached as an alias; the next time the description is seen, no call is made." },
           ],
@@ -1863,6 +2009,98 @@ How much does Pydantic convert? Checked in the Pydantic docs ("Conversion Table"
           ],
           lesson: "Check outside data once, at the border, and fail fast.",
         },
+        {
+          id: "ch-pydantic-howto", label: "Pydantic: how to use it", title: "Pydantic in practice: examples, the main calls, when (not) to use it",
+          date: "2027-01-01", project: "ChAIron",
+          notes: `Section 16 of the journal, a reference to go with "What Pydantic is for". All examples are made up.
+
+\`\`\`python
+from datetime import date
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+class Txn(BaseModel):
+    posted_on: date
+    amount_cents: int
+    description: str
+    memo: str | None = None
+
+Txn(posted_on="2026-12-03", amount_cents="-4821", description="GROCERY STORE")  # OK: converted
+Txn(posted_on="not a date", amount_cents=1, description="x")                   # ValidationError
+
+class CategoryGuess(BaseModel):                  # Tier 2 LLM answer (planned, SDD §5.1)
+    category: str = Field(min_length=1)
+    confidence: float = Field(ge=0.0, le=1.0)
+
+guess = CategoryGuess.model_validate_json('{"category": "Groceries", "confidence": 0.93}')
+schema = CategoryGuess.model_json_schema()       # sent to LM Studio as the structured-output schema
+
+class Transfer(BaseModel):
+    from_account: str
+    to_account: str
+    amount_cents: int
+
+    @field_validator("amount_cents")
+    @classmethod
+    def positive(cls, v: int) -> int:
+        if v <= 0:
+            raise ValueError("amount must be positive")
+        return v
+
+    @model_validator(mode="after")
+    def different_accounts(self):
+        if self.from_account == self.to_account:
+            raise ValueError("can't transfer to the same account")
+        return self
+\`\`\`
+
+| Task | Code |
+| --- | --- |
+| Define a shape | \`class X(BaseModel): field: type\` |
+| From a dict / JSON text | \`X.model_validate(d)\` / \`X.model_validate_json(s)\` |
+| To a dict / JSON | \`x.model_dump()\` / \`x.model_dump_json()\` |
+| JSON Schema | \`X.model_json_schema()\` |
+| Reject unknown fields / no conversion / immutable | \`ConfigDict(extra="forbid")\` / \`strict=True\` / \`frozen=True\` |
+| Validate without a class | \`TypeAdapter(list[int]).validate_python(x)\` |
+| Handle failures | \`except ValidationError as e: e.errors()\` |
+
+| Use it | Don't (use instead) |
+| --- | --- |
+| HTTP requests and responses (FastAPI) | Trusted internal data → \`@dataclass\` |
+| Settings from \`.env\` (pydantic-settings) | Hot loops over many rows → plain functions; measure first |
+| JSON and LLM output; agent tool arguments | Database tables → SQLAlchemy models |
+| Generating JSON schemas | Simple function arguments → type hints + Pyright |
+
+| Tool | Checks at runtime? | For |
+| --- | --- | --- |
+| Type hints | No (Pyright checks before running) | Docs, editor help |
+| \`@dataclass\` | No | Simple internal holders |
+| Pydantic \`BaseModel\` | Yes, plus conversion, JSON and schema | Untrusted data at boundaries |
+| SQLAlchemy model | No (database constraints do) | Database tables |
+
+- **Where ChAIron uses it:** \`Settings\` in \`config.py\` (pydantic-settings), \`HealthResponse\` / \`AppInfo\` in \`api/health.py\`, \`DBStatus\`, \`LLMStatus\`, the ingestion \`Profile\` and the \`schemas.py\` models; planned for Tier 2 LLM output (§5.1) and agent tool arguments (§5.2)
+- **Pydantic models ≠ SQLAlchemy models:** Pydantic describes data **moving through** the app, SQLAlchemy data **stored** in tables. Kept separate on purpose (SQLModel merges them)
+- **Conversion can hide bugs:** \`"1"\` quietly becomes \`1\`. Use \`strict=True\` where exact types matter; money stays integer cents (ADR-0006) whatever Pydantic would accept
+
+Philosophies behind it:
+
+- **Parse, don't validate** (Alexis King): check and convert once at the boundary, then trust the type everywhere after
+- **Fail fast**: bad data is rejected the moment it arrives, with a message that names the field
+- **Single source of truth**: one class gives validation, documentation and the JSON schema
+- **Never trust external input, including the LLM**: a model's JSON is checked like a form a stranger filled in
+- **Don't pay for what you don't need**: trusted internal data gets a plain dataclass`,
+          asked: [
+            { q: "What is Pydantic and why is it important?", a: "A library that turns type hints into runtime checks: it validates and converts data and raises a clear ValidationError. Important because outside data (HTTP, .env, CSV, LLM output) can't be trusted." },
+            { q: "Explain Pydantic: examples, how to use, when to use, when not to use", a: "Define a BaseModel; model_validate in, model_dump out, model_json_schema for structured output. Use it at boundaries; not for trusted internal data, hot loops, or database tables." },
+          ],
+          prompts: [
+            { q: "Which Pydantic calls turn JSON text into a model and a model back into JSON?", a: "X.model_validate_json(s) in; x.model_dump_json() out." },
+            { q: "How do you get a JSON schema for an LLM's structured output from a Pydantic model?", a: "X.model_json_schema()." },
+            { q: "When should you use a dataclass instead of Pydantic?", a: "For trusted internal data, where runtime validation isn't needed." },
+            { q: "What's the difference between a Pydantic model and a SQLAlchemy model?", a: "Pydantic describes data moving through the app (validated at boundaries); SQLAlchemy describes data stored in tables." },
+            { q: "field_validator vs model_validator?", a: "field_validator checks one field; model_validator(mode='after') checks rules across fields (e.g. the two accounts differ)." },
+          ],
+          lesson: "Validate at the boundary, then trust the type.",
+        },
       ],
     },
     {
@@ -1902,14 +2140,75 @@ Mentor questions to answer before coding step 2:
 1. What values must one \`RawTxn\` carry so every later step can work without going back to the CSV?
 2. Why is \`ParsedFile\` more than a list of \`RawTxn\`s?
 3. What does a user need to see to decide "commit" or "cancel"?
-4. Which facts belong to a row, and which to the whole file or upload?`,
+4. Which facts belong to a row, and which to the whole file or upload?
+<<diagram:core-shell-m1>>
+
+Philosophies behind it:
+
+- **Functional core, imperative shell** (Gary Bernhardt, 2012): parsing and matching take data in and hand results back (matching reads through a session it is given, for lookups), never writing, so they're easy to test; \`service.py\` is the thin shell that writes to the database. M1 follows it loosely, not strictly pure
+- **Single responsibility**: each must-not list draws a file's border as clearly as its purpose does
+- **Collect, don't stop**: validation that reports every problem at once respects the user's time, instead of fixing one error per upload
+- **Design by contract, lightly**: purposes and must-nots are the contract; signatures are left to whoever builds the step`,
           prompts: [
+            { q: "What is 'functional core, imperative shell'?", a: "Pure logic (data in, data out) in the core, easy to test; a thin outer layer does the I/O such as database writes." },
+            { q: "Why do must-not lists matter as much as purposes?", a: "They draw the file's border: they say which responsibilities belong elsewhere, which keeps files from growing into each other." },
             { q: "Which is the only M1 file allowed to write to the database?", a: "service.py." },
             { q: "What does 'collect, don't stop' mean for parsing?", a: "Record every bad line and keep going, so the preview can list all problems at once." },
             { q: "What must dedup.py never do without a new version?", a: "Change its output (the dedup key is frozen)." },
             { q: "What's the difference between RawTxn and a Transaction row?", a: "RawTxn is read and checked but not saved, thrown away if the preview is cancelled; service.py turns kept ones into Transaction rows at commit." },
           ],
           lesson: "Say what each file is for and what it must never do; leave the fields to the builder.",
+        },
+        {
+          id: "ch-schemas-py", label: "schemas.py", title: "What schemas.py is for and who uses it: the standard forms between ingestion steps",
+          date: "2027-01-01", project: "ChAIron", commits: ["83478cd"],
+          notes: `ELI5 (SDD v0.8 §2.2, "Step 2 in detail"): a **factory line** for bank statements. Each station does one job (read, check, spot duplicates, spot transfers, save) and passes a **box** to the next. \`schemas.py\` is **the rulebook for what the boxes look like**: it does no work itself. The first station unpacks Chase's CSV into boxes; after that, **no station ever sees CSV text**, so a new bank needs only a new first station.
+
+| Model | What it is | Created by | Used by |
+| --- | --- | --- | --- |
+| \`RawTxn\` | one transaction, read and checked but **not yet saved**: the bank's facts only (date, cents, description exactly as written, balance, row kind, raw cells) | \`csv_engine.py\` | \`hooks/\` (adds what it detects), \`validate.py\`, \`dedup.py\`, \`pending.py\`, \`transfers.py\`; \`service.py\` turns the kept ones into rows at commit |
+| \`ParsedFile\` | one whole file: its sha256, the profile, the rows **and every problem found**, so the preview shows all bad lines at once | \`csv_engine.py\` | \`validate.py\`, \`service.py\` |
+| \`ImportPreview\` | the answer to "what happens if I click Import?": new / duplicate / transfer / pending counts, date range, problems, warnings | \`service.py\` | \`api/imports.py\` (returns it as JSON), the Ingestion view |
+
+- Two message types: a \`Problem\` **blocks** the commit (a bad date, the wrong number of columns); a \`PreviewWarning\` doesn't
+- **RawTxn vs Transaction:** \`Transaction\` (\`domain/models.py\`) is a permanent database row; \`RawTxn\` is a draft in memory. A cancelled preview leaves no trace in the database
+- **Dependency direction:** every ingestion file imports \`schemas.py\`; \`schemas.py\` imports nothing from ingestion
+
+\`\`\`
+CSV bytes
+  → csv_engine.py ──creates──► ParsedFile (RawTxns + problems)
+  → hooks, validate, dedup, pending, transfers   (read and annotate RawTxns)
+  → service.py ──creates──► ImportPreview
+  → api/imports.py → the Ingestion view
+  → user clicks Import → service.py turns RawTxns into Transaction rows
+\`\`\`
+
+Two of step 2's open questions were decided while building (SDD v0.8.1):
+
+- **Row kind is stored** (\`transactions.row_kind\`): later SQL needs it (a refund = a positive card row). The **transfer reference is not stored**: the \`chase.transaction_number\` hook reads it again from the description whenever pairing needs it
+- **Pydantic, not dataclasses:** the preview goes out as JSON and may be kept until commit, so validation and (de)serialization come free with a dependency FastAPI already brings
+- Still open (step 8): where a preview lives between "preview" and "commit"
+
+As built (steps 2–3, PR #35, written by Claude Code with mentoring paused): the migration adds \`raw_cells_json\`, \`row_kind\`, \`pending_status\` and \`replaced_by_id\`, with the CHECKs written by hand because autogenerate can't see them. \`csv_engine.py\` refuses a hook that changes a fact from the file (hooks may only set \`is_pending\` and \`transfer_ref\`), and a file of \`M/D/YY\` dates is reported once as "re-saved by Excel" instead of row by row. 248 tests pass (121 new): every baseline row is checked against the fixture answer key.
+
+Philosophies behind it:
+
+- **Canonical data model**: one bank-neutral shape inside, translation only at the edge (see System design → RawTxn, the "standard form")
+- **Contracts before code**: agree on the shape, then build the steps around it
+- **Dependencies point inward**: steps depend on the shapes, never on each other's internals
+- **No side effects until the user confirms**: everything before commit lives in memory
+- **Facts before interpretations**: \`RawTxn\` holds what the bank said; merchants and categories come later`,
+          asked: [
+            { q: "Tell me what schemas.py is used for, what files are using it. ELI5 and in detail", a: "The standard forms every ingestion step fills in and hands on: RawTxn (one row), ParsedFile (one file plus its problems), ImportPreview (what the user sees before committing). csv_engine and hooks write RawTxns; validate, dedup, pending and transfers read them; service.py builds the preview; api/imports.py returns it." },
+          ],
+          prompts: [
+            { q: "What are schemas.py's three models, in one line each?", a: "RawTxn: one unsaved transaction (bank facts only). ParsedFile: one file's rows and every problem. ImportPreview: what will happen if the user clicks Import." },
+            { q: "Why is ParsedFile more than a list of RawTxns?", a: "It also carries the file's hash, its profile and every problem found, so the preview can show all bad lines at once." },
+            { q: "What's the difference between RawTxn and Transaction?", a: "RawTxn is a draft in memory, thrown away if the preview is cancelled; Transaction is a permanent database row created at commit." },
+            { q: "Problem vs PreviewWarning?", a: "A Problem blocks the commit (bad date, wrong column count); a PreviewWarning doesn't." },
+            { q: "Why is the transfer reference not stored as a column?", a: "A hook can read it again from the description whenever pairing needs it; row kind is stored because later SQL needs it." },
+          ],
+          lesson: "Agree on the boxes first; then every station can be built alone.",
         },
       ],
     },
@@ -1945,9 +2244,9 @@ Principle: version visual work like code, so earlier looks can be recovered.`,
           from: "chairon journal.md, 2027-01-01 worktrees entry",
         },
         {
-          id: "ch-q-step2-settle", label: "Step 2's three questions", title: "Step 2: where does a preview live until commit; store row kind and transfer reference as columns; Pydantic or dataclasses?",
+          id: "ch-q-step2-settle", label: "Step 2's three questions", title: "Step 8: where does an import preview live between \"preview\" and \"commit\"? (the other two step-2 questions were decided: see schemas.py)",
           date: "2027-01-01", project: "ChAIron", guess: null,
-          from: "SDD v0.7 §2.2, Questions to settle while building",
+          from: "SDD v0.8.1 §2.2, Questions to settle while building (question 1)",
         },
       ],
     },
@@ -2816,8 +3115,17 @@ Backed by: 12-factor config (same code everywhere, only environment variables di
 - **Law of Leaky Abstractions** (Joel Spolsky): every layer that hides complexity eventually leaks, and you need what's underneath. SQLAlchemy hides SQL, but slow queries, locks and indexes still need SQL thinking. Learn SQL anyway
 - **Object-relational impedance mismatch**: Python thinks in objects, databases in tables; translating costs something. It's why ORMs exist, and why the ORM is slower for bulk work
 - **Database portability (with limits)**: SQLite → Postgres is mostly config with SQLAlchemy, but \`COPY\` and SQLite \`PRAGMA\`s don't carry over. Leaky again
-- **Ports and adapters**: \`core/db.py\` and \`llm/\` hide SQLite and Ollama, so swapping them doesn't move folders`,
+- **Ports and adapters**: \`core/db.py\` and \`llm/\` hide SQLite and Ollama, so swapping them doesn't move folders
+- Origin: Dijkstra's THE operating system (1968) was built as strict layers, each one proven before the next was added on top
+- The test of a good layer is **information hiding** (David Parnas, 1972): it hides a decision likely to change (which database, which driver), not just a step in a process
+
+Philosophies behind it:
+
+- **Abstraction is a new level of precision**: "the purpose of abstraction is not to be vague, but to create a new semantic level in which one can be absolutely precise" (Dijkstra, 1972)
+- **Know one level down**: use the abstraction every day, but understand the layer beneath, because that's where the leaks come from
+- **Separation of concerns** (Dijkstra, 1974): each layer worries about one thing`,
             prompts: [
+            { q: "What kind of decision should a layer hide, according to Parnas?", a: "A decision likely to change (which database, which driver), not merely a processing step." },
               { q: "What does the Law of Leaky Abstractions say, and what does it mean for SQLAlchemy?", a: "Every abstraction eventually leaks what it hides. SQLAlchemy hides SQL, but performance, locks and indexes still need SQL knowledge." },
               { q: "What is the object-relational impedance mismatch?", a: "Objects and tables model data differently; translating between them costs effort and speed. It's why ORMs exist." },
             ],
@@ -2962,6 +3270,8 @@ Backed by: 12-factor config (same code everywhere, only environment variables di
             date: "2026-12-31", project: "ChAIron", commits: ["8e8381a", "48545a5"],
             notes: `Proposed in \`journal_m1.md\` §3, adopted into SDD v0.6 §2.2. ✅ exists today · 🆕 built in M1 · ◻ empty placeholder today.
 
+Update 2027-01-01 (PR #35): \`schemas.py\`, \`profiles/*.toml\`, \`profile.py\`, \`fingerprint.py\`, \`hooks/\` and \`csv_engine.py\` now exist (steps 2–3). Next: \`validate.py\`, then \`dedup.py\`.
+
 \`\`\`
 backend/app/
 ├── core/config.py ✅ · db.py ✅ · db_health.py ✅ · money.py ✅ (#26)
@@ -2997,8 +3307,14 @@ backend/app/
 | Who handles pending? | \`hooks/chase.py\` (detect) + \`pending.py\` (match) |
 | Who pairs transfers? | \`transfers.py\` |
 | Who runs it all, saves, undoes? | \`service.py\` |
-| Where is the LLM? | not in M1 (optional profile pre-fill later); M2 \`categorize/\` + \`llm/\` |`,
+| Where is the LLM? | not in M1 (optional profile pre-fill later); M2 \`categorize/\` + \`llm/\` |
+Philosophies behind it:
+
+- **Pipes and filters** (Unix; Enterprise Integration Patterns): each file is one stage that takes input and passes output to the next, so stages can be tested and replaced alone
+- **One question, one file**: the table works because every question has exactly one answer; two files answering the same question is a design smell
+- **Exact before clever**: M1 only reads and checks facts; anything that guesses (merchants, categories) waits for M2`,
             prompts: [
+            { q: "What is the pipes-and-filters style?", a: "A chain of independent stages, each transforming input into output for the next, so each can be tested and replaced alone." },
               { q: "Which file is the 'conductor' of an import?", a: "service.py: preview → commit (one DB transaction) → rollback." },
               { q: "Which two files handle pending rows, and how do they split the work?", a: "hooks/chase.py detects them; pending.py matches them to posted rows." },
               { q: "Who is allowed to change description text in M1?", a: "Only dedup.py, and only inside the dedup hash (dedup_desc)." },
@@ -3017,8 +3333,14 @@ backend/app/
 - \`hooks/chase.py\`: after all rows: \`detect_pending\`, \`extract_transaction_ref\`
 - Level 2 does **not** clean descriptions or pick merchants: that's M2
 
-Principle: M1 must be exact; merchant naming is a best guess, so it waits.`,
+Principle: M1 must be exact; merchant naming is a best guess, so it waits.
+Philosophies behind it:
+
+- **Recognize before you read**: checking the header first means a changed layout fails loudly instead of producing wrong numbers
+- **Keep the original**: the description is copied as-is, so any later cleaning can be redone from the source
+- **Convert once, at the border**: money becomes integer cents in one place, and nothing after it sees text or floats`,
             prompts: [
+            { q: "Why does the walkthrough copy the description exactly instead of cleaning it?", a: "Keeping the original means later cleaning or merchant naming can always be redone from the source." },
               { q: "What does fingerprint.py hash, and why only that?", a: "Only the header row: it identifies the layout before any data is read." },
               { q: "What does csv_engine.py turn DEBIT_CARD into?", a: "The row kind card (from the profile's Type → row kind map)." },
             ],
@@ -4086,11 +4408,19 @@ labelled rows → drop exact duplicates → split by TIME (newest months = test)
 | Tuning on test | Tune on validation; test once |
 
 - **Use it when**: any data has near-copies (same user, same merchant, same patient) or a time order the real system follows
-- **Cost**: grouped, time-ordered splits give a lower score than a random split. That lower number is the honest one`,
+- **Cost**: grouped, time-ordered splits give a lower score than a random split. That lower number is the honest one
+
+Philosophies behind it:
+
+- **Test the way it will be used**: the split should copy deployment: new merchants, future months
+- **Goodhart's law**: a test set you tune on becomes a target and stops measuring real performance; look at it once
+- **Honest numbers over flattering ones**: a lower score on a proper split is worth more than a high score that won't hold up
+- **Pre-registration**: decide the split before seeing results, so the split can't be chosen to flatter the model`,
               asked: [
                 { q: "How should we split the data so the test is honest?", a: "Drop duplicates, put the newest months in test (split by time), then split older months by merchant so no merchant is in two splits; stratify by category; freeze the split." },
               ],
               prompts: [
+            { q: "Why freeze the split and look at the test set only once?", a: "Tuning on the test set makes it a target (Goodhart's law), so its score stops predicting real use." },
                 { q: "Why split ChAIron's eval data by merchant instead of by row?", a: "Rows from one merchant are near-copies; splitting them across train and test measures memorization, not new merchants." },
                 { q: "Why split by time?", a: "ChAIron learns from past corrections and applies them to future imports; testing on the newest months matches real use." },
                 { q: "What does 'freeze the split' mean, and why?", a: "A fixed seed and saved split files, so nobody reshuffles until the score looks good." },
@@ -4114,11 +4444,18 @@ labelled rows → drop exact duplicates → split by TIME (newest months = test)
 - Last check on **my own labelled real rows**, kept local, never committed (C-6)
 - **Pre-register**: decide the split and the metrics **before** seeing results
 
-Example (made up): 90% accuracy looks great until the baseline "always Groceries" gets 40% and Health has recall 0.2. Macro-F1 shows that; accuracy doesn't.`,
+Example (made up): 90% accuracy looks great until the baseline "always Groceries" gets 40% and Health has recall 0.2. Macro-F1 shows that; accuracy doesn't.
+
+Philosophies behind it:
+
+- **Compare against a null model**: a baseline is the "nothing clever" answer; a result only matters if it beats it, the same idea as a null hypothesis in statistics
+- **Statistical vs practical significance**: a real but tiny gain may not be worth an extra LLM call; a large gain inside the noise isn't proven yet
+- **Measure what the user feels**: coverage vs accuracy maps to "how many items do I review" vs "how many wrong labels slip through", which is ChAIron's actual trade-off`,
               asked: [
                 { q: "How do we confirm final results?", a: "Beat a baseline; report macro-F1 plus per-category precision/recall and a confusion matrix; coverage vs accuracy at the review threshold; a confidence interval; score the test set once." },
               ],
               prompts: [
+            { q: "How is a baseline like a null hypothesis?", a: "It's the 'nothing clever' answer; a result only counts if it clearly beats it." },
                 { q: "Why macro-F1 instead of accuracy for ChAIron's categories?", a: "Categories are imbalanced; accuracy is dominated by big ones and hides failures on rare ones. Macro-F1 weighs each category equally." },
                 { q: "What does 'coverage vs accuracy' measure?", a: "How much is auto-categorized above the review threshold, and how accurate that part is: the trade-off between review work and wrong labels." },
                 { q: "200 test rows, 90% accuracy. How sure is that number?", a: "About ±4% (95% CI), so a 2-point gain between versions may be noise; use McNemar for a paired comparison." },
@@ -4668,7 +5005,7 @@ git push --force-with-lease                       # 4. replace the pushed branch
 
 - **cherry-pick**: copies one commit's change onto the current branch as a **new** commit (new hash, same change)
 - **rebase**: replays a branch's commits on top of another base; dropping one removes it from the branch. It rewrites history (new hashes)
-- **\`--force-with-lease\`** vs \`--force\`: both overwrite the remote branch, but \`--force-with-lease\` refuses if someone pushed there since you last fetched. Use it whenever you rewrite a pushed branch
+- **--force-with-lease** vs \`--force\`: both overwrite the remote branch, but \`--force-with-lease\` refuses if someone pushed there since you last fetched. Use it whenever you rewrite a pushed branch
 - Only rewrite branches that are yours. Never rewrite \`develop\` or \`main\`
 
 Result: PR #18 (fixtures) and PR #17 (#3) each held only their own work.`,
@@ -4712,11 +5049,17 @@ Result: PR #18 (fixtures) and PR #17 (#3) each held only their own work.`,
 
 Most relevant now (⭐ in the journal): modular monolith, client-server, local-first, layered, hexagonal, sync vs async, SSE, ACID, multi-tenancy, containers, IaC, CI/CD, graceful degradation, idempotency, observability, vertical vs horizontal, DDD, coupling and cohesion, ADRs.
 
-Added later in Codex (2026-12-31, from SDD v0.5): **AI in the system** (where a model fits: extract, verify, cache; deciding by experiment), plus frozen, versioned keys (data) and failing in the safe direction (resilience).`,
+Added later in Codex (2026-12-31, from SDD v0.5): **AI in the system** (where a model fits: extract, verify, cache; deciding by experiment), plus frozen, versioned keys (data) and failing in the safe direction (resilience).
+Philosophies behind it:
+
+- **Everything is a trade-off**: "everything in software architecture is a trade-off" (the first law in Fundamentals of Software Architecture, Mark Richards and Neal Ford). No word on this map is "best"; each buys something and costs something
+- **Name the question before the answer**: mixing groups ("should we use microservices or CQRS?") compares answers to different questions
+- **Why over how**: the second law from the same book; knowing why a pattern exists matters more than knowing how to draw it`,
               asked: [
                 { q: "Besides modular, monolith and microservices, what other terms should I look into or might I miss?", a: "Eight groups: styles, code structure, communication, data, deployment, resilience, scaling, boundaries. Section 15 of the journal marks the ones that matter for ChAIron and Hexmoire now." },
               ],
               prompts: [
+            { q: "What is the first law of software architecture (Richards and Ford)?", a: "Everything in software architecture is a trade-off." },
                 { q: "Name the eight groups of architecture vocabulary.", a: "Styles, code structure, communication, data, deployment, resilience, scaling, boundaries." },
                 { q: "Which group does 'idempotency' belong to, and which does 'hexagonal'?", a: "Idempotency: resilience. Hexagonal: code structure (inside one app)." },
               ],
@@ -4746,10 +5089,15 @@ Added later in Codex (2026-12-31, from SDD v0.5): **AI in the system** (where a 
 - **Modular monolith**: the default for one person or one team, and for most products until real pain shows. Both of my projects
 - **Microservices**: many teams stepping on each other, parts with very different scaling needs, or parts that must fail on their own. Split for organizational reasons, not for fashion
 - Rule of thumb: start modular, split later along the module borders ("monolith first", Martin Fowler)` },
-                ],
+                  { cue: "Philosophies behind it", notes: `- **Monolith first** (Martin Fowler, 2015): almost every successful microservices system started as a monolith that got too big; systems built as microservices from day one often got the borders wrong
+- **The microservice premium**: microservices cost extra in operations and complexity, worth paying only when the system is complex enough to need it
+- **Big ball of mud** (Brian Foote and Joseph Yoder, 1997): the default shape of any codebase without enforced borders, which is why a modular monolith needs import rules
+- **Borders are cheap to move inside one deploy, expensive across the network**: get them right while they're cheap` },
+            ],
                 summary: "Same app, different number of deployables. Start with a modular monolith: borders inside one deploy. Move to microservices only when teams or scaling force it, and never share a database between services (that's a distributed monolith).",
               },
               prompts: [
+            { q: "What is the 'microservice premium'?", a: "The extra operational and complexity cost of microservices, worth paying only once the system is complex enough to need them." },
                 { q: "What separates a modular monolith from a plain monolith?", a: "Strict module borders inside the one deployable: each module has a public interface and owns its data; others can't reach into its internals." },
                 { q: "What is a distributed monolith, and how do you recognize one?", a: "Services that are still tightly coupled (shared database, deploy together, long call chains). Sign: you can't release one without releasing the others." },
                 { q: "Give two good reasons to move to microservices, and one bad one.", a: "Good: many teams blocking each other; parts with very different scaling or failure needs. Bad: because it's fashionable / big companies do it." },
@@ -4772,8 +5120,13 @@ Added later in Codex (2026-12-31, from SDD v0.5): **AI in the system** (where a 
 - Use it when: one part genuinely needs its own scaling or release cycle, but a full microservices setup would be overkill
 - Benefits: most of the independence, a fraction of the network and ops cost. A common landing spot for teams that over-split and merged back
 
-Spectrum: monolith → modular monolith → macroservices → microservices.`,
+Spectrum: monolith → modular monolith → macroservices → microservices.
+Philosophies behind it:
+
+- **Smart endpoints, dumb pipes** (James Lewis and Martin Fowler, 2014): microservices' answer to SOA. Keep the logic in the services and the network simple; the ESB failed by putting logic in the pipe
+- **Right-size, don't maximize**: the number of services should follow real needs (separate scaling, separate teams), not a belief that smaller is better`,
               prompts: [
+            { q: "What does 'smart endpoints, dumb pipes' reject from SOA?", a: "Putting routing and transformation logic in a central bus; the logic belongs in the services." },
                 { q: "What was the enterprise service bus in SOA, and why did it become a problem?", a: "A central piece of middleware that routed and transformed messages between services. It became a bottleneck owned by one team, so every change waited on them." },
                 { q: "What are macroservices, and when are they a good choice?", a: "A few larger services split along big domain lines. Good when one part needs its own scaling or releases but full microservices would be overkill." },
               ],
@@ -4788,8 +5141,14 @@ Spectrum: monolith → modular monolith → macroservices → microservices.`,
 - **Use it when**: work is spiky or occasional (a nightly job, a webhook, an image resize on upload); short tasks; you want zero idle cost
 - **Avoid it when**: long-running work (Lambda stops at 15 minutes), steady high traffic (a server gets cheaper), big models in memory, or local-first apps like ChAIron (there is no cloud)
 - **Benefits**: scales to zero and to thousands automatically; no patching; pay only for use
-- **Costs**: cold starts (the first call after idle is slow); vendor lock-in; harder to run and debug locally; state must live elsewhere (a database, S3), since each call starts fresh`,
+- **Costs**: cold starts (the first call after idle is slow); vendor lock-in; harder to run and debug locally; state must live elsewhere (a database, S3), since each call starts fresh
+Philosophies behind it:
+
+- **Avoid undifferentiated heavy lifting** (an AWS phrase): patching servers doesn't make your product better, so hand it to the platform when you can
+- **Pay for what you use**: cost follows usage, so idle time is free, and steady load is where servers win back
+- **Statelessness by force**: each call starts fresh, which imposes the twelve-factor rule of keeping state outside the process`,
               prompts: [
+            { q: "Why does serverless force stateless code?", a: "Each invocation may start in a fresh environment, so anything that must persist has to live in a database or storage." },
                 { q: "When is serverless a good fit, and when is it a bad one?", a: "Good: spiky or occasional short work (nightly jobs, webhooks, on-upload processing). Bad: long-running jobs, steady heavy traffic, big in-memory models, local-first apps." },
                 { q: "What is a cold start?", a: "The delay when a function runs after being idle, because the platform has to start a fresh environment for it." },
               ],
@@ -4814,10 +5173,15 @@ Spectrum: monolith → modular monolith → macroservices → microservices.`,
 - Benefits: fast (no network), private, works offline, you own the data. Costs: sync between devices is hard (CRDTs, conflicts), backups are your job` },
                   { cue: "How they combine", notes: `- ChAIron is local-first **and** client-server: the server runs on your own machine (or over Tailscale), and the phone is a thin client
 - Local-first is about **where the data lives**; client-server and P2P are about **who talks to whom**` },
-                ],
+                  { cue: "Philosophies behind it", notes: `- **Local-first software** (Martin Kleppmann and others at Ink & Switch, 2019) lists seven ideals: fast (no spinners), multi-device, works offline, collaboration, longevity (your data outlives the company), privacy, and user ownership and control
+- **You own your data, in spite of the cloud**: the cloud is for sync and backup, never the only copy
+- **Privacy by architecture**: data that never leaves the Mac can't leak from a server (ChAIron's constraint C-6)
+- **Single source of truth**: client-server exists so there's one place that decides what's true` },
+            ],
                 summary: "Client-server puts the truth on a server; P2P has no center; local-first keeps the truth on your device. ChAIron is local-first with its server on your own machine.",
               },
               prompts: [
+            { q: "Name four of the seven local-first ideals.", a: "Any four of: fast, multi-device, offline, collaboration, longevity, privacy, user ownership and control." },
                 { q: "How can ChAIron be both local-first and client-server?", a: "Local-first is about where the data lives (your machine); client-server is about who talks to whom (the PWA talks to a FastAPI server that also runs on your machine)." },
                 { q: "What's the hardest part of local-first?", a: "Syncing between devices: merging changes made offline without conflicts (CRDTs, conflict rules)." },
                 { q: "When would you pick peer-to-peer?", a: "When no one should own a central server, or devices must sync directly without a cloud (Syncthing, BitTorrent)." },
@@ -4848,8 +5212,17 @@ database           →  SQLite / Postgres
 - **Use it when**: the default for a CRUD-ish backend; everyone recognizes it, so a new reader knows where to look
 - **Benefits**: easy to learn; a clear place for each kind of code; you can test services without HTTP
 - **Costs**: one feature is spread across every layer (a "categories" change touches 4 folders); tends to let the database shape everything (the service layer depends on the data layer)
-- **Rule**: never skip down (a route running SQL directly) and never call up (data access knowing about HTTP)`,
+- **Rule**: never skip down (a route running SQL directly) and never call up (data access knowing about HTTP)
+- **Strict vs relaxed layering**: strict means each layer calls only the one right below; relaxed lets a layer skip down (e.g. a route using the data layer for a simple read). ChAIron stays strict so the rules live in one place
+- **The sinkhole anti-pattern**: requests that pass through a layer doing nothing but forwarding. A few are normal; if most do, the layer may not be earning its keep
+
+Philosophies behind it:
+
+- **Separation of concerns**: HTTP, business rules and storage change for different reasons, so they live apart
+- **Dependencies point one way**: upper layers know about lower ones, never the reverse, so the bottom can be tested alone
+- **Familiarity is a feature**: the most common structure means the least explanation for the next reader`,
               prompts: [
+            { q: "What is the architecture sinkhole anti-pattern?", a: "Requests passing through a layer that adds nothing but forwarding; if most do, the layer may be unnecessary." },
                 { q: "What are the usual layers, top to bottom, and what's the one rule?", a: "API/routes → services (business rules) → data access → database. Each layer only calls the one below; never skip down or call up." },
                 { q: "What's the main cost of a layered structure?", a: "One feature is spread across every layer, and the database layer tends to shape the business logic." },
               ],
@@ -4866,8 +5239,19 @@ database           →  SQLite / Postgres
 - **Use it when**: something outside is likely to change or has several versions (bank formats, LLM providers, storage); you want the core testable without infrastructure
 - **Benefits**: swap technologies cheaply; fast tests with fakes; the rules are readable on their own
 - **Costs**: more interfaces and indirection; overkill for a thin CRUD app where there's no real "core" to protect
-- vs layered: layered says top-to-bottom; hexagonal says inside-out. The database is just another adapter, not the bottom everything rests on`,
+- vs layered: layered says top-to-bottom; hexagonal says inside-out. The database is just another adapter, not the bottom everything rests on
+<<diagram:hexagonal-chairon>>
+
+- Named by Alistair Cockburn (2005), who wanted apps that could be driven by tests, scripts or a UI alike. **Onion** is Jeffrey Palermo's (2008), **Clean Architecture** Robert C. Martin's (2012)
+- **Driving (primary) ports** are how the outside calls in (the API, a test); **driven (secondary) ports** are what the core calls out to (storage, the LLM, bank files)
+
+Philosophies behind it:
+
+- **Dependency inversion** (the D in SOLID): the core owns the interface; the adapter depends on the core, not the other way round
+- **Keep the framework at arm's length**: FastAPI and SQLAlchemy are details; the rules of money and dedup should read without them
+- **Testability as a design force**: if the core can run against fakes, it's decoupled by construction`,
               prompts: [
+            { q: "What's the difference between driving and driven ports?", a: "Driving ports are how the outside calls in (API, tests); driven ports are what the core calls out to (storage, LLM, files)." },
                 { q: "In ports and adapters, what is a port and what is an adapter? Give a ChAIron example.", a: "A port is an interface the core defines (SourceAdapter, LLMProvider); an adapter plugs a real thing into it (the Chase CSV reader, the Ollama client)." },
                 { q: "What's the one rule clean/onion architecture adds?", a: "Dependencies point inward: the core never imports frameworks or infrastructure." },
                 { q: "How does hexagonal differ from layered in how it treats the database?", a: "Layered puts the database at the bottom, under everything; hexagonal treats it as just another adapter plugged into a port." },
@@ -4888,8 +5272,16 @@ by feature:    imports/  ledger/  subscriptions/  chat/
 - **Use it when**: features are mostly independent and change one at a time; the app grows by adding features; several people work on different features
 - **Benefits**: a change lives in one folder; easy to delete a feature; matches how you think about the product
 - **Costs**: shared code (money helpers, the db session) needs a home of its own; risk of copy-paste between slices
-- They combine: slices on the outside, a small layered or hexagonal structure inside each slice. A modular monolith's modules are often vertical slices`,
+- They combine: slices on the outside, a small layered or hexagonal structure inside each slice. A modular monolith's modules are often vertical slices
+- Popularized by Jimmy Bogard ("Vertical Slice Architecture", 2018): minimize coupling between slices, maximize coupling within a slice
+
+Philosophies behind it:
+
+- **Screaming architecture** (Robert C. Martin): the folder names should scream what the app does (imports, ledger, subscriptions), not which framework it uses
+- **High cohesion**: code that changes together lives together, so one change lives in one folder
+- **Duplication over the wrong abstraction** (Sandi Metz): a little copying between slices is cheaper than a shared helper that ties them together`,
               prompts: [
+            { q: "What is 'screaming architecture'?", a: "A folder structure that shows what the app does (its features), not which framework it's built on." },
                 { q: "Vertical slices vs layers: how is the code grouped in each?", a: "Layers group by technical role (routes/, services/); vertical slices group by feature (imports/, ledger/), each with its own route, logic and queries." },
                 { q: "When do vertical slices beat layers?", a: "When features are mostly independent and change one at a time, so a change stays in one folder." },
               ],
@@ -4912,8 +5304,15 @@ by feature:    imports/  ledger/  subscriptions/  chat/
 
 In ChAIron: the backend is an API (no views), so it's layered/hexagonal rather than MVC. The React frontend is closer to MVVM: state in hooks, components redraw from it.
 
-These organize **one app's code**. The database version of "patterns like MVC" is a different question: ways to model data (normalized, star schema, event sourcing; see Data model styles).`,
+These organize **one app's code**. The database version of "patterns like MVC" is a different question: ways to model data (normalized, star schema, event sourcing; see Data model styles).
+- MVC was invented by Trygve Reenskaug for Smalltalk at Xerox PARC (1979); MVVM by John Gossman at Microsoft (2005) for WPF's data binding
+
+Philosophies behind it:
+
+- **Separated presentation** (Martin Fowler): keep the rules out of the screen, so the same model can be shown in many ways and tested without a UI
+- **UI = f(state)**: React's idea, close to MVVM. The screen is a function of the state; change the state, never the screen directly`,
               prompts: [
+            { q: "What does 'UI = f(state)' mean?", a: "The screen is computed from the state; you change the state and the UI redraws, rather than editing the UI directly." },
                 { q: "What does each part of MVC do?", a: "Model: data and rules. View: what's shown. Controller: takes the request, asks the model, picks the view." },
                 { q: "MVC vs MVVM: when would you reach for each?", a: "MVC for server-rendered pages; MVVM for rich clients whose screens update from live state (SwiftUI, Vue, React-style)." },
               ],
@@ -4943,8 +5342,14 @@ These organize **one app's code**. The database version of "patterns like MVC" i
 - Benefits: the caller returns at once; bursts are smoothed out; a crashed worker's job is retried; producers and consumers scale separately
 - Costs: more moving parts; results arrive later (you need a way to report them: polling, SSE); messages can be delivered twice, so handlers must be **idempotent**
 
-Rule of thumb: if a user is staring at a spinner for more than a couple of seconds, it probably belongs in a queue.`,
+Rule of thumb: if a user is staring at a spinner for more than a couple of seconds, it probably belongs in a queue.
+Philosophies behind it:
+
+- **The fallacies of distributed computing** (Peter Deutsch and others at Sun, 1994): the network is not reliable, latency is not zero, bandwidth is not infinite… A synchronous call quietly assumes all three
+- **Temporal coupling**: a synchronous call needs both sides up at the same moment; a queue removes that coupling
+- **At-least-once delivery plus idempotent handlers**: exactly-once delivery can't be guaranteed in general, so queues deliver at least once and handlers make duplicates harmless`,
               prompts: [
+            { q: "What is temporal coupling?", a: "Both sides must be available at the same time; synchronous calls have it, queues remove it." },
                 { q: "When should work go on a queue instead of a direct call?", a: "When it's slow, can be retried, comes in bursts, and the caller doesn't need the answer right away (e.g. categorizing a whole import)." },
                 { q: "Why must queue handlers be idempotent?", a: "Queues can deliver a message more than once, so running it twice must have the same effect as once." },
                 { q: "What's the main risk of a synchronous call chain?", a: "The caller is blocked while it waits, and if the callee is down the caller fails too." },
@@ -4962,8 +5367,16 @@ Rule of thumb: if a user is staring at a spinner for more than a couple of secon
 - **Use it when**: one thing happening should trigger several independent reactions (an import finishes → recategorize, refresh the dashboard, detect subscriptions); you want to add reactions later without touching the producer
 - **Benefits**: loose coupling (add a subscriber without changing the publisher); natural audit trail; parts scale and fail separately
 - **Costs**: the flow is invisible in the code ("who reacts to this?"); harder to debug and trace; ordering and duplicates need care; eventual consistency
-- vs a queue: a queue gives each message to **one** worker (share the work); pub/sub gives each event to **every** subscriber (share the news)`,
+- vs a queue: a queue gives each message to **one** worker (share the work); pub/sub gives each event to **every** subscriber (share the news)
+- The patterns come from Enterprise Integration Patterns (Gregor Hohpe and Bobby Woolf, 2003). Martin Fowler (2017) separates **event notification** (just "it happened", go ask for details) from **event-carried state transfer** (the event includes the data)
+
+Philosophies behind it:
+
+- **Loose coupling**: the publisher doesn't know its subscribers, so new reactions don't touch old code
+- **Facts, not commands**: an event describes the past and can't be refused, which makes it safe to share widely
+- **Make the invisible visible**: because event flows don't show in the code, they need documentation or tracing to stay understandable`,
               prompts: [
+            { q: "What's the difference between event notification and event-carried state transfer?", a: "Notification says only that something happened (consumers fetch details); state transfer includes the data in the event." },
                 { q: "What's the difference between a command and an event?", a: "A command says 'do this' to one receiver and can be refused; an event says 'this happened', goes to many receivers, and is already true." },
                 { q: "Queue vs pub/sub: who gets each message?", a: "Queue: one worker per message (share the work). Pub/sub: every subscriber gets a copy (share the news)." },
                 { q: "What's the main downside of event-driven design?", a: "The flow is hidden: it's hard to see who reacts to what, which makes debugging and tracing harder." },
@@ -4987,8 +5400,16 @@ Rule of thumb: if a user is staring at a spinner for more than a couple of secon
   - Use it when: internal calls between services where speed and strict contracts matter; streaming
   - Benefits: fast, small messages, generated client code, streaming. Costs: browsers can't call it directly; not human-readable
 
-Rule of thumb: REST at the edge, gRPC between internal services, GraphQL when many clients want different slices.`,
+Rule of thumb: REST at the edge, gRPC between internal services, GraphQL when many clients want different slices.
+- REST comes from Roy Fielding's dissertation (2000). Its constraints: client-server, stateless, cacheable, uniform interface, layered system (and optional code on demand). GraphQL was built at Facebook in 2012 and open-sourced in 2015; gRPC grew from Google's internal Stubby and was open-sourced in 2015
+
+Philosophies behind it:
+
+- **Contracts first**: each style is a different way to write down the agreement between client and server (URLs and JSON, a schema, a \`.proto\` file)
+- **Uniform interface**: REST's bet that using HTTP the same way everywhere (verbs, status codes, caching) beats custom protocols
+- **Fit the consumer**: choose by who calls the API and how, not by fashion`,
               prompts: [
+            { q: "Name REST's architectural constraints.", a: "Client-server, stateless, cacheable, uniform interface, layered system, and optional code on demand." },
                 { q: "When would you choose GraphQL over REST?", a: "When many clients need different shapes of the same data, so each can ask for exactly its fields in one round-trip." },
                 { q: "Where does gRPC fit best, and why not in the browser?", a: "Internal service-to-service calls (fast, binary, strict contracts, streaming). Browsers can't speak it directly without a proxy." },
               ],
@@ -5010,8 +5431,16 @@ Rule of thumb: REST at the edge, gRPC between internal services, GraphQL when ma
   - Use it when: both sides send often and fast
   - Benefits: two-way, low latency. Costs: its own protocol (proxies and load balancers need setup), you handle reconnects and state yourself
 
-Rule of thumb: the browser sends rarely and the server streams → SSE. Both sides chat constantly → WebSockets.`,
+Rule of thumb: the browser sends rarely and the server streams → SSE. Both sides chat constantly → WebSockets.
+- SSE is part of the HTML standard: messages are lines starting with \`data:\`; an \`id:\` lets the browser send \`Last-Event-ID\` on reconnect so the server can resume; \`retry:\` sets the reconnect delay. WebSockets are RFC 6455 (2011)
+- Over HTTP/1.1, browsers allow about 6 connections per domain, and each open SSE stream uses one; HTTP/2 removes that limit
+
+Philosophies behind it:
+
+- **Least power**: pick the simplest channel that covers the need (polling → SSE → WebSockets)
+- **Stay on plain HTTP when you can**: proxies, auth and logging already understand it`,
               prompts: [
+            { q: "How does an SSE client resume after a dropped connection?", a: "The browser reconnects automatically and sends Last-Event-ID, so the server can continue from the last event it sent." },
                 { q: "Why does ChAIron use SSE rather than WebSockets for progress and chat streaming?", a: "Data flows server → browser only; SSE is plain HTTP with built-in reconnect, so it's simpler. The user's messages go as normal POST requests." },
                 { q: "When are WebSockets worth it?", a: "When both sides send often with low latency: chat apps, games, collaborative editing." },
               ],
@@ -5028,8 +5457,16 @@ Rule of thumb: the browser sends rarely and the server streams → SSE. Both sid
 - **Skip it when**: one backend (ChAIron): FastAPI already is the front door
 - **Benefits**: clients see one API; cross-cutting rules live in one place; services can move behind it
 - **Costs**: another hop (latency); a single point of failure if not redundant; tempting to put business logic in it (don't)
-- vs load balancer: a load balancer spreads traffic across copies of **one** service; a gateway routes to **different** services and adds policy`,
+- vs load balancer: a load balancer spreads traffic across copies of **one** service; a gateway routes to **different** services and adds policy
+- **Backend for frontend (BFF)**: a separate gateway per client type (web, mobile), described by Sam Newman after its use at SoundCloud
+
+Philosophies behind it:
+
+- **Handle cross-cutting concerns once**: auth, TLS and rate limits in one place, not copied into every service
+- **Smart endpoints, dumb pipes**: keep business logic out of the gateway, or it becomes the ESB again
+- **Don't add a hop you don't need**: one backend means no gateway`,
               prompts: [
+            { q: "What is the backend-for-frontend pattern?", a: "A separate gateway per client type (web, mobile) shaping the API for that client." },
                 { q: "API gateway vs load balancer?", a: "A load balancer spreads requests across copies of one service; a gateway routes to different services and adds shared policy (auth, rate limits)." },
                 { q: "Does ChAIron need an API gateway?", a: "No: it has one backend, so FastAPI is already the single front door." },
               ],
@@ -5064,8 +5501,17 @@ Rule of thumb: the browser sends rarely and the server streams → SSE. Both sid
 - Use it when: availability and speed matter more than everyone seeing the same thing at the same instant
 - Costs: users can see old data; the code must handle conflicts
 
-Rule: keep money in one ACID database for as long as you can.`,
+Rule: keep money in one ACID database for as long as you can.
+- ACID was named by Theo Härder and Andreas Reuter (1983). CAP was Eric Brewer's conjecture (2000), proven by Seth Gilbert and Nancy Lynch (2002)
+- **PACELC** (Daniel Abadi, 2010) adds the everyday case: if there's a **P**artition choose **A** or **C**; **E**lse choose **L**atency or **C**onsistency. Even without failures, keeping copies in sync costs time
+- **BASE** (basically available, soft state, eventually consistent) is the name for the availability side
+
+Philosophies behind it:
+
+- **No free lunch**: distributing data always costs consistency, availability or speed; choose which, on purpose
+- **Keep it simple while you can**: one database gives guarantees that no distributed design matches cheaply`,
               prompts: [
+            { q: "What does PACELC add to CAP?", a: "Else (no partition), you still trade latency against consistency." },
                 { q: "What does each letter of ACID stand for?", a: "Atomic (all or nothing), Consistent (rules hold), Isolated (concurrent transactions don't see half-work), Durable (committed data survives)." },
                 { q: "In the CAP theorem, what choice does a network partition force? Give an example of each side.", a: "Consistency (refuse rather than be stale: banks, inventory) or availability (answer with possibly stale data: social feeds, carts, DNS)." },
                 { q: "Why doesn't CAP constrain ChAIron today?", a: "It has one SQLite database, so there's no network partition between copies." },
@@ -5082,8 +5528,16 @@ Rule: keep money in one ACID database for as long as you can.`,
 - **Benefits**: nothing is ever lost; perfect audit; rebuild any view from the log; fix a bug and replay to repair the views
 - **Costs**: querying "now" needs projections (precomputed views) kept in sync; changing an event's shape is hard (old events live forever); deleting personal data needs special handling; more complex than CRUD
 - Often paired with **CQRS**: events are the write side; projections are the read side
-- vs append-only ledger: a ledger is the simplest form (rows are only added, never edited); full event sourcing rebuilds all state from events`,
+- vs append-only ledger: a ledger is the simplest form (rows are only added, never edited); full event sourcing rebuilds all state from events
+- Described by Martin Fowler (2005) and developed by Greg Young; Pat Helland's line sums it up: **"accountants don't use erasers"**: a mistake is fixed with a new entry, not by rubbing out the old one
+
+Philosophies behind it:
+
+- **Immutability**: facts that happened never change; only new facts are added
+- **The log is the source of truth**: every view is derived and can be rebuilt
+- **Keep the history you can't get back**: the current state can be computed from events, but events can't be recovered from the current state`,
               prompts: [
+            { q: "What does 'accountants don't use erasers' mean for data design?", a: "Mistakes are corrected with new entries, never by editing history, so the full record survives." },
                 { q: "In event sourcing, what is stored and how do you get the current state?", a: "Every change (event) is stored; the current state is computed by replaying them, usually into precomputed projections." },
                 { q: "What's the hardest part of event sourcing?", a: "Old events live forever, so changing their shape is hard; and reading 'now' needs projections kept in sync." },
                 { q: "Where does ChAIron borrow from event sourcing?", a: "undo_log and corrections keep a history of changes instead of overwriting, so they can be undone and audited." },
@@ -5104,9 +5558,17 @@ Rule: keep money in one ACID database for as long as you can.`,
   - one side needs to scale more than the other
   - some callers must never write (ChAIron's AI tools)
 
-At full scale (added from Section 15): separate **models** and often separate **databases** for each side. Writes go to a normalized store; reads come from copies shaped for each screen, updated by events (eventually consistent). Example: an e-commerce site whose orders go to Postgres while product search reads from Elasticsearch. ChAIron's \`rw\`/\`ro\` connections to one SQLite file are the light version: same data, two doors.`,
-              lesson: "A method changes something or returns something, never both.",
+At full scale (added from Section 15): separate **models** and often separate **databases** for each side. Writes go to a normalized store; reads come from copies shaped for each screen, updated by events (eventually consistent). Example: an e-commerce site whose orders go to Postgres while product search reads from Elasticsearch. ChAIron's \`rw\`/\`ro\` connections to one SQLite file are the light version: same data, two doors.
+- **Careful with the names**: "a method changes something or returns something, never both" is **CQS** (command-query separation, Bertrand Meyer, 1988), a rule for single methods. **CQRS** (Greg Young, around 2010) applies the idea to whole models: separate ways to write and to read. ChAIron's \`rw\`/\`ro\` doors are closer to CQRS-lite; most of its functions also follow CQS
+
+Philosophies behind it:
+
+- **Separate concerns that change for different reasons**: writes care about rules and validity, reads about shape and speed
+- **Least privilege**: a read-only door for the AI means it can't write, whatever it's asked to do
+- **Use the light version first**: two doors to one file give most of the benefit without a second database`,
+              lesson: "Reads and writes get separate doors.",
               prompts: [
+            { q: "What's the difference between CQS and CQRS?", a: "CQS (Meyer) is a rule for methods: change or return, never both. CQRS (Young) separates whole write and read models." },
                 { q: "What does CQRS stand for, and what is its one rule?", a: "Command Query Responsibility Segregation: a method either changes something (command) or returns something (query), never both." },
                 { q: "Where does ChAIron use CQRS, and why is it worth it there?", a: "db.py has a rw session for saves and a ro connection for reads. Worth it because reads (reports) and writes look very different, and the AI tools must never write." },
                 { q: "When is CQRS overkill?", a: "Plain CRUD, where reads and writes look alike; it adds lag and code for nothing." },
@@ -5125,8 +5587,18 @@ At full scale (added from Section 15): separate **models** and often separate **
 - **Use it when**: a workflow spans services or external systems that can't share a transaction (payments, orders, bookings)
 - **Benefits**: consistency without distributed locks; each service stays independent
 - **Costs**: compensations must be designed for every step (some can't be undone: an email sent); in-between states are visible to users
-- ChAIron doesn't need one: one SQLite file, so the import is one real transaction. That's a reason to stay a monolith`,
+- ChAIron doesn't need one: one SQLite file, so the import is one real transaction. That's a reason to stay a monolith
+<<diagram:saga-compensate>>
+
+- The name comes from Hector Garcia-Molina and Kenneth Salem's 1987 paper "Sagas", written for long-running transactions inside one database, decades before microservices
+- A compensation is a **semantic undo**, not a rollback: the flight booking still happened; cancelling is a new action (it may even charge a fee)
+
+Philosophies behind it:
+
+- **Design for failure**: assume a later step will fail, and plan each undo before building the step
+- **Make every step and every undo idempotent**: retries happen, and running an undo twice must be safe`,
               prompts: [
+            { q: "Why is a saga compensation not the same as a rollback?", a: "The step really happened; the compensation is a new action that semantically undoes it (e.g. a cancellation), and its effects can remain visible." },
                 { q: "What is a saga, and what is a compensating action?", a: "A chain of local transactions across services; each step has a compensating action that undoes it if a later step fails." },
                 { q: "Choreography vs orchestration?", a: "Choreography: services react to each other's events with no coordinator. Orchestration: a central coordinator tells each service what to do next." },
               ],
@@ -5143,8 +5615,16 @@ At full scale (added from Section 15): separate **models** and often separate **
 - **Use it when**: you have separate services. It's what makes them independent: change your tables without breaking anyone
 - **Benefits**: services deploy and evolve alone; a slow query in one doesn't lock another; each picks the right database type
 - **Costs**: no JOINs across services; no single transaction (sagas); data is duplicated and kept in sync with events; reporting across everything needs a separate copy (OLAP)
-- Sharing one database between services is the classic sign of a **distributed monolith**`,
+- Sharing one database between services is the classic sign of a **distributed monolith**
+- Catalogued by Chris Richardson (microservices.io) alongside the alternative, **shared database**, which he lists as an anti-pattern for microservices
+
+Philosophies behind it:
+
+- **Encapsulation applies to data too**: a table another service reads is a public interface, whether you meant it or not
+- **Autonomy**: a team can change its schema without a meeting
+- **Pay for independence knowingly**: no JOINs and no shared transactions is the price`,
               prompts: [
+            { q: "Why is a table shared between services a hidden public interface?", a: "Anyone reading it depends on its shape, so changing the schema can break them, exactly like changing an API." },
                 { q: "Why should each service own its database?", a: "So it can change its tables without breaking anyone; others go through its API or events. Shared tables couple the services (a distributed monolith)." },
                 { q: "Schema per service vs database per service?", a: "Schema per service shares one server but gives each service its own schema and a role limited to it: cheaper, nearly as clean." },
               ],
@@ -5163,8 +5643,16 @@ At full scale (added from Section 15): separate **models** and often separate **
 - **Use it when**: several devices or people edit the same data offline or at the same time (local-first apps, collaborative editors)
 - **Benefits**: no central server needed to decide; works offline; merges are automatic and predictable
 - **Costs**: metadata grows; not every rule fits (a budget limit or a unique constraint can't be guaranteed by merging); a younger field
-- For ChAIron: matters only if two devices edit offline. Today one machine holds the data and the phone is a thin client, so it's not needed`,
+- For ChAIron: matters only if two devices edit offline. Today one machine holds the data and the phone is a thin client, so it's not needed
+- Formalized by Marc Shapiro and colleagues (2011). A CRDT's merge is **commutative** (order doesn't matter), **associative** (grouping doesn't matter) and **idempotent** (merging twice = once), which is why copies always converge: **strong eventual consistency**
+
+Philosophies behind it:
+
+- **Make conflicts impossible instead of resolving them**: design the data so any two copies can always merge
+- **Idempotency again**: the same property that makes retries safe makes merges safe
+- **Local-first**: devices stay useful offline and agree once they reconnect`,
               prompts: [
+            { q: "Which three properties of a CRDT's merge guarantee convergence?", a: "Commutative, associative and idempotent." },
                 { q: "What property makes a data type a CRDT?", a: "Merging any two copies always gives the same result, in any order, so offline edits never conflict." },
                 { q: "What does last-write-wins cost you?", a: "One of two concurrent edits is silently lost." },
               ],
@@ -5186,8 +5674,15 @@ At full scale (added from Section 15): separate **models** and often separate **
   - Examples: Instagram sharding Postgres by user; MongoDB, Cassandra, Vitess
   - Costs: queries across shards are slow; a bad key creates "hot" shards; re-sharding is painful; cross-shard transactions are hard
 - Rule of thumb: bigger machine → read replicas → sharding, in that order. Shard last
-- ChAIron: one file on one machine; years of personal transactions fit easily`,
+- ChAIron: one file on one machine; years of personal transactions fit easily
+- Both are forms of a **shared-nothing** design (Michael Stonebraker, 1986): each node has its own CPU, memory and disk, and nodes coordinate only over the network
+
+Philosophies behind it:
+
+- **Defer distribution**: every step toward many machines adds failure modes; take it only when measured need forces it
+- **Choose the key with the access pattern**: a shard key is a bet on how data will be queried; a wrong bet is expensive to undo`,
               prompts: [
+            { q: "Why is choosing a shard key a long-term bet?", a: "It fixes how data is split, so queries that cross shards get slow and changing the key means re-sharding everything." },
                 { q: "Replication vs sharding: what does each split, and what problem does each solve?", a: "Replication copies all the data to several servers (more read capacity, failover). Sharding splits the rows across servers (data or writes too big for one)." },
                 { q: "What's a hot shard?", a: "A shard that gets far more traffic than the others because the shard key spreads load unevenly." },
               ],
@@ -5207,11 +5702,13 @@ At full scale (added from Section 15): separate **models** and often separate **
 - **Benefits**: re-runs are reproducible; old data stays consistent; changes are explicit and reviewable
 - **Costs**: you can't just fix a small bug in place; each version is a migration; old versions stay in the code while stored data uses them
 
-Principles: determinism · immutability of what's been published · separate identity (frozen) from presentation (free to evolve).`,
+Principles: determinism · immutability of what's been published · separate identity (frozen) from presentation (free to evolve).
+- Also behind it: **Hyrum's law** ("with a sufficient number of users, every observable behaviour of your system will be depended on by somebody"). Stored keys are exactly that: someone depends on every detail of the output`,
               asked: [
                 { q: "What does 'frozen' mean?", a: "Its outputs are stored and compared later, so the same input must always give the same output. Locked by golden tests; changed only by a new version (dedup_v2, recomputed in a migration), never an edit." },
               ],
               prompts: [
+            { q: "How does Hyrum's law apply to stored dedup keys?", a: "Every detail of the function's output is depended on by the stored keys, so any change, even a 'fix', breaks matching." },
                 { q: "Why must dedup_desc never be edited in place?", a: "Every stored dedup_key depends on it; a different output makes old rows look new on re-import, creating duplicates." },
                 { q: "How do you change a frozen function correctly?", a: "Add a new version (dedup_v2) and a migration that recomputes the stored values; keep golden tests for each version." },
                 { q: "What is a golden test?", a: "A saved input → expected output pair that must never change; a failure means the function's behaviour changed." },
@@ -5245,8 +5742,16 @@ Principles: determinism · immutability of what's been published · separate ide
 - Use it when: many services, many machines, a team to run it
 - Benefits: self-healing, scaling, a standard across clouds. Costs: steep learning curve; a lot to operate; overkill for one app
 
-Rule: Compose until one machine isn't enough; then a managed service (ECS, Cloud Run); Kubernetes when there are many services and people to run it.`,
+Rule: Compose until one machine isn't enough; then a managed service (ECS, Cloud Run); Kubernetes when there are many services and people to run it.
+- Kubernetes came out of Google's internal Borg system (open-sourced in 2014). Its core idea is a **reconciliation loop**: you declare the desired state, and controllers keep nudging reality toward it
+
+Philosophies behind it:
+
+- **Declarative desired state**: describe what should be running, not the steps to get there (Compose does this on a small scale too)
+- **Choose boring technology**: the simplest tool that works on one machine; every extra layer is something to learn and operate
+- **Containers are disposable**: anything worth keeping lives in a volume or a database`,
               prompts: [
+            { q: "What is Kubernetes' reconciliation loop?", a: "Controllers compare the declared desired state with what's running and keep acting to close the gap." },
                 { q: "Docker Compose vs Kubernetes: what's the key difference in scope?", a: "Compose runs a few containers on one machine; Kubernetes manages many containers across many machines (restarts, scaling, rollouts)." },
                 { q: "What's a sensible step between Compose and Kubernetes?", a: "A managed container service like AWS ECS/Fargate or Cloud Run." },
               ],
@@ -5266,8 +5771,17 @@ Rule: Compose until one machine isn't enough; then a managed service (ECS, Cloud
 - Examples: GitHub Actions, GitLab CI. **ChAIron #8**: run pytest and Pyright on every push
 - Use it when: always, as soon as there are tests
 - Benefits: broken code is caught minutes after it's written; releases become boring and repeatable. Costs: setup time; slow or flaky pipelines teach people to ignore them
-- Delivery vs deployment: Delivery = always ready to release with one click; Deployment = released automatically with no click`,
+- Delivery vs deployment: Delivery = always ready to release with one click; Deployment = released automatically with no click
+- "Continuous integration" was named by Grady Booch (1991) and made a daily practice by Extreme Programming; Continuous Delivery (Jez Humble and David Farley, 2010) extended it to releases
+
+Philosophies behind it:
+
+- **Cattle, not pets**: servers are rebuilt from code, not nursed by hand; if one breaks, replace it
+- **If it hurts, do it more often**: integrating and releasing constantly makes each step small and boring
+- **Everything in version control**: infrastructure, config and pipelines get the same review and history as code
+- **Fast feedback**: a broken build found in minutes is cheap; found in weeks, expensive`,
               prompts: [
+            { q: "What does 'if it hurts, do it more often' mean for releases?", a: "Frequent releases are small, so each is low-risk and the process gets automated and boring." },
                 { q: "What problem does Infrastructure as Code solve?", a: "Cloud setup becomes files in git: rebuildable with one command, reviewable in PRs, copyable between environments, no mystery console clicks." },
                 { q: "Continuous delivery vs continuous deployment?", a: "Delivery: every passing build is ready to release with one click. Deployment: every passing build is released automatically." },
               ],
@@ -5291,8 +5805,16 @@ Rule: Compose until one machine isn't enough; then a managed service (ECS, Cloud
   - Benefits: any copy can answer any request, so you can add copies, restart or replace them freely
 - **Stateful**: the process holds data in memory or on its own disk (a database, a game server, a WebSocket session)
   - Costs: copies aren't interchangeable; scaling and restarts need care (sticky sessions, volumes)
-- Rule: keep app processes stateless; push state into things built to hold it (databases, volumes)`,
+- Rule: keep app processes stateless; push state into things built to hold it (databases, volumes)
+- The full twelve (Adam Wiggins, Heroku, 2011): codebase, dependencies, config, backing services, build/release/run, processes, port binding, concurrency, **disposability** (fast start, graceful shutdown), dev/prod parity, logs, and **admin processes** (one-off tasks like \`alembic upgrade head\` run with the same code and config as the app)
+
+Philosophies behind it:
+
+- **Portability**: the same build runs anywhere because the environment, not the code, carries what differs
+- **Disposability**: processes can be started and killed at any time without losing anything
+- **Strict separation of config from code**: a test: could the repo be made public right now without leaking a secret?`,
               prompts: [
+            { q: "What are twelve-factor 'admin processes'?", a: "One-off tasks (like migrations) run with the same code and config as the app, not ad-hoc scripts on a server." },
                 { q: "Name three Twelve-Factor rules and how ChAIron or Hexmoire follow them.", a: "Config in the environment (DATA_DIR / DATABASE_URL in config.py); explicit dependencies (uv.lock); dev/prod parity (same Docker image on Mac and EC2). Also: logs to stdout, stateless processes." },
                 { q: "Why does a stateless API scale more easily?", a: "Any copy can answer any request, so copies can be added, restarted or replaced freely; the state lives in the database." },
               ],
@@ -5313,8 +5835,16 @@ Rule: Compose until one machine isn't enough; then a managed service (ECS, Cloud
 - **Rolling**: replace copies one at a time (Kubernetes' default). Cheap, slower rollback
 - **Feature flags**: deploy the code switched off, then turn it on for some users. Separates "deployed" from "released"
 - Database rule for all of them: **expand, then contract** (add the new column, ship code that uses it, remove the old column later), so old and new code both work mid-release
-- For ChAIron (one user, local): a tagged release plus an Alembic downgrade path is enough`,
+- For ChAIron (one user, local): a tagged release plus an Alembic downgrade path is enough
+- Expand/contract is also called **parallel change** (Martin Fowler's site, Danilo Sato). Blue-green was described by Dan North and Jez Humble; the canary is named after the canaries miners carried to detect gas
+
+Philosophies behind it:
+
+- **Decouple deploy from release**: putting code on servers and turning it on for users are separate decisions
+- **Always have a way back**: every change ships with its rollback
+- **Limit the blast radius**: expose a change to a few users before everyone`,
               prompts: [
+            { q: "What does 'decouple deploy from release' mean?", a: "Code can be deployed but switched off (feature flags), so turning it on for users is a separate, reversible step." },
                 { q: "Blue-green vs canary?", a: "Blue-green switches all traffic from the old full environment to the new one (instant rollback). Canary sends a small, growing share to the new version while watching metrics." },
                 { q: "What is 'expand, then contract' for database changes?", a: "Add the new schema first, ship code that uses it, and remove the old parts later, so old and new code both work during the release." },
               ],
@@ -5339,8 +5869,14 @@ Rule: Compose until one machine isn't enough; then a managed service (ECS, Cloud
 - **How**: decide for each dependency what "worse" looks like; check it (health endpoint); show the user honestly what's off
 - **Benefits**: users keep the core; failures are visible but not fatal
 - **Costs**: every fallback path is code to write and test; it can hide problems if nobody watches the "degraded" signal
-- Related: **progressive enhancement** (frontend): start with something that works everywhere, add extras where supported`,
+- Related: **progressive enhancement** (frontend): start with something that works everywhere, add extras where supported
+Philosophies behind it:
+
+- **Everything fails, all the time** (Werner Vogels, Amazon CTO): design assuming each dependency will be down at some point
+- **Protect the core**: rank features by importance; the money data must always work, AI extras may switch off
+- **Honesty with the user**: a visible "AI is off" badge keeps trust; silently worse results lose it`,
               prompts: [
+            { q: "Why show the user that the app is in reduced mode?", a: "Honesty keeps trust: silently worse behaviour looks like a bug, a visible badge explains it." },
                 { q: "What does ChAIron's reduced mode keep working when Ollama is down?", a: "Imports, rules, the dashboard and the ledger; only AI categorization and chat are turned off, and the health badge says so." },
                 { q: "What's the risk of graceful degradation?", a: "Fallbacks can hide problems if nobody watches the degraded signal, and every fallback path needs testing." },
               ],
@@ -5368,10 +5904,18 @@ Rule: Compose until one machine isn't enough; then a managed service (ECS, Cloud
 - **Retry**: transient errors, idempotent calls
 - **Circuit breaker**: a dependency that fails for minutes at a time, where hammering it makes things worse
 - **Bulkhead**: one slow dependency shares threads/connections with everything else` },
-                ],
+                  { cue: "Philosophies behind it", notes: `<<diagram:breaker-states>>
+
+- Circuit breakers and bulkheads were popularized by Michael Nygard's Release It! (2007)
+- **Backoff with jitter** (Marc Brooker, AWS Architecture Blog, 2015): random jitter spreads retries out so clients don't all retry at the same instant
+- **Fail fast**: an immediate error is better than a slow one; it frees resources and tells the caller right away
+- **Contain failures**: stop one bad dependency from taking everything down with it
+- **Be kind to a struggling dependency**: retry storms turn a blip into an outage` },
+            ],
                 summary: "Timeouts stop you waiting forever, retries ride out blips, circuit breakers stop you hammering something that's down, bulkheads keep one failure from spreading.",
               },
               prompts: [
+            { q: "What are a circuit breaker's three states?", a: "Closed (calls pass), open (fail fast without calling), half-open (one trial call decides whether to close or reopen)." },
                 { q: "Why add jitter to retry backoff?", a: "So clients don't all retry at the same moment and swamp a recovering service (a retry storm)." },
                 { q: "What are the three states of a circuit breaker?", a: "Closed (calls flow), open (fail fast, no calls), half-open (let one test call through to see if it recovered)." },
                 { q: "What does a bulkhead protect against? Give an example.", a: "One slow dependency using up shared resources: e.g. a separate worker pool for AI calls so imports never wait behind them." },
@@ -5389,8 +5933,16 @@ Rule: Compose until one machine isn't enough; then a managed service (ECS, Cloud
 - **Use it when**: anything can be retried (network calls, queue messages, user double-clicks, re-running an import). That's almost everything
 - **How**: a natural unique key and a \`UNIQUE\` constraint; or a client-sent idempotency key stored with the result; or "set to X" instead of "add X"
 - **Benefits**: retries become safe, so the whole system can retry freely
-- **Costs**: you must design the key carefully (ChAIron's twin-purchases bug: two real identical purchases on one day looked like a duplicate, fixed with an occurrence number)`,
+- **Costs**: you must design the key carefully (ChAIron's twin-purchases bug: two real identical purchases on one day looked like a duplicate, fixed with an occurrence number)
+- HTTP defines which methods are idempotent (RFC 9110): GET, HEAD, OPTIONS, PUT and DELETE are; POST isn't, which is why payment APIs add idempotency keys
+
+Philosophies behind it:
+
+- **At-least-once + idempotent = effectively once**: networks can't guarantee exactly-once delivery, so make repeats harmless instead
+- **Prefer "set to" over "add"**: statements of the final state are naturally idempotent
+- **Let the database enforce it**: a \`UNIQUE\` constraint is a guarantee; a check in Python is a hope (two requests can pass it at once)`,
               prompts: [
+            { q: "Why is a UNIQUE constraint stronger than checking for duplicates in Python first?", a: "Two concurrent requests can both pass the Python check; the database constraint rejects the second one atomically." },
                 { q: "Is 'set balance to 100' idempotent? Is 'add 10 to balance'?", a: "Setting is idempotent (twice = once); adding is not (twice adds 20)." },
                 { q: "How does ChAIron make re-importing a file idempotent?", a: "Each transaction has a unique content key (or FITID) with a UNIQUE constraint, so the same rows are never inserted twice." },
                 { q: "What's an idempotency key?", a: "A unique id the client sends with a request; the server stores the result under it, so a retry with the same key returns the same result instead of repeating the action." },
@@ -5419,8 +5971,16 @@ Rule: Compose until one machine isn't enough; then a managed service (ECS, Cloud
 **Chaos engineering**: break things on purpose, in a controlled way, to prove the system survives.
 
 - Example: Netflix's Chaos Monkey randomly kills production servers
-- Small version for me: stop Ollama and check reduced mode; break a read-only lock and check a test fails (I already did this with \`db.py\`)`,
+- Small version for me: stop Ollama and check reduced mode; break a read-only lock and check a test fails (I already did this with \`db.py\`)
+- "Observability" comes from control theory (Rudolf Kálmán, 1960): how well you can infer a system's inner state from its outputs. The Google SRE book (2016) adds the **four golden signals**: latency, traffic, errors and saturation
+
+Philosophies behind it:
+
+- **Measure what users feel**: SLIs describe the user's experience (fast, correct answers), not server internals
+- **100% is the wrong target**: an error budget turns reliability into a trade-off with shipping speed
+- **Prove resilience, don't assume it**: chaos engineering tests the fallback paths nobody exercises`,
               prompts: [
+            { q: "What are the SRE book's four golden signals?", a: "Latency, traffic, errors and saturation." },
                 { q: "What are the three pillars of observability?", a: "Logs (events), metrics (numbers over time), traces (one request followed across parts)." },
                 { q: "SLI vs SLO vs SLA?", a: "SLI: what you measure. SLO: your internal target for it. SLA: the promise to customers with a penalty, set looser than the SLO." },
                 { q: "What's an error budget?", a: "100% minus the SLO: the downtime you're allowed. Spend it on risky changes; freeze releases when it's gone." },
@@ -5442,8 +6002,10 @@ Rule: Compose until one machine isn't enough; then a managed service (ECS, Cloud
 - **Benefits**: errors get noticed and fixed; trust survives mistakes
 - **Costs**: more visible errors means more review work (more splits to alias, more rows in the Judgment queue); someone has to watch the visible ones
 
-Principles: fail loudly, not silently · asymmetric error costs · safe by default.`,
+Principles: fail loudly, not silently · asymmetric error costs · safe by default.
+- Related ideas: **poka-yoke** (mistake-proofing, Shigeo Shingo at Toyota): design so the wrong action is impossible or obvious; and **fail fast** (Jim Shore, 2004): stop at the first sign of a problem rather than carry bad data forward`,
               prompts: [
+            { q: "What is poka-yoke?", a: "Mistake-proofing (Toyota): design so errors are impossible or immediately obvious." },
                 { q: "Split vs merge: which merchant error is safer, and why?", a: "A split: it's visible, totals stay correct, one alias fixes it. A merge is silent, hides information and is hard to undo." },
                 { q: "What question do you ask to 'fail in the safe direction'?", a: "Which of the two error types is cheaper and more visible? Then tilt the rules toward making that one." },
                 { q: "Give a non-ChAIron fail-safe example.", a: "Train brakes engage when air pressure is lost; a firewall denies by default." },
@@ -5470,8 +6032,14 @@ Principles: fail loudly, not silently · asymmetric error costs · safe by defau
   - Use it when: one machine can't keep up, or you need to survive a machine dying
   - Benefits: almost no ceiling; redundancy; add and remove copies with demand. Costs: the app must be **stateless**; the database becomes the bottleneck; more moving parts
 - Usual order: optimize the slow query → scale up → cache → scale out the stateless parts → replicate/shard the database
-- Databases scale up much longer than you'd think; app servers scale out easily once they're stateless`,
+- Databases scale up much longer than you'd think; app servers scale out easily once they're stateless
+Philosophies behind it:
+
+- **Measure before you scale**: "premature optimization is the root of all evil" (Donald Knuth, 1974). Find the actual bottleneck first
+- **Simplest thing first**: a bigger machine changes no code; distribution changes everything
+- **Statelessness enables scale-out**: copies are only interchangeable if none of them remembers anything`,
               prompts: [
+            { q: "Why scale vertically before horizontally?", a: "It needs no code changes and adds no distributed-system problems; scale out only when one machine truly isn't enough." },
                 { q: "Vertical vs horizontal scaling: what's each, and what does horizontal require of the app?", a: "Vertical: a bigger machine. Horizontal: more machines with copies behind a load balancer; the app must be stateless." },
                 { q: "Why scale vertically first?", a: "It needs no code changes and avoids distributed-system problems; only move out when you hit the ceiling or need redundancy." },
               ],
@@ -5494,8 +6062,16 @@ Principles: fail loudly, not silently · asymmetric error costs · safe by defau
 - Patterns: **cache-aside** (check cache → miss → read DB → store); **TTL** (expire after N seconds); **invalidate on write**
 - Benefits: big speed-ups, less load on the database
 - Costs: stale data; invalidation is famously hard ("two hard things in computer science: cache invalidation and naming things"); caches must be cleared in tests (\`.cache_clear()\`, learned the hard way)
-- Rule: cache only what you've measured to be slow, and decide how stale it may be`,
+- Rule: cache only what you've measured to be slow, and decide how stale it may be
+- The quote is Phil Karlton's. A classic cache failure is the **stampede** (thundering herd): a popular key expires and hundreds of requests hit the database at once; fixes are locking, early refresh or jittered TTLs
+
+Philosophies behind it:
+
+- **Locality**: recently and frequently used data is likely to be used again, the idea behind every cache from CPU to CDN
+- **A cache is a copy with a staleness contract**: decide how old an answer may be before adding one
+- **Measure first**: caching code that isn't slow adds bugs without adding speed`,
               prompts: [
+            { q: "What is a cache stampede?", a: "A popular entry expires and many requests rebuild it at once, overwhelming the backend." },
                 { q: "What's cache-aside?", a: "Check the cache; on a miss, read the database and store the result in the cache for next time." },
                 { q: "CDN vs Redis: what does each cache?", a: "CDN: static public files near users. Redis: results of expensive queries or calls, in memory near the app." },
                 { q: "Why did ChAIron's tests need .cache_clear()?", a: "get_settings and the engine getters use @lru_cache; a stale cached value could point a test at the real database." },
@@ -5516,8 +6092,17 @@ Principles: fail loudly, not silently · asymmetric error costs · safe by defau
   - In ChAIron: a bounded job queue for categorization, so dropping in 10 years of statements doesn't fill memory; the UI shows "queued"
 - **Load shedding**: when overloaded, drop the least important work first (skip recommendations, keep checkout)
 - Benefits: the system stays up under overload instead of collapsing for everyone
-- Costs: some requests are refused or delayed; clients must handle 429s and retry with backoff`,
+- Costs: some requests are refused or delayed; clients must handle 429s and retry with backoff
+- **Little's law**: items in the system = arrival rate × time each spends there. If work arrives faster than it leaves, the queue grows without limit, so queues must be bounded
+- Backpressure is one of the ideas in the Reactive Manifesto (2014)
+
+Philosophies behind it:
+
+- **Bounded everything**: queues, pools and buffers need limits, or overload turns into running out of memory
+- **Refuse early, explicitly**: a clear 429 beats a timeout after 30 seconds
+- **Protect what matters most**: shed optional work before essential work`,
               prompts: [
+            { q: "What does Little's law say?", a: "Average items in a system = arrival rate × average time in the system; if arrivals outpace departures, the queue grows." },
                 { q: "Rate limiting vs backpressure?", a: "Rate limiting caps how much a client may send (429 beyond it). Backpressure is a slow consumer signalling the producer to slow down, e.g. a bounded queue that blocks or rejects when full." },
                 { q: "How does a token bucket allow bursts?", a: "Tokens refill at a steady rate up to a maximum; a client can spend saved-up tokens in a burst, then is limited to the refill rate." },
               ],
@@ -5543,8 +6128,17 @@ Principles: fail loudly, not silently · asymmetric error costs · safe by defau
 - **Use it when**: the domain is rich (rules, states, exceptions), and you're deciding module or service borders
 - **Benefits**: borders that change rarely, because business concepts change slower than code; code reads like the problem
 - **Costs**: the full toolkit (aggregates, repositories, domain events) is heavy for simple CRUD; take the strategic ideas (language, contexts) and leave the rest
-- A bounded context is the natural candidate for a module now and a service later`,
+- A bounded context is the natural candidate for a module now and a service later
+- From Eric Evans' Domain-Driven Design (2003). **Strategic design** (language, bounded contexts, context maps) is the part worth taking; **tactical design** (aggregates, repositories) is optional
+- **Anti-corruption layer**: a translator at a context's border so a foreign model doesn't leak in. ChAIron's CSV engine turning Chase's columns into \`RawTxn\` is one
+
+Philosophies behind it:
+
+- **Model the problem, not the database**: the code should use the words the problem uses
+- **Borders follow meaning**: where a word changes meaning, there's a border
+- **Protect the core from foreign models**: translate at the edge`,
               prompts: [
+            { q: "What is an anti-corruption layer?", a: "A translator at a bounded context's border that converts a foreign model (e.g. a bank's CSV) into your own before it reaches the core." },
                 { q: "What is a bounded context? Give an example of a word meaning two things.", a: "A border inside which each term has one meaning and one model. 'Account' = a bank account in Ingestion, but a login in an Auth context." },
                 { q: "Why split by business concept rather than technical step?", a: "Business concepts change more slowly, so the borders stay stable, and each part owns a whole capability." },
                 { q: "What's ubiquitous language?", a: "Code, docs and conversations all use the same domain words (realm, ledger, judgment queue)." },
@@ -5565,8 +6159,16 @@ Principles: fail loudly, not silently · asymmetric error costs · safe by defau
 - Goal: **loose between parts, tight within a part**
 - Example in ChAIron: the AI tools depend only on the read-only query layer (loose), and all dedup logic lives together in ingestion (cohesive). If categorization needed to know CSV column names, that would be tight coupling
 - Test: "If I change X, how many other places must change?" Many → too coupled. "Does everything in this folder change for the same reason?" No → low cohesion
-- Related: **single responsibility** (one reason to change), **information hiding** (expose what, hide how), **Law of Demeter** (talk to your neighbors, not their neighbors)`,
+- Related: **single responsibility** (one reason to change), **information hiding** (expose what, hide how), **Law of Demeter** (talk to your neighbors, not their neighbors)
+- The terms come from Larry Constantine's structured design (with Ed Yourdon, Structured Design, 1979). Robert C. Martin later phrased single responsibility as "a module should be responsible to one, and only one, actor"
+
+Philosophies behind it:
+
+- **Information hiding** (David Parnas, 1972): split modules by the decisions they hide, so a change stays inside one
+- **Design for change**: the real cost of software is changing it; coupling decides how far a change spreads
+- **Local reasoning**: high cohesion and loose coupling let you understand one part without reading the rest`,
               prompts: [
+            { q: "According to Parnas, how should a system be split into modules?", a: "By the design decisions each module hides, especially ones likely to change." },
                 { q: "What's the goal for coupling and cohesion?", a: "Loose coupling between parts, high cohesion within each part." },
                 { q: "What quick question tests for tight coupling? For low cohesion?", a: "Coupling: 'If I change X, how many other places must change?' Cohesion: 'Does everything in this part change for the same reason?'" },
               ],
@@ -5575,15 +6177,22 @@ Principles: fail loudly, not silently · asymmetric error costs · safe by defau
             {
               id: "ch-sd-conway", label: "Conway's Law", title: "Conway's Law: systems mirror the teams that build them",
               date: "2026-12-30", project: "ChAIron",
-              notes: `**What it says** (Melvin Conway, 1967): an organization designs systems that copy its communication structure.
+              notes: `**What it says** (Melvin Conway, written 1967, published 1968): an organization designs systems that copy its communication structure.
 
 - Three teams building a compiler get a three-pass compiler. A frontend team, a backend team and a DBA team get a three-layer system with hand-offs between them
 - Amazon's "two-pizza teams" each owning a service is Conway's Law used on purpose
 - **Inverse Conway maneuver**: shape the teams to match the architecture you want
 - Why it matters for microservices: services work when each team owns one end to end. Services without matching teams tend to become a distributed monolith
 - For me: one person = one team, which is exactly why a **modular monolith** fits. There's no team border to mirror
-- Use it when: deciding whether to split a system (look at the teams first), or diagnosing why borders keep leaking`,
+- Use it when: deciding whether to split a system (look at the teams first), or diagnosing why borders keep leaking
+- Conway's paper "How Do Committees Invent?" was written in 1967 and published in Datamation in 1968. Team Topologies (Matthew Skelton and Manuel Pais, 2019) builds on it: size each team's area to its **cognitive load**
+
+Philosophies behind it:
+
+- **Socio-technical design**: architecture and organization are one system; change one and the other pushes back
+- **Design the communication you want**: borders in code need matching borders between people`,
               prompts: [
+            { q: "What does Team Topologies add to Conway's Law?", a: "Size each team's responsibilities to its cognitive load, and shape teams to match the architecture you want." },
                 { q: "State Conway's Law.", a: "Organizations design systems that mirror their own communication structure." },
                 { q: "What is the inverse Conway maneuver?", a: "Organizing teams to match the architecture you want, so the system grows into that shape." },
                 { q: "What does Conway's Law suggest for a solo developer?", a: "One team, so a single deployable (a modular monolith) fits; there's no team border to split along." },
@@ -5602,8 +6211,16 @@ Principles: fail loudly, not silently · asymmetric error costs · safe by defau
 - **Use it when**: explaining a system to someone new, writing the SDD, reviewing a design. Levels 1 and 2 give most of the value
 - **Benefits**: a shared vocabulary for diagrams; no more one huge chart that tries to show everything
 - Tools: draw.io, Structurizr, Mermaid (has C4 diagrams)
-- Pairs with **ADRs** (see Practices → What an ADR is): C4 shows **what** the architecture is; ADRs record **why** it's that way. And with the 4+1 views already in ChAIron's SDD`,
+- Pairs with **ADRs** (see Practices → What an ADR is): C4 shows **what** the architecture is; ADRs record **why** it's that way. And with the 4+1 views already in ChAIron's SDD
+- C4 adds optional supporting diagrams: **dynamic** (how parts collaborate for one scenario) and **deployment** (what runs where)
+
+Philosophies behind it:
+
+- **Abstractions first, notation second**: agree on what the boxes mean (system, container, component) before choosing shapes and colors
+- **Know your audience**: each zoom level is for a different reader
+- **Diagrams as code**: text-based diagrams (Mermaid, Structurizr) live in the repo and change with it, so they don't go stale in a drawing tool`,
               prompts: [
+            { q: "What does 'abstractions first, notation second' mean in C4?", a: "Agree on what each box represents before worrying about shapes and colors." },
                 { q: "Name the four C4 levels and who each is for.", a: "Context (anyone), Containers (developers and ops), Components (developers), Code (usually skipped)." },
                 { q: "How do C4 diagrams and ADRs complement each other?", a: "C4 shows what the architecture is; ADRs record why each decision was made." },
               ],
@@ -5650,8 +6267,10 @@ raw description
 - **Costs**: more moving parts; the first import is slow (a guess: 0.5–2 s per description, ~1,600 descriptions ≈ 15–50 min in the background queue); needs an eval to trust
 - Same family as ChAIron's other rule: **the LLM never does math**. Models choose and extract; code computes and checks
 
-Principles: deterministic core, model at the edge · verify model output · cache expensive answers (memoization) · graceful degradation.`,
+Principles: deterministic core, model at the edge · verify model output · cache expensive answers (memoization) · graceful degradation.
+- Also behind it: **trust but verify**: treat model output like input from an unknown user, checked before it's stored; and the **principle of least power**: use a model only for the part no simpler tool can do`,
               prompts: [
+            { q: "Why treat model output like untrusted user input?", a: "It can be wrong or invented, so it must be checked (e.g. the name appears in the raw text) before it's stored." },
                 { q: "In 'the LLM extracts, the rules verify, the cache remembers', what does each part guard against?", a: "The LLM handles messy text rules can't; the verify step catches invented names; the cache makes it a one-time cost and keeps answers repeatable." },
                 { q: "How is a model's merchant name verified cheaply?", a: "Check that the name's words actually appear in the raw description; if not, send it to review." },
                 { q: "Why does the duplicate check never use the model?", a: "It must give the same output forever (frozen); a model isn't deterministic." },
@@ -5674,8 +6293,10 @@ Principles: deterministic core, model at the edge · verify model output · cach
 - **Benefits**: the decision is backed by evidence; criteria written first stop you from moving the goalposts after seeing the result (pre-registration)
 - **Costs**: time; a small sample can mislead (100 descriptions is a sanity check, not a verdict); the experiment must match real conditions (the same model, the same hardware)
 
-Principles: measure, don't guess · pre-register the success criteria · time-box it.`,
+Principles: measure, don't guess · pre-register the success criteria · time-box it.
+- Also behind it: **one-way vs two-way doors** (Jeff Bezos): spend the experiment on decisions that are expensive to reverse; and **fitness functions** (Building Evolutionary Architectures, Neal Ford, Rebecca Parsons and Patrick Kua, 2017): once chosen, keep an automated check that the design still meets its goal`,
               prompts: [
+            { q: "What is an architectural fitness function?", a: "An automated check that a design still meets a goal (speed, accuracy), run over time as the system changes." },
                 { q: "What are kill criteria, and why write them before the experiment?", a: "The results that would change the decision (e.g. > 2 s per description, < 90% correct). Written first so you can't move the goalposts after seeing the numbers." },
                 { q: "What would make ChAIron go rules-first instead of LLM-first?", a: "More than ~2 s per description, under ~90% correct merchants on hard cases, or frequent invented names." },
                 { q: "What's a spike?", a: "A time-boxed experiment that answers one design question before committing to an approach." },
@@ -6015,9 +6636,23 @@ Principles: measure, don't guess · pre-register the success criteria · time-bo
       entries: ["ch-squash-identity", "ch-commit-often", "ch-commit-save-files", "ch-merge-strategies"],
     },
     {
-      id: "cj-next", label: "CI, then schemas", after: ["cj-v07", "cj-theme", "cj-squash", "cj-license", "cj-agents"], kind: "next", date: null, title: "Next: CI (#8), then M1 step 2: schemas.py and the raw-rows migration",
-      built: "Set up CI to lint and test on every push (#8), the last M0 item. Then M1 step 2 on feature/m1-schemas: answer the four mentor questions, write schemas.py (RawTxn, ParsedFile, ImportPreview) and the migration adding raw_cells_json, replaced_by_id and pending_status; settle the three step-2 questions. Also: decide on moving the journal worktree; the mascot's moods and animation.",
-      entries: ["ch-m1-responsibilities", "ch-q-step2-settle", "ch-q-worktree-move", "ch-pending-reconcile"],
+      id: "cj-v08", label: "SDD v0.8: editorial", after: ["cj-v07"], kind: "stop", date: "2027-01-01", title: "M1: SDD v0.8: an editorial pass and a summary of all nine research notes (PR #33)",
+      built: "No design change: §2.2 split into subsections with a reading guide, step 2 got an ELI5 (the factory line and its boxes), a data-flow sketch, RawTxn vs Transaction and its dependency direction. A new §11 summarizes each research note and how much of it is adopted.",
+      lesson: "Tidy the map before the next leg.",
+      entries: ["ch-schemas-py"],
+      commits: ["07bf455"],
+    },
+    {
+      id: "cj-steps23", label: "Steps 2–3 built", after: ["cj-v08"], kind: "stop", date: "2027-01-01", title: "M1: steps 2–3 built: schemas, migration, bank profiles, CSV engine (PR #35)",
+      built: "Claude Code wrote schemas.py (RawTxn, ParsedFile, ImportPreview, Problem, PreviewWarning), the migration for raw cells, row kind and pending status, the Chase checking profile (and a card profile that says 'not supported yet'), header fingerprinting, the hook registry and the CSV engine. Mentoring was paused at my request. 248 tests pass (121 new), checked row by row against the fixture answer key; SDD v0.8.1 records the decisions.",
+      lesson: "A test suite and an answer key let you accept code you didn't write line by line.",
+      entries: ["ch-schemas-py", "ch-pydantic-howto", "ch-q-step2-settle"],
+      commits: ["83478cd"],
+    },
+    {
+      id: "cj-next", label: "validate, then dedup", after: ["cj-steps23", "cj-theme", "cj-squash", "cj-license", "cj-agents"], kind: "next", date: null, title: "Next: M1 step 4 validate.py, then step 5 dedup; CI (#8) still open",
+      built: "Step 4: validate.py (balance continuity, coverage gaps; only malformed rows block). Then step 5: dedup.py with the frozen dedup_desc and golden tests. CI (#8) is the last M0 item. Also open: where a preview lives until commit (step 8), moving the journal worktree, the mascot's moods.",
+      entries: ["ch-m1-responsibilities", "ch-q-step2-settle", "ch-q-worktree-move", "ch-sd-versioned-keys"],
     },
   ],
 };

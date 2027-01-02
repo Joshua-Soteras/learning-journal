@@ -46,6 +46,26 @@ Hexmoire's notes live in `journal.js` and `stats.js`; ChAIron's in `journal-chai
 - **Open questions:** write a `guess` before you look the answer up. Once it's answered, move the entry into the cluster it belongs to.
 - **Stats:** when you finish a milestone, open `stats.js` and give it a `proof` (a commit hash or a journal entry id) and a `date`; that's what raises a skill's level. When a phase's build item is done, set `done: true` with its proof, and update the phase `status`. XP needs no editing: it comes from `journal.js`. The comment at the top of `stats.js` explains every field.
 
+## Syncing a project's journal (only what's new)
+
+A project's notes are copied in from its own repo. To avoid re-reading material that's already here, every sync starts from the commits the last one stopped at, recorded in the data file:
+
+- ChAIron: `JOURNAL_CHAIRON.source.commits` in `journal-chairon.js`, with `journal` (the `chairon-journal` worktree, branch `docs/journal`) and `develop` (the SDD and ROADMAP in `../chairon`).
+
+Steps:
+
+1. **See what's new.** Fetch first (`git -C ../chairon fetch`), then from this folder:
+   ```sh
+   git -C ../chairon-journal log --oneline e31eda4..HEAD -- docs/journal   # new journal commits
+   git -C ../chairon-journal diff e31eda4..HEAD -- docs/journal            # only the new text
+   git -C ../chairon log --oneline 9741d95..origin/develop -- docs/SDD.md ROADMAP.md
+   git -C ../chairon-journal status --short docs/journal                   # entries not committed yet
+   ```
+   (Use the hashes in `source.commits`, not the ones shown here.) Read only those diffs, not the whole journals. The journal folder's own README explains which file holds what: `journal.md` is learning (dated entries, `### Section N` references, the Questions log at the end), `task_journal.md` is actions (what was built and decided: journey stops and Stats items), `journal_2.md` is hand-written notes, `journal_m1.md` is frozen.
+2. **Add only what the diff brings:** new learning → notes (`asked` from the Questions log rows); new actions → journey stops and Stats `done`/`proof`; a new SDD version → `node scripts/sync-sdd.js` (below). A diff that only moves text (like the 2027-01-01 split into two journals) adds nothing.
+3. **Check** there are no duplicate ids or missing diagrams, each Stats skill still totals 100, and no real figures from a bank export got in (synthetic examples only).
+4. **Move the markers:** set `source.commits` to the new HEADs, `lastSynced` to today, and summarize the sync in `synced`. If you copied entries that aren't committed yet, list their headings in `source.uncommitted`, so the next sync skips them once they're committed.
+
 ## Re-syncing the design doc
 
 The Docs tab reads `sdd-chairon.js`, a copy of ChAIron's SDD made by a script. When the SDD changes, run from this folder:

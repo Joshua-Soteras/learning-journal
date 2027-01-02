@@ -18,10 +18,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 window.STATS_CHAIRON = {
-  asOf: "2026-12-31",
+  asOf: "2027-01-01",
   who: "JOSH SOTERAS",
   job: "Building ChAIron",
-  source: "ChAIron ROADMAP.md (milestones M0–M5, at 488a987), docs/SDD.md (v0.7), and its git log",
+  source: "ChAIron ROADMAP.md (milestones M0–M5, at 9741d95), docs/SDD.md (v0.8.1), and its git log",
 
   xp: {
     perEntry: 10,
@@ -123,7 +123,7 @@ window.STATS_CHAIRON = {
       milestones: [
         { title: "Research Chase export formats: CSV and QFX structure, lookback, row cap", pts: 6, phase: 1, proof: "501981e", date: "2026-12-27" },
         { title: "Design M1 ingestion from research: profiles, raw rows, pending reconciliation, mark now pair later (SDD v0.6)", pts: 4, phase: 1, proof: "48545a5", date: "2026-12-31" },
-        { title: "Chase checking and savings CSV through a bank profile", pts: 12, phase: 1 },
+        { title: "Chase checking and savings CSV through a bank profile", pts: 12, phase: 1, proof: "83478cd", date: "2027-01-01" },
         { title: "After v1, optional: a QFX/OFX adapter with FITIDs", pts: 8, phase: null },
         { title: "Decide the duplicate check: a minimal, frozen dedup_desc (SDD v0.5)", pts: 4, phase: 0, proof: "3ec1b24", date: "2026-12-31" },
         { title: "Dedup by content key, and pending → posted reconciliation: zero dupes on re-import", pts: 14, phase: 1 },
@@ -294,12 +294,12 @@ window.STATS_CHAIRON = {
       ],
     },
     {
-      n: 1, name: "Ingestion", milestone: "M1", status: "todo",
+      n: 1, name: "Ingestion", milestone: "M1", status: "progress",
       doneWhen: "Import checking and savings CSV with a preview; zero dupes on re-import; transfers detected; rollback works.",
       build: [
         { item: "Money helpers core/money.py (Decimal to integer cents) (PR #26)", done: true, proof: "b4a9707" },
-        { item: "Step 2: schemas.py (RawTxn, ParsedFile, ImportPreview) + migration (raw_cells_json, replaced_by_id, pending_status)", done: false },
-        { item: "Generic CSV engine + bank profiles (schemas, profile, fingerprint, csv_engine, hooks/chase); row kind from Type first", done: false },
+        { item: "Step 2: schemas.py (RawTxn, ParsedFile, ImportPreview) + migration (raw_cells_json, replaced_by_id, pending_status, row_kind) (PR #35)", done: true, proof: "83478cd" },
+        { item: "Generic CSV engine + bank profiles (schemas, profile, fingerprint, csv_engine, hooks/chase); row kind from Type first (PR #35)", done: true, proof: "83478cd" },
         { item: "Unknown-layout mapping form with deterministic validation gates", done: false },
         { item: "Raw rows kept: original cells saved at commit; exact re-upload rejected by sha256", done: false },
         { item: "Dedup: content key with frozen dedup_desc, golden tests", done: false },

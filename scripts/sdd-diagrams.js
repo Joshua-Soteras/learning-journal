@@ -143,7 +143,7 @@ function seq(id, title, parts, gaps, steps) {
 // ── the eleven diagrams, in the SDD's order ──────────────────────────────────
 const DIAGRAMS = [
   {
-    id: "ingestion-m1", section: "2.2", title: "One Chase CSV through M1's ingestion modules", hash: "e0e21f6dd0",
+    id: "ingestion-m1", section: "2.2", title: "One Chase CSV through M1's ingestion modules", hash: "d92bc65001",
     svg: (id) => {
       const X = 430;
       const nodes = [
@@ -745,6 +745,153 @@ WAL
       { from: "RT", to: "HX", label: "outgoing" },
     ], [
       { x: 310, y: 118, w: 460, h: 312, t: "THE APP" },
+    ]),
+  },
+  {
+    id: "fixture-lifecycle", title: "A pytest fixture's life cycle: wider scopes set up first, teardown in reverse", from: "pytest docs, How to use fixtures and the fixtures reference (checked 2027-01-01), for the note pytest fixtures in depth",
+    source: `SETUP (wider scopes first)
+  session setup (once per run) ─► module setup (once per file) ─► function: code before yield ─► TEST
+TEARDOWN (reverse order)
+  TEST ─► function: code after yield (even if the test failed) ─► module teardown ─► session teardown
+  next test in the file: a fresh function fixture, the module and session ones are reused`,
+    svg: (id) => flow(id, "Flowchart: session, module and function fixtures are set up in that order, the test runs, then the function fixture's code after yield runs even on failure, followed by module and session teardown; the next test gets a fresh function fixture", 1050, 350, [
+      { id: "S", x: 130, y: 95, t: "session scope\nsetup, once per run" },
+      { id: "M", x: 420, y: 95, t: "module scope\nsetup, once per file" },
+      { id: "F", x: 760, y: 95, t: "function scope\ncode before yield" },
+      { id: "T", x: 960, y: 175, t: "the test", tone: "ok" },
+      { id: "F2", x: 760, y: 265, t: "code after yield\nruns even if the test failed" },
+      { id: "M2", x: 420, y: 265, t: "module teardown\nafter the file's last test" },
+      { id: "S2", x: 130, y: 265, t: "session teardown\nat the end of the run" },
+    ], [
+      { from: "S", to: "M" }, { from: "M", to: "F" }, { from: "F", to: "T", via: [[960, 95]] },
+      { from: "T", to: "F2", via: [[960, 265]] },
+      { from: "F2", to: "F", dashed: true, label: "next test:\na fresh one", at: [760, 180] },
+      { from: "F2", to: "M2", label: "last test\nin the file", at: [590, 265] }, { from: "M2", to: "S2", label: "last file", at: [265, 265] },
+    ], [
+      { x: 20, y: 14, w: 880, h: 130, t: "SETUP: WIDER SCOPES FIRST" },
+      { x: 20, y: 206, w: 880, h: 124, t: "TEARDOWN: REVERSE ORDER" },
+    ]),
+  },
+  {
+    id: "test-shapes", title: "The testing pyramid and the testing trophy", from: "Mike Cohn's test pyramid and Kent C. Dodds' testing trophy, for the note Kinds of tests",
+    source: `PYRAMID                                TROPHY
+      [ end-to-end ]                        [ end-to-end ]
+    [  integration   ]            [ integration: the most value ]
+  [       unit         ]                    [ unit ]
+                                      [ static: types, linters ]
+many fast unit tests, few slow E2E     integration in the middle, static checks as the base`,
+    svg: (id) => flow(id, "Two stacks of boxes. The testing pyramid: a narrow end-to-end layer on top, wider integration, widest unit layer at the bottom. The testing trophy: narrow end-to-end, the widest integration layer, a smaller unit layer and a static-checks base", 940, 380, [
+      { id: "P1", x: 260, y: 120, w: 250, t: "End-to-end\nupload a CSV, see the dashboard" },
+      { id: "P2", x: 260, y: 195, w: 330, t: "Integration\ntest_db.py: real SQLite in tmp_path" },
+      { id: "P3", x: 260, y: 270, w: 420, t: "Unit\ntest_config.py: pure path rules", tone: "ok" },
+      { id: "T1", x: 705, y: 95, w: 190, t: "End-to-end\na few key journeys" },
+      { id: "T2", x: 705, y: 160, w: 370, t: "Integration\nthe best value: real parts together", tone: "ok" },
+      { id: "T3", x: 705, y: 225, w: 250, t: "Unit\npure logic" },
+      { id: "T4", x: 705, y: 290, w: 330, t: "Static\nPyright, Ruff: typos caught for free" },
+    ], [], [
+      { x: 30, y: 14, w: 460, h: 346, t: "PYRAMID: MANY FAST UNIT TESTS" },
+      { x: 505, y: 14, w: 400, h: 346, t: "TROPHY: INTEGRATION IN THE MIDDLE" },
+    ]),
+  },
+  {
+    id: "tdd-cycle", title: "Red, green, refactor", from: "Kent Beck, Test-Driven Development: By Example, for the note Testing principles and good practice",
+    source: `1. RED       write a test for the next behaviour; watch it fail (for the right reason)
+2. GREEN     write the simplest code that makes it pass
+3. REFACTOR  clean up; the tests must stay green
+   → back to 1.       a bug report starts at 1: reproduce it in a test first`,
+    svg: (id) => flow(id, "Cycle: red, write a failing test; green, the simplest code that passes; refactor, clean up while tests stay green; then back to red. A bug report enters at red by being reproduced in a test", 820, 330, [
+      { id: "R", x: 170, y: 90, t: "1. Red\nwrite a test, watch it fail", tone: "err" },
+      { id: "G", x: 640, y: 90, t: "2. Green\nthe simplest code that passes", tone: "ok" },
+      { id: "F", x: 405, y: 250, t: "3. Refactor\nclean up, tests stay green" },
+      { id: "B", x: 120, y: 260, t: "a bug report", shape: "round" },
+    ], [
+      { from: "R", to: "G", label: "make it pass" },
+      { from: "G", to: "F", label: "now tidy it", at: [560, 180] },
+      { from: "F", to: "R", label: "next behaviour", at: [270, 180] },
+      { from: "B", to: "R", dashed: true, label: "reproduce it\nin a test first", at: [95, 180] },
+    ]),
+  },
+  {
+    id: "hexagonal-chairon", title: "Ports and adapters in ChAIron: the core in the middle, the outside plugged in", from: "Alistair Cockburn's hexagonal architecture, applied to ChAIron's SDD, for the note Hexagonal (ports and adapters)",
+    source: `DRIVING (calls in)                 CORE                      DRIVEN (called out)
+  FastAPI routes ──►                                      ──► SourceAdapter  ◄── Chase CSV reader / QFX (later)
+  pytest tests   ──►   import, dedup, categorize rules   ──► LLMProvider    ◄── LM Studio / Ollama / fake LLM
+                                                         ──► storage        ◄── SQLite via core/db.py / temp DB
+dependencies point inward: the core never imports FastAPI, SQLAlchemy or the LLM client`,
+    svg: (id) => flow(id, "Diagram: FastAPI routes and pytest tests call into the core; the core defines ports for bank files, the LLM and storage; adapters such as the Chase CSV reader, LM Studio or a fake LLM, and SQLite plug into those ports", 1010, 400, [
+      { id: "API", x: 110, y: 150, t: "FastAPI routes" },
+      { id: "TST", x: 110, y: 250, t: "pytest tests" },
+      { id: "CORE", x: 430, y: 200, t: "the core\nimport, dedup, categorize rules\nno FastAPI, SQLAlchemy or LLM imports", tone: "ok" },
+      { id: "P1", x: 730, y: 100, t: "SourceAdapter (port)" },
+      { id: "P2", x: 730, y: 200, t: "LLMProvider (port)" },
+      { id: "P3", x: 730, y: 300, t: "storage (port)" },
+      { id: "A1", x: 925, y: 100, t: "Chase CSV\nQFX later" },
+      { id: "A2", x: 925, y: 200, t: "LM Studio\nor a fake LLM" },
+      { id: "A3", x: 925, y: 300, t: "SQLite\nor a temp DB", shape: "cyl" },
+    ], [
+      { from: "API", to: "CORE" }, { from: "TST", to: "CORE" },
+      { from: "CORE", to: "P1" }, { from: "CORE", to: "P2" }, { from: "CORE", to: "P3" },
+      { from: "A1", to: "P1", dashed: true }, { from: "A2", to: "P2", dashed: true }, { from: "A3", to: "P3", dashed: true },
+    ], [
+      { x: 20, y: 40, w: 180, h: 300, t: "DRIVING: CALLS IN" },
+      { x: 625, y: 40, w: 370, h: 340, t: "DRIVEN: PORTS AND ADAPTERS" },
+    ]),
+  },
+  {
+    id: "saga-compensate", title: "A saga: each step has an undo, run in reverse when a later step fails", from: "Garcia-Molina and Salem, Sagas (1987), for the note Sagas",
+    source: `book flight ──► book hotel ──► charge card ✗ (fails)
+                                   │
+cancel flight ◄── cancel hotel ◄───┘   compensations run in reverse order`,
+    svg: (id) => flow(id, "Flowchart: book flight, book hotel, then charging the card fails; the saga runs compensations in reverse: cancel hotel, then cancel flight", 880, 270, [
+      { id: "F", x: 130, y: 80, t: "1. book flight", tone: "ok" },
+      { id: "H", x: 430, y: 80, t: "2. book hotel", tone: "ok" },
+      { id: "C", x: 730, y: 80, t: "3. charge card\nfails", tone: "err" },
+      { id: "CH", x: 430, y: 210, t: "cancel hotel" },
+      { id: "CF", x: 130, y: 210, t: "cancel flight" },
+    ], [
+      { from: "F", to: "H" }, { from: "H", to: "C" },
+      { from: "C", to: "CH", via: [[730, 210]], label: "compensate", at: [730, 160] },
+      { from: "CH", to: "CF", label: "in reverse" },
+    ]),
+  },
+  {
+    id: "breaker-states", title: "A circuit breaker's three states", from: "Michael Nygard, Release It! (2007), for the note Timeouts, retries, circuit breakers and bulkheads",
+    source: `CLOSED (calls pass) ──too many failures──► OPEN (fail fast, no calls)
+OPEN ──after a cool-down──► HALF-OPEN (let one trial call through)
+HALF-OPEN ──trial succeeds──► CLOSED      HALF-OPEN ──trial fails──► OPEN`,
+    svg: (id) => flow(id, "State diagram: closed passes calls until too many failures open it; open fails fast until a cool-down moves it to half-open; a successful trial call closes it, a failed one opens it again", 820, 300, [
+      { id: "CL", x: 140, y: 90, t: "CLOSED\ncalls pass through", tone: "ok" },
+      { id: "OP", x: 680, y: 90, t: "OPEN\nfail fast, don't call", tone: "err" },
+      { id: "HO", x: 410, y: 240, t: "HALF-OPEN\none trial call" },
+    ], [
+      { from: "CL", to: "OP", label: "too many failures" },
+      { from: "OP", to: "HO", label: "after a cool-down", at: [590, 175] },
+      { from: "HO", to: "CL", label: "trial succeeds", at: [230, 175] },
+      { from: "HO", to: "OP", via: [[680, 240]], dashed: true, label: "trial fails", at: [600, 240] },
+    ]),
+  },
+  {
+    id: "core-shell-m1", title: "Functional core, imperative shell in M1 ingestion", from: "Gary Bernhardt's functional core, imperative shell, applied to SDD v0.7's M1 file responsibilities",
+    source: `IMPERATIVE SHELL: api/imports.py → service.py (the only writer; one DB transaction)
+FUNCTIONAL CORE (data in, data out; lookups through a handed-in session, never writes):
+  fingerprint → profile → csv_engine (+ money, hooks) → validate → dedup → pending → transfers
+service.py hands each step the data (and a session where a lookup is needed), then commits`,
+    svg: (id) => flow(id, "Diagram: api/imports.py and service.py form the shell, the only code that writes to the database; inside, fingerprint, profile, csv_engine, validate, dedup, pending and transfers are data-in, data-out steps", 1000, 330, [
+      { id: "API", x: 110, y: 80, t: "api/imports.py\nthe front door" },
+      { id: "SV", x: 400, y: 80, t: "service.py\ncalls each step, the only writer", tone: "ok" },
+      { id: "DB", x: 850, y: 80, t: "SQLite\none transaction", shape: "cyl" },
+      { id: "S1", x: 120, y: 240, t: "fingerprint\nprofile" },
+      { id: "S2", x: 290, y: 240, t: "csv_engine\nmoney, hooks" },
+      { id: "S3", x: 450, y: 240, t: "validate" },
+      { id: "S4", x: 590, y: 240, t: "dedup" },
+      { id: "S5", x: 730, y: 240, t: "pending" },
+      { id: "S6", x: 880, y: 240, t: "transfers" },
+    ], [
+      { from: "API", to: "SV" }, { from: "SV", to: "DB", label: "commit" },
+      { from: "S1", to: "S2" }, { from: "S2", to: "S3" }, { from: "S3", to: "S4" }, { from: "S4", to: "S5" }, { from: "S5", to: "S6" },
+    ], [
+      { x: 20, y: 20, w: 960, h: 112, t: "IMPERATIVE SHELL: TOUCHES THE OUTSIDE" },
+      { x: 20, y: 172, w: 960, h: 140, t: "FUNCTIONAL CORE: DATA IN, DATA OUT, NO WRITES" },
     ]),
   },
 ];

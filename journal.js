@@ -403,11 +403,25 @@ A happy-path insert, with Postgres filling in \`id\` and \`created_at\`:
 docker compose exec db psql -U hexmoire -d hexmoire -c "INSERT INTO documents (key, name) VALUES ('core-rules', 'Core Rules');"
 \`\`\`
 
-\`INSERT 0 1\` means one row was inserted.`,
+\`INSERT 0 1\` means one row was inserted.
+
+**Why a failing test proves more than a passing one:** a happy-path insert passes whether or not the constraint exists. Only the insert that **should** be refused tells you the rule is really there.
+
+- Check the **exact error**, not just "it failed": \`duplicate key value violates unique constraint\` for UNIQUE, \`null value in column "name" violates not-null constraint\` for NOT NULL. A test that accepts any error passes for the wrong reason (a typo in the SQL fails too)
+- Pair each refused insert with one that **should work**, so you know the table isn't just rejecting everything (a control)
+
+Philosophies behind it:
+
+- **Falsifiability** (Karl Popper): a claim is only meaningful if you can say what would prove it wrong. "The table enforces UNIQUE" is proven by trying to break it
+- **Negative testing**: test what must **not** happen, not only what should
+- **Constraints as an executable spec**: the schema doc says what's allowed; the tests make the database prove it
+- **Leave no trace**: BEGIN … ROLLBACK keeps every test independent of the others`,
               asked: [
                 { q: "How do I test a table works after it's created?", a: "Test it by trying to break it: every constraint gets an insert that should fail." },
               ],
               prompts: [
+            { q: "Why check the exact error message when a constraint test fails?", a: "Any error makes 'it failed' true, including a typo in the SQL. Matching the constraint's message proves the right rule refused it." },
+            { q: "What is a control test, in database testing?", a: "A valid insert next to the invalid ones, proving the table accepts good rows and isn't rejecting everything." },
                 { q: "How many failing tests should each constraint get?", a: "At least one: an insert that breaks it and must be refused." },
                 { q: "Why wrap database tests in BEGIN … ROLLBACK?", a: "So they leave no data behind and don't affect the next test." },
                 { q: "What does `INSERT 0 1` mean?", a: "One row was inserted." },
@@ -419,8 +433,18 @@ docker compose exec db psql -U hexmoire -d hexmoire -c "INSERT INTO documents (k
               date: "2026-12-21", project: "Hexmoire",
               notes: `- Insert a row, run \`docker compose down\`, then \`docker compose up -d --wait\`, then SELECT again.
 - \`down\` removes the containers but **keeps the volume**, so the row survives.
-- \`down -v\` also deletes the volume, so the tables and the row are gone.`,
+- \`down -v\` also deletes the volume, so the tables and the row are gone.
+
+- This is the **D in ACID** (durability): once committed, data survives a crash or restart. The test checks the Docker side of it: the data lives in a **volume**, outside the container's writable layer
+- The container is disposable; the volume is the state. Anything written inside the container but not in a volume is gone after \`down\`
+
+Philosophies behind it:
+
+- **Test the failure path, not just the happy path**: restarts happen; prove the data survives one before you rely on it
+- **Separate compute from state** ("cattle, not pets"): containers are replaceable; data lives somewhere that outlasts them
+- **Know your destructive commands**: \`down -v\` is the one that deletes data, so it's the one to test on purpose`,
               prompts: [
+            { q: "Which letter of ACID does the restart test check, and where must the data live for it to pass?", a: "D, durability. In a volume, not the container's writable layer." },
                 { q: "`docker compose down` vs `docker compose down -v`: what happens to the data?", a: "down keeps the named volume, so data survives. down -v deletes the volume and the data with it." },
                 { q: "Describe the persistence test in three commands.", a: "docker compose down → docker compose up -d --wait → SELECT the row again." },
               ],
@@ -433,11 +457,20 @@ docker compose exec db psql -U hexmoire -d hexmoire -c "INSERT INTO documents (k
 - **A. Schema correctness (now)**: init runs clean from an empty data dir; every table matches the schema doc; a happy-path insert per table; one failing test per constraint; RESTRICT checked; tests inside BEGIN … ROLLBACK; tests live in the repo and run with one command.
 - **B. Automation (once Python uses the database)**: pytest against a throwaway Postgres container (same version as production, not SQLite or a mock); tests don't depend on order; CI runs them on every push.
 - **C. Schema changes**: a migration tool (Alembic); one numbered migration per change in git; migrations from zero equal schema.sql; a rollback plan; migration SQL reviewed in a PR.
-- **D. Before AWS**: staging rehearses migrations; backups run and a restore was tested; main queries checked with EXPLAIN ANALYZE; the app connects as a limited user.`,
+- **D. Before AWS**: staging rehearses migrations; backups run and a restore was tested; main queries checked with EXPLAIN ANALYZE; the app connects as a limited user.
+
+Philosophies behind it:
+
+- **Production parity** (the Twelve-Factor app's dev/prod parity): test against the same database engine and version you run, because SQLite or a mock behaves differently from Postgres (types, locking, constraints)
+- **Shift left**: catch schema mistakes with cheap tests now, not in production
+- **Automate what you repeat**: if a check is worth doing twice, it belongs in the test suite and CI
+- **Independent tests**: no test may rely on another's leftovers; each one sets up and cleans up its own data
+- **Reversibility**: every migration needs a way back (or a tested restore) before it touches real data`,
               asked: [
                 { q: "How does the industry test whether their tables work?", a: "In layers: schema correctness, then automated tests against real Postgres, then migration testing, then staging and backups before production." },
               ],
               prompts: [
+            { q: "Why test against the same Postgres version as production instead of SQLite or a mock?", a: "Production parity: engines differ in types, locking and constraints, so a test on a different engine can pass while production fails." },
                 { q: "Why test against a real Postgres container instead of SQLite or a mock?", a: "Constraints, types and SQL behaviour differ between databases; only the real one proves the schema works." },
                 { q: "Name the four stages of the database test checklist.", a: "Schema correctness → automation → schema changes (migrations) → before shipping (staging, backups, limited users)." },
               ],
@@ -634,7 +667,7 @@ Look: \`\\du\` lists roles, \`\\dp\` lists table privileges. Docs: PostgreSQL "D
               notes: `- An **image** is a read-only template: the packaged app.
 - A **container** is a running copy of an image.
 
-Compose *pulls* a pre-built image (\`image: postgres:18\`); a Dockerfile *builds* one.`,
+Compose **pulls** a pre-built image (\`image: postgres:18\`); a Dockerfile **builds** one.`,
               misstep: {
                 believed: "The Postgres image came from \"the Dockerfile\".",
                 actually: "Compose pulled a pre-built image from a registry. A Dockerfile is only for building your own image.",
@@ -862,8 +895,15 @@ docker run --rm -d \\
 
 - \`--rm\`: delete the container (and the image's anonymous volume) when it stops.
 - \`-d\`: background. \`-e\`: first-start credentials. \`-p 5433:5432\`: host 5433 → container 5432.
-- \`-v\`: mount the schema into the init folder, read-only.`,
+- \`-v\`: mount the schema into the init folder, read-only.
+
+Philosophies behind it:
+
+- **Disposable environments**: a test database you can create and destroy in seconds means every run starts clean, with no leftovers from the last one
+- **Production parity**: the same \`postgres:18\` image as the real database, not a lookalike
+- **Isolation by port and name**: 5433 and \`hexmoire-db-test\` keep the throwaway copy from touching the real database on 5432`,
               prompts: [
+            { q: "Why does the test database run on port 5433 with its own container name?", a: "Isolation: it can't collide with or touch the real database on 5432." },
                 { q: "What does `--rm` do?", a: "Deletes the container, and its anonymous volume, when it stops: nothing is left behind." },
                 { q: "Why run tests in a throwaway container instead of the real database?", a: "Tests can break things freely, and the real data is never touched." },
               ],
@@ -1453,8 +1493,28 @@ uv run pytest tests/test_config.py      # one file
 uv run pytest -v -x -k port             # verbose, stop at first failure, only matching names
 \`\`\`
 
-Docs: pytest "Conventions for Python test discovery", the ini-options reference, "Customize" (rootdir).`,
+Docs: pytest "Conventions for Python test discovery", the ini-options reference, "Customize" (rootdir).
+
+**Exit codes** (pytest docs, \`pytest.ExitCode\`):
+
+| Code | Meaning |
+| --- | --- |
+| 0 | all collected tests passed |
+| 1 | some tests failed |
+| 2 | interrupted by the user (Ctrl+C) |
+| 3 | internal error |
+| 4 | command-line usage error |
+| 5 | no tests collected |
+
+CI relies on these: anything but 0 fails the build, and 5 means "you ran nothing", which is why empty test files make the run fail.
+
+Philosophies behind it:
+
+- **Convention over configuration**: name files \`test_*.py\` and functions \`test_*\`, and pytest finds them with no setup. Configure only when the default doesn't fit
+- **Fail loudly**: "no tests ran" is an error (exit 5), not a success, so a broken test layout can't look green`,
               prompts: [
+            { q: "What does pytest exit code 5 mean, and why is it a failure?", a: "No tests were collected. Treating it as a failure stops a broken layout or naming mistake from looking like a green run." },
+            { q: "What's the philosophy behind pytest's test_*.py naming rules?", a: "Convention over configuration: follow the default names and there's nothing to set up." },
                 { q: "Does uv include pytest?", a: "No: pytest is a separate package in the dev group; uv run pytest runs it in the project environment." },
                 { q: "Which files and functions does pytest collect by default?", a: "Files named test_*.py or *_test.py; functions starting with test (and test* methods in Test* classes without __init__)." },
                 { q: "How do you see what pytest found without running it?", a: "uv run pytest --collect-only -q" },
@@ -1480,8 +1540,18 @@ What test_config.py checks:
 - The error message never contains the password
 - @ / : # and spaces in the password are escaped
 
-Next: run \`uv run pytest\`, then change \`parents[2]\` on purpose and watch a test fail.`,
+Next: run \`uv run pytest\`, then change \`parents[2]\` on purpose and watch a test fail.
+
+\`pytest.mark.parametrize\` runs one test function once per input, each as its own test with its own ID (\`test_missing_var[POSTGRES_HOST]\`), so one failure names the exact variable. \`pytest.raises(RuntimeError, match="POSTGRES_HOST")\` checks both the exception type and its message (\`match\` is a regular expression, tested with \`re.search\`).
+
+Philosophies behind it:
+
+- **Risk-based testing**: test where bugs are likely and costly, not where code is easy to test. Config is small but every request depends on it
+- **Fail fast, fail close to the cause**: a missing variable should fail in config.py with its name, not later as a confusing login error in db.py
+- **Errors are part of the interface**: the message is what the next person reads, so it's tested like any output (and must never leak the password)`,
               prompts: [
+            { q: "What does pytest.mark.parametrize give you over a loop inside one test?", a: "Each input is its own test with its own ID, so a failure names the exact case and the others still run." },
+            { q: "What is risk-based testing?", a: "Testing where bugs are likely and costly, not where code happens to be easy to test." },
                 { q: "Give two reasons config.py deserves tests before db.py.", a: "Its bugs break quietly and surface far away (as auth failures in db.py); it changes with every new setting; the parents[n] count is a trap." },
                 { q: "Which two pytest tools test 'each missing variable raises an error naming it'?", a: "pytest.mark.parametrize (one case per variable) and pytest.raises (expect the RuntimeError)." },
               ],
@@ -1499,8 +1569,18 @@ Next: run \`uv run pytest\`, then change \`parents[2]\` on purpose and watch a t
 - **Don't test libraries**: load_dotenv is python-dotenv's job; test your function's output.
 - **Don't restate the code**: a test that copies the f-string only proves you can copy.
 
-To look into: unit vs integration tests and the test pyramid; test-first development; the pytest docs on fixtures, parametrize, and skip / xfail.`,
+To look into: unit vs integration tests and the test pyramid; test-first development; the pytest docs on fixtures, parametrize, and skip / xfail.
+
+Philosophies behind the list:
+
+- **Tests are documentation**: a well-named test says what the code promises; reading the test names should explain the module
+- **DAMP over DRY in tests** ("descriptive and meaningful phrases"): repeat a little setup so each test reads on its own; shared helpers that hide what's being tested make failures hard to understand
+- **Hermetic tests**: a test depends on nothing outside itself (no real .env, network, clock or shared database), so it gives the same answer anywhere
+- **The Beyoncé rule** (Google's **Software Engineering at Google**): "if you liked it, you should have put a test on it": behaviour nobody tested can change without anyone noticing
+- **Regression tests lock in fixes**: a bug that happened once can happen again; the test makes sure it can't come back silently`,
               prompts: [
+            { q: "What does 'DAMP over DRY' mean for test code?", a: "Prefer readable, self-contained tests (a little repetition) over clever shared helpers that hide what each test checks." },
+            { q: "What is a hermetic test?", a: "One that depends on nothing outside itself (no real .env, network, clock or shared database), so it behaves the same everywhere." },
                 { q: "What does 'test behavior, not code' mean?", a: "Check what the function promises (e.g. the error names the missing variable), not which lines run or how it's written." },
                 { q: "What are the three parts of a test?", a: "Arrange (set up), act (call it), assert (check the result)." },
                 { q: "A test needs the database container. What should it do when the container is down?", a: "Skip with a clear message: it's an integration test, kept apart from the fast unit tests." },
@@ -1523,8 +1603,19 @@ Why: isolation from the real .env, network and database; no leaks (setting os.en
 
 In test_config.py: the autouse fixture \`clean_db_env\` deletes every POSTGRES_* variable before each test, and \`db_env\` sets fake values.
 
-Cautions: patch the name where the code looks it up, not where it's defined. Keep patching to the edges (environment, network, time, files); patching too much hides real bugs.`,
+Cautions: patch the name where the code looks it up, not where it's defined. Keep patching to the edges (environment, network, time, files); patching too much hides real bugs.
+
+- \`monkeypatch.setattr("package.module.name", value)\` also accepts a dotted string, which makes "patch where it's looked up" explicit
+- \`with monkeypatch.context() as m:\` limits a patch to one block instead of the whole test
+
+Philosophies behind it:
+
+- **Seams** (Michael Feathers, **Working Effectively with Legacy Code**): a seam is a place where you can change behaviour without editing the code. Environment variables, function arguments and module attributes are seams; monkeypatch uses the last kind
+- **Don't mock what you don't own**: patching a library's internals ties the test to code you don't control. Wrap the library in your own small function and patch (or pass in) that
+- **Isolation with guaranteed cleanup**: every change is undone, even on failure, so one test can't poison the next`,
               prompts: [
+            { q: "What is a seam, in testing?", a: "A place where behaviour can be changed without editing the code: an argument, an environment variable, a module attribute." },
+            { q: "Why 'don't mock what you don't own'?", a: "Patching a library's internals couples the test to code you don't control; wrap it in your own function and replace that instead." },
                 { q: "What is monkey patching?", a: "Changing something (an attribute, function or environment variable) at run time without editing its source." },
                 { q: "Why use monkeypatch.setenv instead of setting os.environ directly?", a: "monkeypatch undoes the change when the test ends, even on failure; a direct change leaks into later tests." },
                 { q: "Where should you patch a name: where it's defined, or where it's looked up?", a: "Where the code looks it up." },
@@ -1538,13 +1629,119 @@ Cautions: patch the name where the code looks it up, not where it's defined. Kee
 - A test that expects a variable missing must delete it; a test that expects a value must set it.
 - Fix in one place: an \`autouse\` fixture that clears all POSTGRES_* variables before each test. (Planned for conftest.py; it lives in test_config.py for now.)
 
-Why \`test_port_can_be_overridden\` works: \`database_url()\` reads os.environ **when it's called**, after the test set the variable. If config.py read the environment at import time, the value would be frozen before the test could change it.`,
+Why \`test_port_can_be_overridden\` works: \`database_url()\` reads os.environ **when it's called**, after the test set the variable. If config.py read the environment at import time, the value would be frozen before the test could change it.
+
+Philosophies behind it:
+
+- **Avoid import-time side effects**: code that runs on import (reading files, the environment, the network) runs before any test can set things up, and once per process. Do the work when a function is called
+- **Late binding**: read a setting when it's needed, not when the module loads, so tests (and real deployments) can change it
+- **Hermetic tests**: the test controls its whole environment; anything leaking in from the developer's machine makes results depend on whose laptop ran them`,
               prompts: [
+            { q: "Why is reading .env at import time a testing problem?", a: "It runs before any test can set up the environment, and only once per process, so tests see the real .env and can't change the values." },
                 { q: "Why can the real .env leak into config tests?", a: "config.py runs load_dotenv() on import, which puts the real values into os.environ for the whole test run." },
                 { q: "How do the config tests stop that leak?", a: "An autouse fixture deletes every POSTGRES_* variable before each test (monkeypatch restores them after)." },
                 { q: "Why does reading os.environ inside database_url(), not at import, make testing easier?", a: "The value is read when the function is called, after the test has set it; at import time it would already be frozen." },
               ],
               lesson: "Read settings at call time, and clear the environment before each test.",
+            },
+            {
+              id: "pytest-fixtures", label: "Fixtures in depth", title: "pytest fixtures in depth: scope, yield teardown, conftest.py, autouse",
+              date: "2027-01-01", source: "pytest docs (checked 2027-01-01)",
+              notes: `A **fixture** is a function that prepares something a test needs (a temp database, settings, a client) and, optionally, cleans it up. A test asks for it by naming it as an argument.
+
+<<diagram:fixture-lifecycle>>
+
+- **yield = setup, then teardown**: code before \`yield\` runs before the test, code after it runs afterwards, even if the test failed. Several fixtures tear down in **reverse order** (last set up, first torn down)
+- **Scope** = how often it's created: \`function\` (default, once per test), \`class\`, \`module\`, \`package\`, \`session\` (once per run). Higher scopes are set up first. Use a wide scope only for things that are slow to make **and** never changed by tests (a migrated template database), or tests start sharing state
+- **Fixtures can use fixtures**: \`migrated_db_path(tmp_path)\` builds on \`tmp_path\`
+- **conftest.py**: fixtures defined there are available to every test in that folder and below, without importing. Lookup goes **up** the folders, never down, and the nearest definition wins, so a folder can override a fixture
+- **autouse=True**: runs for every test in its scope without being asked for (ChAIron's "clear the caches" and Hexmoire's "clean the environment" fixtures). Use sparingly: hidden setup is hard to see when reading a test
+- **Built-ins worth knowing**: \`tmp_path\` (a fresh folder per test), \`tmp_path_factory\` (for session-scoped temp folders), \`monkeypatch\`, \`capsys\` (captured output), \`caplog\` (captured logging)
+
+\`\`\`python
+@pytest.fixture
+def rw_engine(tmp_path):
+    engine = make_rw_engine(tmp_path / "chairon.db")   # setup
+    yield engine                                        # the test runs here
+    engine.dispose()                                    # teardown, even on failure
+\`\`\`
+
+Philosophies behind it:
+
+- **Dependency injection for tests**: the test declares what it needs; pytest builds and hands it over
+- **Isolation by default**: function scope means a fresh object for every test
+- **Guaranteed cleanup**: teardown after \`yield\` always runs, so a failing test can't leave a mess for the next one
+- **Explicit over implicit**: prefer requested fixtures to autouse ones, so a test's setup is visible in its signature`,
+              prompts: [
+                { q: "In a yield fixture, when does the code after yield run?", a: "After the test finishes, even if it failed. Multiple fixtures tear down in reverse order." },
+                { q: "What's the default fixture scope, and when would you widen it?", a: "function (a fresh one per test). Widen only for things slow to build and never modified by tests, or tests start sharing state." },
+                { q: "Which way does pytest look for fixtures in conftest.py files?", a: "Upward from the test's folder; the nearest definition wins, so a subfolder can override one." },
+                { q: "Why use autouse sparingly?", a: "It's hidden setup: the test's signature no longer shows what it depends on." },
+              ],
+              lesson: "Declare what a test needs; let the fixture build it and always clean up.",
+            },
+            {
+              id: "pytest-marks", label: "parametrize, skip, xfail", title: "parametrize, skip, xfail and markers: one test, many cases, honest outcomes",
+              date: "2027-01-01", source: "pytest docs (checked 2027-01-01)",
+              notes: `\`\`\`python
+@pytest.mark.parametrize("text, cents", [
+    ("-7.95", -795),
+    ("$1,234.56", 123456),
+    pytest.param("(7.95)", -795, id="accounting-negative"),
+])
+def test_to_cents(text, cents):
+    assert to_cents(text) == cents
+\`\`\`
+
+- **parametrize**: each row becomes its own test with its own ID (\`test_to_cents[accounting-negative]\`), so one failure names the exact case and the rest still run. \`pytest.param(..., id=..., marks=...)\` names a row or marks only that row
+- **skip / skipif**: don't run it, with a reason that shows in the report. \`@pytest.mark.skipif(sys.platform == "win32", reason="POSIX paths")\`. Use for "can't run here", never to hide a failure
+- **xfail**: "this is expected to fail" (a known bug, not yet built). A failure shows as \`x\`; an unexpected pass shows as \`X\` and by default doesn't fail the run. \`strict=True\` (or the \`strict_xfail\` option) makes an unexpected pass a failure, so the marker gets removed once the bug is fixed
+- **Custom markers** (\`@pytest.mark.slow\`, \`@pytest.mark.integration\`) let you choose what runs: \`pytest -m "not slow"\`. Register them in the pytest config; with \`strict_markers\` a misspelled marker is an error instead of a silent new one
+- **pytest.raises(Exc, match=...)**: the test passes only if that exception (or a subclass) is raised and its message matches the regular expression (checked with \`re.search\`). Use \`re.escape()\` for a literal message with special characters
+
+Philosophies behind it:
+
+- **Table-driven tests**: the cases are data; adding one is adding a row, and the table reads like the spec
+- **Honest outcomes**: skipped and expected failures are reported with reasons, not deleted or commented out
+- **Make mistakes loud**: strict markers and strict xfail turn typos and forgotten markers into errors`,
+              prompts: [
+                { q: "What's the difference between skip and xfail?", a: "skip doesn't run the test ('can't run here'); xfail runs it and expects failure (a known bug)." },
+                { q: "Why set strict=True on xfail?", a: "So an unexpected pass fails the run and the outdated marker gets removed once the bug is fixed." },
+                { q: "How does pytest.raises(match=...) compare the message?", a: "As a regular expression with re.search against the exception's text; use re.escape for literal special characters." },
+                { q: "What does pytest.param add to a parametrize row?", a: "Its own test ID and marks for just that row (e.g. xfail on one case)." },
+              ],
+            },
+            {
+              id: "property-testing", label: "Property-based testing", title: "Property-based testing with Hypothesis: let the computer find the cases",
+              date: "2027-01-01", source: "Hypothesis docs (checked 2027-01-01)",
+              notes: `Example-based tests check the cases you thought of. **Property-based tests** state a rule that must hold for **every** input, and a library generates inputs to try to break it.
+
+\`\`\`python
+from hypothesis import given, strategies as st
+
+@given(st.integers(min_value=-10**9, max_value=10**9))
+def test_cents_round_trip(cents):
+    assert to_cents(format_cents(cents)) == cents   # a round-trip property
+\`\`\`
+
+- **Strategies** describe the inputs: \`st.integers()\`, \`st.text()\`, \`st.lists(...)\`, \`st.dates()\`, and combinations of them
+- By default Hypothesis tries **100 examples** per test (\`@settings(max_examples=...)\` changes it)
+- **Shrinking**: when it finds a failure, it simplifies the input to the **smallest** one that still fails (e.g. \`n=10\` for "n < 10"), so the report is easy to read
+- **Example database**: failing inputs are saved and tried first on the next run, so a found bug doesn't disappear by chance. Add must-always-run cases with \`@example(...)\`
+- **Good properties**: round trips (parse ∘ format = identity), invariants (a sum never changes when rows are reordered), "never crashes" on any input, agreement with a simpler reference implementation
+- Where it fits ChAIron: \`money.py\` round trips, the dedup key (same rows in any order → same keys), the CSV engine never crashing on random cells (it must report, not raise)
+
+Philosophies behind it:
+
+- **Tests only prove the cases you imagined** ("testing shows the presence of bugs, not their absence", Dijkstra); generated cases cover some of the ones you didn't
+- **Specify rules, not examples**: a property is a small piece of the spec, written as code
+- **Minimal counterexamples**: the smallest failing case is the fastest to understand`,
+              prompts: [
+                { q: "What's the difference between example-based and property-based tests?", a: "Example-based checks chosen cases; property-based states a rule for all inputs and generates cases to break it." },
+                { q: "What is shrinking?", a: "After finding a failure, Hypothesis simplifies the input to the smallest one that still fails." },
+                { q: "Give a property you could test on money.py.", a: "Round trip: to_cents(format_cents(n)) == n for any integer n." },
+                { q: "How many examples does Hypothesis try by default, and what happens to a failing one?", a: "100; failing inputs are saved in its example database and retried first next time." },
+              ],
             },
           ],
         },
@@ -1710,7 +1907,7 @@ Loose end: \`fetch.py\` crashes on relative links (left for Phase 1).`,
               date: "2026-11-28", project: "Hexmoire",
               notes: `From the original product vision: a camera-assisted companion for Riftbound.
 
-- The idea moved from a rules *referee* to a *learning aid*.
+- The idea moved from a rules **referee** to a **learning aid**.
 - Design principle: neural networks perceive and advise; deterministic code decides what is true. A vision benchmark (LudoBench) showed models are weak at multi-step reasoning, so perception and reasoning are split.`,
               prompts: [
                 { q: "In Hexmoire's design, what do the models do, and what does deterministic code do?", a: "Models perceive and advise; deterministic code decides what is true." },
