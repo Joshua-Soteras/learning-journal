@@ -16,8 +16,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 window.JOURNAL_CHAIRON = {
-  asOf: "2026-12-31",
-  source: { project: "ChAIron", path: "chairon/docs/journal/journal.md", lastSynced: "2026-12-31", synced: "journal through 9be2ba4 (⭐ research entry, ingestion step by step, money.py, SQLite numbers; journal_2 answers; journal_m1.md); SDD v0.6.3 (profiles, raw rows, pending reconciliation, mark now pair later, money.py contract, #22 decisions); ROADMAP and develop at e939e1b (#22 → PR #25, money.py → PR #26)" },
+  asOf: "2027-01-01",
+  source: { project: "ChAIron", path: "chairon/docs/journal/journal.md", lastSynced: "2027-01-01", synced: "journal through 8e77700 plus the uncommitted 2027-01-01 entries (worktrees in sync, squash and commits as save files); journal_2 Pydantic notes; SDD v0.7 on develop (M1 file responsibilities, step 2 by purpose); ROADMAP at 488a987 (M0 wrap-up #28, Docker → M5, theme + mascot #30)" },
 
   // ═══════════════════════════════════════════════════════════════════════
   // ADD — entries that go into clusters and topics journal.js already has
@@ -1626,6 +1626,294 @@ Principles: deterministic core, probabilistic edge · the model proposes, code v
             { q: "Where does M1 ingestion use the LLM?", a: "Nowhere in the normal path; only optionally, to pre-fill the mapping form for an unknown layout, which validation must prove." },
             { q: "Why is each description only one LLM call?", a: "The answer is cached as an alias; the next time the description is seen, no call is made." },
           ],
+        },
+      ],
+    },
+    // ── Jan 1 sync: worktrees in sync, squash vs merge, commits as save files, Pydantic, SDD v0.7, theme ──
+    {
+      cluster: "git", topic: "git-worktrees",
+      entries: [
+        {
+          id: "ch-worktree-sync", label: "How they stay in sync", title: "How worktrees stay in sync: one archive, many desks",
+          date: "2027-01-01", project: "ChAIron",
+          notes: `ELI5: the repo is a library. \`.git\` is the **archive room** (every commit, every branch). A worktree is a **reading desk** with one branch open. \`git worktree add\` adds another desk that reads from the **same** archive.
+
+<<diagram:worktree-desks>>
+
+- **Nothing to sync:** there's only one archive. A commit at any desk goes straight into it, and every desk sees it at once
+- **Private to each desk:** uncommitted edits and the staging area. That's the mix-up I hit on 2026-12-31: journal edits made in \`chairon/\` landed on a feature branch
+- **GitHub** is a separate archive: still push and fetch, as always
+- Purpose: two branches open at once without stashing (the journal on its own desk while code branches change in \`chairon/\`); one desk per agent; running one branch while editing another
+
+Principles: single source of truth (one archive, so nothing to sync) · isolation (uncommitted work is private).`,
+          asked: [
+            { q: "Explain ELI5 how git worktrees work, the purpose, and how they all stay in sync.", a: "The repo is a library: .git is the archive, each worktree is a reading desk with one branch open. All desks read from the same archive, so a commit at one desk is seen by every desk at once." },
+            { q: "How do worktrees stay in sync?", a: "They don't need to: there's only one archive. Commits are shared instantly; only uncommitted edits and staging are private to each desk. GitHub still needs push/fetch." },
+          ],
+          prompts: [
+            { q: "In the library analogy, what are .git and a worktree?", a: ".git is the archive room (every commit and branch); a worktree is a reading desk with one branch open." },
+            { q: "What is shared between worktrees, and what is private?", a: "Shared: commits, branches, stashes, tags, remotes. Private: working files, the staging area, uncommitted edits." },
+            { q: "Why did my journal edits end up on a feature branch on Dec 31?", a: "I edited in chairon/ (desk 1), and uncommitted work belongs to the desk it was made at, which had a feature branch checked out." },
+          ],
+          lesson: "One archive, so commits are shared instantly; uncommitted work stays at its desk.",
+        },
+        {
+          id: "ch-worktree-lifecycle", label: "Worktree life cycle", title: "A worktree's life cycle, and the one rule git enforces",
+          date: "2027-01-01", project: "ChAIron",
+          notes: `<<diagram:worktree-lifecycle>>
+
+| Step | Command | What happens in \`.git\` |
+| --- | --- | --- |
+| 1. Create | \`git worktree add .worktrees/journal docs/journal\` | A note in \`.git/worktrees/journal/\`, the folder, the branch checked out |
+| 2. Work | edit files in the desk | Nothing: edits are private to that desk |
+| 3. Commit | \`git add\` + \`git commit\` | A new commit in the **shared** archive; every desk sees it |
+| 4. Share | \`git push -u origin docs/journal\` · \`gh pr create --base develop\` | Commits go to GitHub (the only "sync" step) |
+| 5. Finish | PR merged on GitHub | \`develop\` has the commits |
+| 6. Clean up | \`git worktree remove .worktrees/journal\` · \`git branch -d docs/journal\` | Folder and git's note deleted; the commits are safe in \`develop\` |
+
+- A **long-lived desk** (the journal) skips step 6 and loops: after each PR, \`git fetch\` + \`git merge origin/develop\` inside the desk to pick up others' changes
+- **The one rule git enforces:** a branch can be checked out at only one desk. \`git checkout docs/journal\` at desk 1 fails with "already checked out at …", so two desks can't fight over one branch. Fix: work on it at its desk, or make a new branch`,
+          prompts: [
+            { q: "What is the only step that syncs with GitHub in a worktree's life cycle?", a: "Share: git push (and the PR)." },
+            { q: "How does a long-lived desk like the journal differ at the end?", a: "It isn't removed: it merges origin/develop after each PR and loops." },
+            { q: "What happens if you check out a branch that's open at another desk?", a: "Git refuses ('already checked out at …')." },
+          ],
+        },
+        {
+          id: "ch-worktree-location", label: "Where to keep them", title: "Where to keep worktrees: inside the project, hidden and ignored",
+          date: "2027-01-01", project: "ChAIron",
+          notes: `\`chairon-journal/\` in the parent folder is clutter. Common practice is to keep worktrees with the project:
+
+- **Option A (recommended):** hidden \`chairon/.worktrees/journal/\`, listed in \`.gitignore\`. Claude Code uses the same pattern for agent worktrees (\`.claude/worktrees/\`)
+- **Option B:** a container folder (\`chairon/main/\` + \`chairon/journal/\`). Moves the repo and changes the path Claude Code's memory is tied to
+
+**The catch with A:** a worktree is a **full copy** of the project inside the project. Anything that scans folders must skip \`.worktrees/\`, or it sees everything twice:
+
+| Tool | Where to exclude |
+| --- | --- |
+| git status | \`.gitignore\` |
+| pytest | \`testpaths\` / \`norecursedirs\` |
+| Ruff | \`extend-exclude\` |
+| Pyright | \`pyrightconfig.json\` \`exclude\` |
+| Vite / Vitest | test \`exclude\` |
+| docker build | \`.dockerignore\` (when #6 lands) |
+| grep -r | \`--exclude-dir=.worktrees\` |
+
+**Moving one:** \`git worktree move ../chairon-journal .worktrees/journal\`, never a Finder drag (if dragged: \`git worktree repair\`).
+
+Principles: colocation (keep worktrees with the project) · explicit ignores (exclude hidden copies on purpose). Not moved yet: waiting on my go-ahead.`,
+          asked: [
+            { q: "chairon-journal/ in the parent folder is clutter. Should worktrees live inside the project folder from now on?", a: "Yes, common practice: a hidden chairon/.worktrees/journal/, ignored by git. But it's a full copy of the project, so pytest, Ruff, Pyright, Vite, Docker and grep must exclude it." },
+          ],
+          prompts: [
+            { q: "What's the catch with keeping worktrees inside the project?", a: "It's a full copy of the project, so every tool that scans folders must exclude .worktrees/ or see everything twice." },
+            { q: "How do you move a worktree safely?", a: "git worktree move (a Finder drag breaks the link; fix with git worktree repair)." },
+          ],
+        },
+      ],
+    },
+    {
+      cluster: "git", topic: "git-flow",
+      entries: [
+        {
+          id: "ch-squash-identity", label: "Squash: new hash", title: "Squash merging: same content, new commit (git checks hashes, not content)",
+          date: "2027-01-01", project: "ChAIron",
+          notes: `**Squash** combines all of a branch's commits into **one new commit** (S) on the target. The individual commits don't appear in the target's history.
+
+<<diagram:merge-squash-rebase>>
+
+- \`develop\` **has all the changes** (S contains c1 + c2 + c3). What it doesn't have is **the commits themselves**
+- Git decides "is this merged?" by **commit identity (hash)**, not content. S has a new hash, so git doesn't recognise c1/c2/c3 as merged, even though the files are identical
+- Analogy: commits are signed receipts. A merge commit keeps the original receipts; squash makes a photocopy of the combined result. Same content, different receipt
+- When it matters: \`git branch -d\` refuses ("not fully merged") → \`-D\` is safe after a squash. **Reusing** the branch → the next PR tries to add c1..c3 again → conflicts
+
+| Branch | Use | Why |
+| --- | --- | --- |
+| Short-lived feature branch, deleted after the PR | Squash or merge commit | One clean entry on \`develop\`; the branch is thrown away |
+| Long-lived branch (\`docs/journal\`) | Merge commit | A squash makes the next PR re-add the same commits |
+| \`develop\` → \`main\` | Merge commit | Keeps shared history intact |
+
+I keep using \`gh pr merge <n> --merge\`; squash is optional for feature branches. Local squash: \`git merge --squash feature/x\`, then \`git commit\`.
+
+Principles: readable history · never rewrite shared history · identity vs content.`,
+          asked: [
+            { q: "What is squash when merging?", a: "All of a branch's commits become one new commit S on the target; the individual commits don't appear in its history." },
+            { q: "Squash sums up all commits into S, but c1, c2, c3 are never merged into develop, so git thinks develop doesn't have those changes?", a: "Close: develop has all the changes, but not the commits. Git checks commit hashes, not content, so it thinks the branch isn't merged." },
+          ],
+          prompts: [
+            { q: "After a squash merge, why does git branch -d refuse to delete the branch?", a: "Git checks commit hashes; S is a new commit, so c1..c3 look unmerged even though their changes are in develop. -D is safe." },
+            { q: "Why should the long-lived docs/journal branch never be squashed into develop?", a: "Its old commits would look unmerged, so the next PR would try to add them again and cause conflicts." },
+            { q: "Which merge style for develop → main?", a: "A merge commit, to keep shared history intact." },
+          ],
+          lesson: "Same content isn't the same commit: git tracks hashes.",
+        },
+        {
+          id: "ch-commit-often", label: "Commit often", title: "Commit often: commits are save points; \"done\" means opening the PR",
+          date: "2027-01-01", project: "ChAIron",
+          misstep: { believed: "I should avoid squash and only commit when I'm done with a feature.", actually: "Commit often (save points on the branch); 'done' is when I open the PR. Squash is fine for short-lived branches." },
+          notes: `\`\`\`
+feature branch:  commit ─ commit ─ commit ─ commit     ← small, often (save points)
+                                              │
+                                  feature done → open PR
+                                              │
+develop:          ───────────────────────── S or M     ← one clean entry per feature
+\`\`\`
+
+- Committing often doesn't clutter \`develop\`: the commits stay on the branch until the PR, then become one S (squash) or stay grouped under the merge commit M
+- Small commits are easy to review, revert and bisect
+
+Principles: atomic commits · commit early, commit often.`,
+          asked: [
+            { q: "So I should avoid squash, and only commit when I'm done with a feature?", a: "No: don't avoid squash, use it for short-lived branches; and commit often. Commits on a branch are save points; 'done' is when you open the PR." },
+          ],
+          prompts: [
+            { q: "Why doesn't committing often clutter develop?", a: "Commits stay on the branch until the PR, then become one squash commit or sit grouped under a merge commit." },
+          ],
+        },
+      ],
+    },
+    {
+      cluster: "git", topic: "git-internals",
+      entries: [
+        {
+          id: "ch-commit-save-files", label: "Commits as save files", title: "Commits as save files: full snapshots that share unchanged files",
+          date: "2027-01-01", project: "ChAIron",
+          notes: `My analogy, checked with Claude Code:
+
+\`\`\`
+Save File A (commit)            Save File B (commit)
+┌────────────────────┐          ┌────────────────────┐
+│ parent: (earlier)  │ ◄─────── │ parent: A          │
+│ 50 files           │          │ 50 files           │
+│                    │          │  2 NEW contents ───┼──► stored once, new
+│                    │          │ 48 unchanged ──────┼──► point to A's stored contents
+└────────────────────┘          └────────────────────┘
+\`\`\`
+
+1. Before editing: the staging area mirrors the last commit (A)
+2. \`git add\`: swaps the edited files into the draft of B (the other 48 are already there)
+3. \`git commit\`: freezes the whole draft as B, links it to parent A, moves the branch label to B
+
+- Every commit is a **complete snapshot**: reload A or B any time, fully playable
+- Unchanged files aren't copied: git stores each file content once, by its hash, and the new snapshot points to it
+- Nuance: git stores **whole files** (by content hash), not line-by-line diffs; packfiles compress similar files later
+
+Principle: content-addressed storage (identical data stored once). See "What git stores: blobs, trees and commits".`,
+          prompts: [
+            { q: "What's in the staging area before you edit anything?", a: "A mirror of the last commit; git add swaps your edited files into that draft." },
+            { q: "If every commit is a full snapshot, why doesn't the repo balloon?", a: "Unchanged files point to the same stored content (by hash); only new contents are stored." },
+            { q: "Does git store diffs?", a: "No: whole file contents by hash; packfiles compress similar ones later." },
+          ],
+        },
+      ],
+    },
+    {
+      cluster: "python", topic: "py-config",
+      entries: [
+        {
+          id: "ch-pydantic-fail-fast", label: "Pydantic: fail fast", title: "What Pydantic is for: type hints that are enforced, at the border",
+          date: "2026-12-31", project: "ChAIron",
+          notes: `My own notes (journal_2), tidied:
+
+- Plain Python **ignores type hints at runtime**: they're labels for the editor and Pyright. \`amount: int\` accepts \`"7.95"\` without complaint
+- Pydantic **checks and converts** data against the type hints, so data that doesn't match the shape is rejected when it arrives
+- Data from outside can be wrong: HTTP requests, \`.env\` files, CSVs, LLM output. Check it at the **border**, once
+- **Fail fast:** pydantic-settings turns \`.env\` values into typed settings, so a bad config fails at **startup**, not in the middle of a request
+- In M1: \`RawTxn\` and the profile (\`BankProfile\`) are Pydantic models, so a typo in a TOML profile or a float amount fails before the import starts
+
+Principles: fail fast · single source of truth (one class defines validation, docs and the schema) · never trust LLM output, just like a user's form submission.`,
+          prompts: [
+            { q: "Does Python enforce type hints when the code runs?", a: "No: they're only labels. Pydantic enforces them." },
+            { q: "Why validate a .env file at startup?", a: "A bad config fails immediately instead of mid-request (fail fast)." },
+            { q: "Which inputs to ChAIron should be validated at the border?", a: "HTTP requests, .env settings, CSV files and profiles, and LLM output." },
+          ],
+          lesson: "Check outside data once, at the border, and fail fast.",
+        },
+      ],
+    },
+    {
+      cluster: "money", topic: "money-m1",
+      entries: [
+        {
+          id: "ch-m1-responsibilities", label: "SDD v0.7: responsibilities", title: "SDD v0.7: what each M1 file is for, and what it must not do",
+          date: "2027-01-01", project: "ChAIron", commits: ["f2b6c60"],
+          notes: `SDD v0.7 gives every M1 file a purpose, what its functions do, and its must-nots. Field lists, types and signatures are left to whoever builds the step (decided 2027-01-01): a first draft with full code signatures was cut back to responsibilities.
+
+**Ground rules for every file:**
+
+- **One job per file.** Parsing never touches the database; matching (dedup, pending, transfers) never parses text; only \`service.py\` writes
+- **Functions that need the database are handed a session** (dependency injection), so tests can use a temporary database
+- **Collect, don't stop.** Parsing and validation gather every problem, so the preview lists all bad lines at once
+- **Money is integer cents** from the moment a row is parsed
+- **The raw row is never edited**
+
+| File | Must not |
+| --- | --- |
+| \`schemas.py\` | contain logic, read files, touch the database, convert money |
+| \`profiles/chase_csv.toml\` | contain code |
+| \`fingerprint.py\` | guess a profile from a near match |
+| \`hooks/\` | touch the database; change amounts, descriptions or raw cells |
+| \`csv_engine.py\` | look up the database, skip bad rows silently, rewrite descriptions, use floats |
+| \`validate.py\` | block an import (only malformed rows block) |
+| \`dedup.py\` | clean up merchant names, use the LLM, change output without a new version |
+| \`transfers.py\` | write links, pick between candidates |
+| \`pending.py\` | touch dedup keys, delete rows |
+| \`service.py\` | contain parsing or matching logic of its own |
+| \`inbox.py\` | commit automatically |
+
+**Step 2 (\`schemas.py\`), by purpose only:** \`RawTxn\` = one transaction read and checked but **not yet saved**, a bank-neutral stand-in for a CSV row; \`ParsedFile\` = one file's transactions **and** everything wrong with it; \`ImportPreview\` = the answer to "what will happen if I click Import?", before anything is written.
+
+Mentor questions to answer before coding step 2:
+
+1. What values must one \`RawTxn\` carry so every later step can work without going back to the CSV?
+2. Why is \`ParsedFile\` more than a list of \`RawTxn\`s?
+3. What does a user need to see to decide "commit" or "cancel"?
+4. Which facts belong to a row, and which to the whole file or upload?`,
+          prompts: [
+            { q: "Which is the only M1 file allowed to write to the database?", a: "service.py." },
+            { q: "What does 'collect, don't stop' mean for parsing?", a: "Record every bad line and keep going, so the preview can list all problems at once." },
+            { q: "What must dedup.py never do without a new version?", a: "Change its output (the dedup key is frozen)." },
+            { q: "What's the difference between RawTxn and a Transaction row?", a: "RawTxn is read and checked but not saved, thrown away if the preview is cancelled; service.py turns kept ones into Transaction rows at commit." },
+          ],
+          lesson: "Say what each file is for and what it must never do; leave the fields to the builder.",
+        },
+      ],
+    },
+    {
+      cluster: "side",
+      entries: [
+        {
+          id: "ch-obol-ink", label: "Obol & Ink + Charon", title: "The Obol & Ink theme, the underworld scene and the Charon mascot (PR #30)",
+          date: "2027-01-01", project: "ChAIron", commits: ["9e4b523"],
+          notes: `A design side quest before M1 step 2:
+
+- **Obol & Ink theme:** \`tokens.css\` replaces \`colors.css\`; Fraunces + Inter; \`Panel\` and \`RealmBadge\` components; dashboard, sidebar and health badge restyled
+- **Underworld scene:** river fog, specks and a ferry behind the app, with textures made by a script (\`make_scene.py\`)
+- **Logo:** the obol struck with Chi (Χ) made of crossed oars (\`ChiOarsMark.tsx\`)
+- **Charon, the Ask ChAIron avatar**, versioned like milestones (each frozen in \`frontend/public/mascot/\`; the live one is \`CharonFace.tsx\`):
+  - v1 a flat cartoon skull, gold obol in one socket, smug squint
+  - v2 theme colours, soul-green rim light, an obol eye with a moving pupil (\`look\` prop)
+  - v3 a petasos hat with a Greek key band, monocle chain with a fob
+  - v4 the coin fills the narrowed eye; a real monocle on the other
+  - v5 a cracked, cut-emerald eye behind the monocle
+- Next: a \`mood\` prop, blink and coin-shine animation (honouring reduced motion), empty states
+
+Principle: version visual work like code, so earlier looks can be recovered.`,
+        },
+      ],
+    },
+    {
+      cluster: "open",
+      entries: [
+        {
+          id: "ch-q-worktree-move", label: "Move the journal desk?", title: "Move chairon-journal/ into chairon/.worktrees/journal (and add .worktrees/ to every tool's excludes)?",
+          date: "2027-01-01", project: "ChAIron", guess: null,
+          from: "chairon journal.md, 2027-01-01 worktrees entry",
+        },
+        {
+          id: "ch-q-step2-settle", label: "Step 2's three questions", title: "Step 2: where does a preview live until commit; store row kind and transfer reference as columns; Pydantic or dataclasses?",
+          date: "2027-01-01", project: "ChAIron", guess: null,
+          from: "SDD v0.7 §2.2, Questions to settle while building",
         },
       ],
     },
@@ -5507,9 +5795,43 @@ Principles: measure, don't guess · pre-register the success criteria · time-bo
       commits: ["b4a9707"],
     },
     {
-      id: "cj-next", label: "CI, then the engine", after: ["cj-money", "cj-fixtures", "cj-license", "cj-agents"], kind: "next", date: null, title: "Next: CI (#8), then M1 step 2: schemas, the Chase profile and the CSV engine",
-      built: "Set up CI to lint and test on every push (#8) and decide how much Docker (#6) belongs in M0. Then M1: schemas.py (RawTxn), profiles/chase_csv.toml + profile.py, fingerprint.py, csv_engine.py and hooks/chase.py; the raw_cells_json + pending migration. Loose ends: the partial unique index for top-level category names; re-download the same dates to confirm the pending hypothesis.",
-      entries: ["ch-m1-file-map", "ch-pending-reconcile", "ch-q-pending-text", "ch-seed-migration"],
+      id: "cj-m0-wrapup", label: "M0 wrap-up", after: ["cj-money", "cj-fixtures"], kind: "revisit", date: "2027-01-01", title: "M0: wrap-up: Docker moved to M5, research notes committed, where notes go (PR #28)",
+      built: "Moved Docker (#6) to M5: low value while developing with uv run and npm run dev, so M0's exit is now 'runs locally'. Committed research_notes/ after a leak check against the real CSVs. Decided where notes go: concepts and questions in journal.md, design facts in the SDD. M0 has only CI (#8) left.",
+      lesson: "Move work to the milestone where it pays off.",
+      entries: ["ch-last-responsible"],
+      commits: ["e72f219"],
+    },
+    {
+      id: "cj-v07", label: "SDD v0.7: responsibilities", after: ["cj-step2", "cj-m0-wrapup"], kind: "stop", date: "2027-01-01", title: "M1: SDD v0.7: each M1 file's purpose, functions and must-nots (PR #29)",
+      built: "Wrote what every M1 file is for and what it must never do, with five ground rules. A first draft gave full signatures; cut back to responsibilities, leaving fields to the builder. Step 2 (schemas.py) is described by purpose, with four mentor questions to answer before coding.",
+      lesson: "Say what each file must never do; leave the fields to the builder.",
+      entries: ["ch-m1-responsibilities", "ch-pydantic-fail-fast", "ch-q-step2-settle"],
+      commits: ["f2b6c60"],
+    },
+    {
+      id: "cj-theme", label: "Obol & Ink + Charon", after: ["cj-m0-wrapup"], kind: "stop", date: "2027-01-01", title: "Side quest: the Obol & Ink theme, the underworld scene and Charon v1–v5 (PR #30)",
+      built: "Theme tokens, Fraunces + Inter, a fog-and-ferry background scene, a Chi-of-oars logo, and the Charon mascot in five frozen versions: from a flat skull with an obol eye to a petasos, a monocle and a cracked emerald eye.",
+      lesson: "Version visual work like code.",
+      entries: ["ch-obol-ink", "ch-frontend-shell"],
+      commits: ["9e4b523"],
+    },
+    {
+      id: "cj-worktrees2", label: "Worktrees, in sync", after: ["cj-m0-wrapup"], kind: "revisit", date: "2027-01-01", title: "M0: how worktrees stay in sync, their life cycle, and where to keep them",
+      built: "Came back to worktrees after the Dec 31 mix-up: one archive, many desks, so commits are shared instantly and only uncommitted work is private. Drew the life cycle, and weighed moving the journal desk into chairon/.worktrees/ (not done yet: every tool would need to exclude it).",
+      lesson: "One archive, so nothing to sync; uncommitted work stays at its desk.",
+      entries: ["ch-worktree-sync", "ch-worktree-lifecycle", "ch-worktree-location", "ch-q-worktree-move"],
+      loop: { to: "cj-worktrees", label: "came back" },
+    },
+    {
+      id: "cj-squash", label: "Squash & save files", after: ["cj-worktrees2"], kind: "misstep", date: "2027-01-01", title: "M0: squash merging, committing often, and commits as save files",
+      built: "Thought I should avoid squash and commit only when a feature is done. Corrected: commit often (save points), 'done' means opening the PR, and squash is fine for short-lived branches but not for docs/journal, because git checks commit hashes, not content.",
+      lesson: "Same content isn't the same commit.",
+      entries: ["ch-squash-identity", "ch-commit-often", "ch-commit-save-files", "ch-merge-strategies"],
+    },
+    {
+      id: "cj-next", label: "CI, then schemas", after: ["cj-v07", "cj-theme", "cj-squash", "cj-license", "cj-agents"], kind: "next", date: null, title: "Next: CI (#8), then M1 step 2: schemas.py and the raw-rows migration",
+      built: "Set up CI to lint and test on every push (#8), the last M0 item. Then M1 step 2 on feature/m1-schemas: answer the four mentor questions, write schemas.py (RawTxn, ParsedFile, ImportPreview) and the migration adding raw_cells_json, replaced_by_id and pending_status; settle the three step-2 questions. Also: decide on moving the journal worktree; the mascot's moods and animation.",
+      entries: ["ch-m1-responsibilities", "ch-q-step2-settle", "ch-q-worktree-move", "ch-pending-reconcile"],
     },
   ],
 };

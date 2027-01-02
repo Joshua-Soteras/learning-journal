@@ -432,6 +432,98 @@ const NOTE_DIAGRAMS = [
       { x: 14, y: 262, w: 952, h: 224, t: "M2 CATEGORIZE: the LLM, for new descriptions only" },
     ]),
   },
+  {
+    id: "worktree-desks", title: "One archive, many desks (git worktrees)", from: "journal.md Section 4, Worktrees → Life cycle diagrams",
+    source: `                    ┌──────────────────────────────────────┐
+                    │        chairon/.git  (THE ARCHIVE)   │
+                    │  commits · branches · stashes · tags │
+                    │  remotes (origin → GitHub)           │
+                    └───────┬──────────────────────┬───────┘
+                            │ shared               │ shared
+              ┌─────────────▼────────┐   ┌─────────▼──────────────┐
+              │  DESK 1 (main)       │   │  DESK 2 (linked)       │
+              │  chairon/            │   │  chairon-journal/      │
+              │  branch: feature/... │   │  branch: docs/journal  │
+              │  own files           │   │  own files             │
+              │  own staging area    │   │  own staging area      │
+              │  own uncommitted work│   │  own uncommitted work  │
+              └──────────────────────┘   └────────────────────────┘
+                          ▲                          ▲
+                          └──── PRIVATE to each ─────┘`,
+    svg: (id) => flow(id, "Diagram: one .git archive holding every commit and branch, shared by two worktrees (desks); each desk has its own files, staging area and uncommitted work, which stay private; GitHub is a separate archive reached by push and fetch", 900, 340, [
+      { id: "AR", x: 400, y: 62, t: "chairon/.git (the archive)\ncommits · branches · stashes · tags\nremotes (origin → GitHub)", shape: "cyl" },
+      { id: "GH", x: 775, y: 62, t: "GitHub (origin)\na separate archive", shape: "round" },
+      { id: "D1", x: 220, y: 246, t: "Desk 1 (main worktree)\nchairon/\nbranch: feature/...\nown files · own staging area\nown uncommitted work" },
+      { id: "D2", x: 640, y: 246, t: "Desk 2 (linked worktree)\nchairon-journal/\nbranch: docs/journal\nown files · own staging area\nown uncommitted work" },
+    ], [
+      { from: "AR", to: "D1", label: "shared", at: [300, 128] }, { from: "AR", to: "D2", label: "shared", at: [500, 128] },
+      { from: "AR", to: "GH", label: "push · fetch" },
+    ], [
+      { x: 40, y: 150, w: 360, h: 180, t: "PRIVATE to desk 1" },
+      { x: 460, y: 150, w: 360, h: 180, t: "PRIVATE to desk 2" },
+    ]),
+  },
+  {
+    id: "worktree-lifecycle", title: "A worktree's life cycle", from: "journal.md Section 4, Worktrees → Life cycle diagrams",
+    source: ` ① CREATE            ② WORK               ③ COMMIT              ④ SHARE              ⑤ FINISH
+┌───────────┐     ┌────────────┐       ┌────────────┐        ┌────────────┐       ┌────────────┐
+│ worktree  │ ──► │ edit files │  ──►  │ git add    │  ──►   │ git push   │ ──►   │ PR merged  │
+│ add       │     │ in desk 2  │       │ git commit │        │ gh pr      │       │ into       │
+│           │     │ (private)  │       │ → ARCHIVE  │        │ create     │       │ develop    │
+└───────────┘     └────────────┘       └─────┬──────┘        └────────────┘       └─────┬──────┘
+                        desk 1 sees it ◄─────┘ instantly                                ▼
+                                                                                 ⑥ CLEAN UP
+                                                                          worktree remove · branch -d
+A long-lived desk (the journal) skips ⑥ and loops:
+  ② edit journal ──► ③ commit ──► ④ push + PR ──► ⑤ merged ──► git fetch → git merge origin/develop ──► ②`,
+    svg: (id) => flow(id, "Flowchart: create a worktree, work privately, commit into the shared archive (the other desk sees it at once), push and open a PR, the PR merges into develop, then remove the worktree and delete the branch; a long-lived desk like the journal instead merges origin/develop and loops back to work", 1000, 300, [
+      { id: "C1", x: 95, y: 100, t: "1. create\ngit worktree add" },
+      { id: "C2", x: 290, y: 100, t: "2. work\nedit files\n(private to the desk)" },
+      { id: "C3", x: 490, y: 100, t: "3. commit\ngit add + commit\n→ the shared archive", tone: "gold" },
+      { id: "C4", x: 700, y: 100, t: "4. share\ngit push\ngh pr create" },
+      { id: "C5", x: 895, y: 100, t: "5. merged\ninto develop", tone: "ok" },
+      { id: "C6", x: 895, y: 240, t: "6. clean up\nworktree remove\nbranch -d" },
+      { id: "SEE", x: 490, y: 240, t: "desk 1 sees it\ninstantly (git log)", tone: "violet" },
+    ], [
+      { from: "C1", to: "C2" }, { from: "C2", to: "C3" }, { from: "C3", to: "C4" }, { from: "C4", to: "C5" },
+      { from: "C5", to: "C6", label: "short-lived" }, { from: "C3", to: "SEE", dashed: true },
+      { from: "C5", to: "C2", fromPt: "t", toPt: "t", via: [[895, 22], [290, 22]], dashed: true, label: "long-lived desk (journal): merge origin/develop, loop", at: [592, 22] },
+    ]),
+  },
+  {
+    id: "merge-squash-rebase", title: "Merging a PR: merge commit, squash, rebase", from: "journal.md Section 4, Merging a PR: merge, squash, rebase",
+    source: `before:    develop: A───B
+                         \\
+           feature:       c1──c2──c3
+
+merge:     develop: A───B───────────M      all 3 commits kept + merge commit
+                         \\         /
+                          c1──c2──c3
+
+squash:    develop: A───B───S              S = c1+c2+c3 as ONE new commit
+           feature: c1──c2──c3             (left behind; IDs not in develop)
+
+rebase:    develop: A───B───c1'──c2'──c3'  replayed on top, no merge commit`,
+    svg: (id) => {
+      const c = (k, x, y, t, tone) => ({ id: k, x, y, t, shape: "round", tone, w: t.length > 2 ? 58 : 48 });
+      return flow(id, "Diagram: a merge commit keeps c1, c2 and c3 and adds M; a squash makes one new commit S with the same changes and leaves the original commits behind; a rebase replays them as c1', c2', c3' on top of develop", 900, 470, [
+        c("mA", 80, 66, "A", "blue"), c("mB", 180, 66, "B", "blue"), c("m1", 290, 118, "c1"), c("m2", 400, 118, "c2"), c("m3", 510, 118, "c3"), c("mM", 630, 66, "M", "ok"),
+        c("sA", 80, 222, "A", "blue"), c("sB", 180, 222, "B", "blue"), c("sS", 300, 222, "S", "ok"), c("s1", 290, 274, "c1", "violet"), c("s2", 400, 274, "c2", "violet"), c("s3", 510, 274, "c3", "violet"),
+        c("rA", 80, 404, "A", "blue"), c("rB", 180, 404, "B", "blue"), c("r1", 290, 404, "c1'"), c("r2", 400, 404, "c2'"), c("r3", 510, 404, "c3'"),
+        { id: "mN", x: 780, y: 92, t: "all 3 commits kept\n+ merge commit M", tone: "blue", w: 170 },
+        { id: "sN", x: 735, y: 248, t: "S = c1+c2+c3 as one new commit;\nthe originals are left behind\n(same content, new hash)", w: 250 },
+        { id: "rN", x: 735, y: 404, t: "replayed on top:\nnew commits, no merge commit", w: 250 },
+      ], [
+        { from: "mA", to: "mB" }, { from: "mB", to: "mM" }, { from: "mB", to: "m1" }, { from: "m1", to: "m2" }, { from: "m2", to: "m3" }, { from: "m3", to: "mM" },
+        { from: "sA", to: "sB" }, { from: "sB", to: "sS" }, { from: "sB", to: "s1", dashed: true }, { from: "s1", to: "s2", dashed: true }, { from: "s2", to: "s3", dashed: true },
+        { from: "rA", to: "rB" }, { from: "rB", to: "r1" }, { from: "r1", to: "r2" }, { from: "r2", to: "r3" },
+      ], [
+        { x: 20, y: 14, w: 860, h: 136, t: "MERGE COMMIT  (gh pr merge --merge)" },
+        { x: 20, y: 170, w: 860, h: 136, t: "SQUASH  (--squash)" },
+        { x: 20, y: 326, w: 860, h: 124, t: "REBASE  (--rebase)" },
+      ]);
+    },
+  },
 ];
 
 module.exports = { DIAGRAMS, NOTE_DIAGRAMS };

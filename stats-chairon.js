@@ -21,7 +21,7 @@ window.STATS_CHAIRON = {
   asOf: "2026-12-31",
   who: "JOSH SOTERAS",
   job: "Building ChAIron",
-  source: "ChAIron ROADMAP.md (milestones M0–M5, at e939e1b), docs/SDD.md (v0.6.3), and its git log",
+  source: "ChAIron ROADMAP.md (milestones M0–M5, at 488a987), docs/SDD.md (v0.7), and its git log",
 
   xp: {
     perEntry: 10,
@@ -107,9 +107,9 @@ window.STATS_CHAIRON = {
       xpFrom: ["docker"],
       milestones: [
         { title: "Keep secrets out of git: .env.example, data/ ignored", pts: 4, phase: 0, proof: "783895e", date: "2026-12-27" },
-        { title: "A multi-stage Dockerfile: build the frontend, serve it from FastAPI", pts: 20, phase: 0 },
-        { title: "docker compose up serves the app with data in a volume", pts: 16, phase: 0 },
-        { title: "A healthcheck on the app container", pts: 8, phase: 0 },
+        { title: "A multi-stage Dockerfile: build the frontend, serve it from FastAPI", pts: 20, phase: 5 },
+        { title: "docker compose up serves the app with data in a volume", pts: 16, phase: 5 },
+        { title: "A healthcheck on the app container", pts: 8, phase: 5 },
         { title: "Reach the model runtime on the host (LM Studio or Ollama) from inside the container", pts: 14, phase: 2 },
         { title: "Lean, safe images: slim base, non-root", pts: 14, phase: 5 },
         { title: "The install works on macOS, Windows and Linux", pts: 16, phase: 5 },
@@ -141,11 +141,12 @@ window.STATS_CHAIRON = {
       milestones: [
         { title: "A FastAPI app with /api/health", pts: 8, phase: 0, proof: "30c8746", date: "2026-12-28" },
         { title: "An app shell: Vite, React, TS, Tailwind, 5 routes, plain mode, health badge", pts: 10, phase: 0, proof: "2435236", date: "2026-12-29" },
-        { title: "FastAPI serves the built frontend", pts: 6, phase: 0 },
+        { title: "FastAPI serves the built frontend", pts: 6, phase: 5 },
+        { title: "A theme and mascot: Obol & Ink tokens, the underworld scene, Charon v1–v5", pts: 6, phase: 0, proof: "9e4b523", date: "2027-01-01" },
         { title: "The import API and Ingestion Hub (drag and drop, preview)", pts: 12, phase: 1 },
         { title: "The Judgment queue: one-tap decisions", pts: 10, phase: 2 },
-        { title: "The dashboard: KPIs, the Styx Sankey, trends, a ledger with inline edits", pts: 20, phase: 3 },
-        { title: "Streaming chat drawer with A2UI chart components", pts: 18, phase: 4 },
+        { title: "The dashboard: KPIs, the Styx Sankey, trends, a ledger with inline edits", pts: 17, phase: 3 },
+        { title: "Streaming chat drawer with A2UI chart components", pts: 15, phase: 4 },
         { title: "An installable PWA for the phone", pts: 8, phase: 5 },
         { title: "A responsive, accessible UI", pts: 8, phase: null },
       ],
@@ -268,7 +269,7 @@ window.STATS_CHAIRON = {
   phases: [
     {
       n: 0, name: "Foundation", milestone: "M0", status: "progress",
-      doneWhen: "docker compose up serves an empty app; the database migrates; synthetic fixtures exist; CI runs tests.",
+      doneWhen: "The app runs locally (uv run + npm run dev); the database migrates; synthetic fixtures exist; CI runs tests.",
       build: [
         { item: "Monorepo scaffold (#1)", done: true, proof: "783895e" },
         { item: "FastAPI app, config, health endpoint, uv project (#2)", done: true, proof: "30c8746" },
@@ -285,7 +286,8 @@ window.STATS_CHAIRON = {
         { item: "Question 4 decided (frozen dedup_desc) and the real-data check: SDD v0.5 (#7)", done: true, proof: "3ec1b24" },
         { item: "QFX moved to post-v1; v1 imports CSV only: SDD v0.5.1 (#7, PR #23)", done: true, proof: "4fb8328" },
         { item: "Fixture updates for v0.5: new edge fixtures, answer key regenerated (#22, PR #25)", done: true, proof: "85c2668" },
-        { item: "FastAPI serves the frontend; Dockerfile and docker-compose.yml (#6)", done: false },
+        { item: "Commit research_notes/, leak-checked against the real CSVs (PR #28)", done: true, proof: "e72f219" },
+        { item: "Obol & Ink theme, underworld scene, Charon mascot v1–v5 (PR #30)", done: true, proof: "9e4b523" },
         { item: "CI: lint and tests on push (#8)", done: false },
         { item: "Choose a license: AGPL-3.0-or-later (#9, PR #21)", done: true, proof: "b3b9d88" },
         { item: "Partial unique index on top-level category names (follow-up to #4)", done: false },
@@ -296,9 +298,10 @@ window.STATS_CHAIRON = {
       doneWhen: "Import checking and savings CSV with a preview; zero dupes on re-import; transfers detected; rollback works.",
       build: [
         { item: "Money helpers core/money.py (Decimal to integer cents) (PR #26)", done: true, proof: "b4a9707" },
+        { item: "Step 2: schemas.py (RawTxn, ParsedFile, ImportPreview) + migration (raw_cells_json, replaced_by_id, pending_status)", done: false },
         { item: "Generic CSV engine + bank profiles (schemas, profile, fingerprint, csv_engine, hooks/chase); row kind from Type first", done: false },
         { item: "Unknown-layout mapping form with deterministic validation gates", done: false },
-        { item: "Raw-row storage: raw_cells_json migration; exact re-upload rejected by sha256", done: false },
+        { item: "Raw rows kept: original cells saved at commit; exact re-upload rejected by sha256", done: false },
         { item: "Dedup: content key with frozen dedup_desc, golden tests", done: false },
         { item: "Pending → posted reconciliation: replace, review or expire; overlap-with-0-duplicates warning", done: false },
         { item: "Confirm the pending hypothesis with a second download (local only)", done: false },
@@ -358,8 +361,9 @@ window.STATS_CHAIRON = {
     },
     {
       n: 5, name: "Setup & v1.0", milestone: "M5", status: "todo",
-      doneWhen: "Hardware detection, model download and self-test, reduced-mode polish, a PWA, the README, a demo dataset and a license.",
+      doneWhen: "docker compose up serves the app; hardware detection, model download and self-test, reduced-mode polish, a PWA, the README, a demo dataset and a license.",
       build: [
+        { item: "FastAPI serves the built frontend; Dockerfile and docker-compose.yml; LM Studio stays on the host (#6, moved from M0)", done: false },
         { item: "chairon setup: hardware detection, models.yaml, download, digest check, self-test", done: false },
         { item: "Reduced-mode UX and model detection", done: false },
         { item: "PWA manifest and service worker", done: false },
