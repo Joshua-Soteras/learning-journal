@@ -1898,6 +1898,9 @@
       const [openC, setOpenC] = useState(null);
       const upAt = useRef(0);
       const shownNode = (n) => !!n && (n.kind === "topic" || n.topic === openC);
+      // while a cluster is open, the other clusters step back (still clickable, to switch) and every line outside it fades
+      const fadedNode = (n) => !!openC && n.kind === "topic" && n.id !== openC;
+      const fadedLink = (l) => !!openC && (l.A.topic !== openC || l.B.topic !== openC);
       const onOpen = (n) => {
         if (n.kind === "topic") { learn("cluster"); setOpenC(c => (c === n.id ? null : n.id)); return; }
         learn("open"); openNote(n);
@@ -2149,7 +2152,7 @@
         const d = drag.current;
         if (!d) return;
         const [x, y] = toChart(e);
-        if (!d.moved && Math.hypot(x - d.from[0], y - d.from[1]) < 5) return;
+        if (!d.moved && Math.hypot(x - d.from[0], y - d.from[1]) < 9) return;
         if (!d.moved) setDragging(true);
         d.moved = true;
         const p = S.current.sim[d.n.i];
@@ -2258,7 +2261,8 @@
       const rp = aimRev ? [revPos[aimRev.id].x, revPos[aimRev.id].y] : aimed ? pts[aimed.i] : null;
       const rs = aimRev ? 0.36 : aimed ? { topic: 0.6, lesson: 0.48, section: 0.36 }[aimed.kind] : 1;
       const nodeOpacity = (n) => {
-        if (!shownNode(n)) return 0.06;   // outside the open cluster: there, but barely
+        if (!shownNode(n)) return 0;      // outside the open cluster: hidden until its cluster is opened
+        if (fadedNode(n)) return 0.18;    // another cluster, while one is open
         // another project's star fades; a cluster or topic with nothing from the chosen project dims
         const off = inProj(n) ? 1 : n.kind === "section" ? 0.16 : 0.3;
         if (dim(n.id)) return Math.min(0.4, off);
@@ -2332,8 +2336,9 @@
                 <g aria-hidden="true">
                   {G.links.map((l, i) => {
                     const s = segs[i];
-                    if (!s || hot[i]) return null;
-                    if (!shownNode(l.A) || !shownNode(l.B)) return <path key={l.i} d={"M" + s.map(cnPt).join("L")} fill="none" stroke="#bfd4ee" strokeWidth="1" strokeOpacity="0.05" />;
+                    if (!s || (hot[i] && shownNode(l.A) && shownNode(l.B) && !fadedLink(l))) return null;
+                    if (!shownNode(l.A) || !shownNode(l.B)) return null;
+                    if (fadedLink(l)) return <path key={l.i} d={"M" + s.map(cnPt).join("L")} fill="none" stroke="#bfd4ee" strokeWidth="1" strokeOpacity="0.06" />;
                     const off = !inProj(l.B) || !inProj(l.A);
                     if (!l.lit) return <path key={l.i} d={"M" + s.map(cnPt).join("L")} fill="none" stroke="#bfd4ee" strokeWidth="1.25"
                       strokeOpacity={aimed || off ? 0.15 : 0.42} strokeDasharray="26 2 9 1.5 40 2.5" />;
@@ -2342,11 +2347,11 @@
                   <g className="rm-beams" opacity={aimed ? 0.4 : 1}>
                     {[["a", 101, 13], ["b", 977, 29]].map(([k, s0, ds]) => (
                       <g key={k} className={`rm-shimmer rm-shimmer-${k}`}>
-                        {G.links.map((l, i) => segs[i] && l.lit && inProj(l.A) && inProj(l.B) && shownNode(l.A) && shownNode(l.B) && <RmBeads key={l.i} pts={segs[i]} seed={s0 + i * ds} />)}
+                        {G.links.map((l, i) => segs[i] && l.lit && inProj(l.A) && inProj(l.B) && shownNode(l.A) && shownNode(l.B) && !fadedLink(l) && <RmBeads key={l.i} pts={segs[i]} seed={s0 + i * ds} />)}
                       </g>
                     ))}
                   </g>
-                  {G.links.map((l, i) => segs[i] && hot[i] && (l.lit ? <RmBeam key={l.i} pts={segs[i]} hot /> :
+                  {G.links.map((l, i) => segs[i] && hot[i] && shownNode(l.A) && shownNode(l.B) && !fadedLink(l) && (l.lit ? <RmBeam key={l.i} pts={segs[i]} hot /> :
                     <path key={l.i} d={"M" + segs[i].map(cnPt).join("L")} fill="none" stroke="#e6f0ff" strokeWidth="2" strokeDasharray="7 4" className="rm-march" />))}
                 </g>
                 {G.nodes.map(n => {
@@ -2385,7 +2390,7 @@
                         className={`cn-label cn-label-${n.kind}${n.kind === "topic" && !n.lit ? " cn-label-sealed" : ""}${n.open ? " cn-label-open" : ""}${hidden ? "" : " cn-label-hit"}`}
                         onPointerEnter={hidden ? undefined : (e) => e.pointerType === "mouse" && !drag.current && hoverAt(n.id)}
                         onPointerDown={hidden ? undefined : (e) => onDown(n, e)}
-                        fontWeight={aim === n.id ? 700 : undefined} opacity={!shownNode(n) ? 0.05 : hidden ? 0 : !inProj(n) ? 0.3 : dim(n.id) ? 0.45 : 1}>{n.label}</text>
+                        fontWeight={aim === n.id ? 700 : undefined} opacity={hidden ? 0 : fadedNode(n) ? 0.22 : !inProj(n) ? 0.3 : dim(n.id) ? 0.45 : 1}>{n.label}</text>
                     );
                   })}
                 </g>

@@ -4,7 +4,7 @@ Josh's learning journal site (soteras.dev/learning-journal, GitHub Pages from `m
 
 ## Syncing notes from a project
 
-Never re-read a project's journals from the top. Start from the commits the last sync stopped at (`JOURNAL_CHAIRON.source.commits` in `journal-chairon.js`), read only `git log` / `git diff` since then (plus `git status` for uncommitted entries), and move the markers when done. Steps: README, "Syncing a project's journal (only what's new)".
+Never re-read a project's journals from the top. Start from the commits the last sync stopped at (`JOURNAL_CHAIRON.source.commits` in `journal-chairon.js`), read only `git log` / `git diff` since then (plus `git status` for uncommitted entries), and move the markers when done. If you're unsure what needs syncing, ask Josh instead of guessing or re-reading everything. Steps: README, "Syncing a project's journal (only what's new)".
 
 ## Rules
 
