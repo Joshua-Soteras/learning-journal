@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Codex — Everything I've learned</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+  <meta name="theme-color" content="#0a1216" />
   <meta name="description" content="What I've learned, by topic: a star chart of notes, with a study mode for daily review." />
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
@@ -82,7 +86,7 @@
     .lj-bar-rule { position: absolute; inset: auto 0 0 0; height: 1px; pointer-events: none;
       background: linear-gradient(90deg, transparent, rgba(220, 230, 238, 0.4) 25%, rgba(168, 208, 255, 0.7) 50%, rgba(220, 230, 238, 0.4) 75%, transparent); }
     .lj-brand { display: flex; align-items: center; gap: 9px; flex: none; text-decoration: none; margin-right: 18px; }
-    .lj-brand svg { width: 20px; height: 20px; color: var(--glow); flex: none; }
+    .lj-brand svg { width: 22px; height: 22px; flex: none; filter: drop-shadow(0 0 5px rgba(95, 152, 238, 0.55)); }
     .lj-brand-name { font-family: 'Cinzel', serif; font-weight: 700; font-size: 14px; letter-spacing: 0.16em; color: var(--glow); text-shadow: 0 0 10px rgba(95, 152, 238, 0.6); }
     /* the tabs, as on soteras.dev's menu: the open one's name glows with a light streak under it, the sword points
        at the one under the mouse */
@@ -3892,8 +3896,8 @@
     }
 
     // ─────────────────────────────────────────────────────────────────────────────
-    // THE TITLE BAR — soteras.dev's menu look: the crossed sword and spear as the crest, the Royal Arms sword as the
-    // pointer (both drawn as on the portfolio: components/CrossedArms.tsx, SwordCursor.tsx, SwordGlyph.tsx)
+    // THE TITLE BAR — soteras.dev's menu look: Codex's crystal codex as the crest, the Royal Arms sword as the
+    // pointer (drawn as on the portfolio: components/SwordCursor.tsx, SwordGlyph.tsx)
     // ─────────────────────────────────────────────────────────────────────────────
     const SwordGlyph = () => (
       <>
@@ -3904,17 +3908,24 @@
         <path d="M10 8 V56" fill="none" stroke="var(--background)" strokeOpacity="0.4" strokeWidth="0.8" />
       </>
     );
-    const CrossedArms = () => {
-      const place = (deg, mid) => `translate(12 12) rotate(${deg}) scale(0.29) translate(-10 ${-mid})`;
-      return (
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <g transform={place(-45, 50)}>
-            <path d="M10 0 L14.6 15 L10 22 L5.4 15 Z" /><path d="M9.1 20 H10.9 V100 H9.1 Z" /><path d="M8 96.5 H12 V100 H8 Z" />
-          </g>
-          <g transform={place(45, 45.5)}><SwordGlyph /></g>
-        </svg>
-      );
-    };
+    // Codex's own crest (also the favicon, assets/icon.svg): a closed knight's codex with a crystal set in its cover
+    const CodexMark = () => (
+      <svg viewBox="11 7 41 50" aria-hidden="true">
+        <defs>
+          <linearGradient id="lj-mark-crys" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#ffffff" /><stop offset="0.55" stopColor="#a8d0ff" /><stop offset="1" stopColor="#5f98ee" />
+          </linearGradient>
+          <filter id="lj-mark-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2" /></filter>
+        </defs>
+        <rect x="13" y="9" width="7" height="46" rx="2.5" fill="#5f98ee" />
+        <rect x="17" y="9" width="33" height="46" rx="3" fill="#13243a" stroke="#a8d0ff" strokeWidth="2.5" />
+        <rect x="22" y="14" width="23" height="36" rx="1" fill="none" stroke="#a8d0ff" strokeOpacity="0.45" strokeWidth="1" />
+        <path d="M22 14l3 0-3 3zM45 14l-3 0 3 3zM22 50l3 0-3-3zM45 50l-3 0 3-3z" fill="#e8c47e" />
+        <path d="M33.5 18L42 32 33.5 46 25 32Z" fill="#a8d0ff" filter="url(#lj-mark-glow)" opacity="0.8" />
+        <path d="M33.5 19L41 32 33.5 45 26 32Z" fill="url(#lj-mark-crys)" stroke="#ffffff" strokeWidth="0.8" strokeLinejoin="round" />
+        <path d="M26 32H41M33.5 19V45" stroke="#0a1216" strokeOpacity="0.35" strokeWidth="0.9" />
+      </svg>
+    );
     const SwordPointer = () => (
       <svg viewBox="0 0 100 32" aria-hidden="true">
         <defs>
@@ -4071,7 +4082,7 @@
           <header className="lj-bar">
             <div className="lj-bar-row">
               <a className="lj-brand" href="#journal" onClick={(e) => { e.preventDefault(); setMode("journal"); }} aria-label={`${TITLE}: back to the Journal`}>
-                <CrossedArms />
+                <CodexMark />
                 <span className="lj-brand-name">{TITLE.toUpperCase()}</span>
               </a>
               <nav className="lj-menu" role="tablist" aria-label="Mode">
